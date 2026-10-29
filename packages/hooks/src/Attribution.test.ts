@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { assert, layer } from "@effect/vitest"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Path, String as Str } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { main, offendingLines } from "./Attribution.ts"
 
@@ -14,8 +14,7 @@ const git = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
 
 const trackedText = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
-  const files = (yield* git(["ls-files"]))
-    .split("\n")
+  const files = Str.split(yield* git(["ls-files"]), "\n")
     .filter((file) => file.length > 0)
     .filter((file) => !guardFiles.has(file))
 
@@ -45,7 +44,7 @@ layer(BunServices.layer)("AI attribution guard", (it) => {
         "Claude-Session: https://claude.ai/code/session_x"
       ].join("\n")
 
-      assert.deepStrictEqual(offendingLines(message), message.split("\n").slice(2))
+      assert.deepStrictEqual(offendingLines(message), Str.split(message, "\n").slice(2))
     })
   )
 

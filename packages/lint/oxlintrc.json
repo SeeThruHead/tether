@@ -43,9 +43,10 @@
   },
   "overrides": [
     {
-      "files": ["**/packages/lint/*.ts", "house-rules.ts", "layout.ts"],
+      "files": ["**/packages/lint/*.ts", "house-rules.ts", "house-rules.test.ts", "layout.ts", "layout.test.ts"],
       "rules": {
-        "effecttsgo/node-builtin-import": "off"
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/prefer-effect-string": "off"
       }
     },
     {

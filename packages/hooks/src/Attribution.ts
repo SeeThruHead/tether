@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Schema } from "effect"
+import { Effect, FileSystem, Schema, String as Str } from "effect"
 
 export class AttributionFound extends Schema.TaggedError<AttributionFound, { readonly brand: unique symbol }>()(
   "AttributionFound",
@@ -33,7 +33,7 @@ const patterns: ReadonlyArray<RegExp> = [
 ]
 
 export const offendingLines = (text: string): ReadonlyArray<string> =>
-  text.split("\n").filter((line) => patterns.some((pattern) => pattern.test(line)))
+  Str.split(text, "\n").filter((line) => patterns.some((pattern) => pattern.test(line)))
 
 export const checkMessageFile = Effect.fn("Attribution.checkMessageFile")(function* (path: string) {
   const fs = yield* FileSystem.FileSystem
