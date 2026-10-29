@@ -86,6 +86,15 @@ export type SandboxPage = {
   readonly nextCursor: Option.Option<string>
 }
 
+export class BoatNotConfigured extends Schema.TaggedError<BoatNotConfigured, { readonly brand: unique symbol }>()(
+  "BoatNotConfigured",
+  { cause: Schema.Defect() }
+) {
+  override get message() {
+    return "set BOAT_API_KEY to a boat API key (boat.dev, API keys) to use boat devboxes"
+  }
+}
+
 export class BoatConfig extends Context.Service<
   BoatConfig,
   { readonly apiKey: Redacted.Redacted; readonly baseUrl: string }
@@ -97,7 +106,7 @@ export class BoatConfig extends Context.Service<
       const baseUrl = yield* Config.String("BOAT_API_BASE").pipe(Config.withDefault("https://boat.dev/api/v1"))
 
       return BoatConfig.of({ apiKey, baseUrl })
-    })
+    }).pipe(Effect.mapError((cause) => new BoatNotConfigured({ cause })))
   )
 }
 

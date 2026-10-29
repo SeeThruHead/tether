@@ -29,11 +29,12 @@ describe("BoatConfig", () => {
     )
   )
 
-  it.effect("refuses to start without an API key", () =>
+  it.effect("refuses to start without an API key and says which variable to set", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(Layer.build(BoatConfig.layer.pipe(Layer.provide(withEnv({})))))
 
-      assert.include(String(error), "BOAT_API_KEY")
+      assert.strictEqual(error._tag, "BoatNotConfigured")
+      assert.include(error.message, "set BOAT_API_KEY")
     })
   )
 })
