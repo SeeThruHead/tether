@@ -190,6 +190,12 @@ const send = <E, S extends Schema.Constraint>(
 
 const sandboxAt = (id: string) => `/sandboxes/${encodeURIComponent(id)}`
 
+const untilCreated = {
+  while: (error: BoatApiError) => error.code === "idempotency_in_progress",
+  schedule: Schedule.spaced("2 seconds"),
+  times: 30
+}
+
 export class BoatApi extends Context.Service<
   BoatApi,
   {
@@ -234,7 +240,7 @@ export class BoatApi extends Context.Service<
           HttpClientRequest.bodyJsonUnsafe(body)
         )
 
-        return (yield* send(retrying, request, SandboxEnvelope)).sandbox
+        return (yield* send(retrying, request, SandboxEnvelope).pipe(Effect.retry(untilCreated))).sandbox
       })
 
       const get = Effect.fn("BoatApi.get")(function* (id: string) {
@@ -286,7 +292,7 @@ export class BoatApi extends Context.Service<
           HttpClientRequest.bodyJsonUnsafe({ labels })
         )
 
-        return (yield* send(retrying, request, SandboxEnvelope)).sandbox
+        return (yield* send(retrying, request, SandboxEnvelope).pipe(Effect.retry(untilCreated))).sandbox
       })
 
       const command = Effect.fn("BoatApi.command")(function* (id: string, body: CommandBody) {

@@ -42,6 +42,7 @@ export type SimState = {
   readonly sshKey: SimSshKey
   readonly expired: ReadonlyArray<string>
   readonly rawFailure: Option.Option<{ readonly status: number; readonly text: string }>
+  readonly stillCreating: number
 }
 
 export const initialSim: SimState = {
@@ -55,7 +56,8 @@ export const initialSim: SimState = {
   commandResult: { exitCode: 0, stdout: "", stderr: "", timedOut: false },
   sshKey: { machineIp: "203.0.113.10", sshEndpoint: null },
   expired: [],
-  rawFailure: Option.none()
+  rawFailure: Option.none(),
+  stillCreating: 0
 }
 
 export class BoatSim extends Context.Service<BoatSim, Ref.Ref<SimState>>()("tether/devbox/boat/BoatSim") {
@@ -158,7 +160,13 @@ const startSandbox = (state: SimState, labels: Readonly<Record<string, string>>,
 
 const noMachine: Reply = json(503, errorBody(503, "no_ready_machine", "no machine is ready"))
 
+const stillCreating: Reply = json(
+  409,
+  errorBody(409, "idempotency_in_progress", "A fork for this Idempotency-Key is still being created. Retry shortly.")
+)
+
 const start = (state: SimState, body: unknown, name: unknown, type: string): readonly [SimState, Reply] => {
+  if (state.stillCreating > 0) return [{ ...state, stillCreating: state.stillCreating - 1 }, stillCreating]
   if (state.startsLeft <= 0) return [state, noMachine]
   const [next, sandbox] = startSandbox(state, labelsOf(body), name)
 

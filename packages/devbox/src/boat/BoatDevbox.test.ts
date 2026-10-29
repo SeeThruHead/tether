@@ -184,6 +184,22 @@ describe("BoatDevbox", () => {
     }).pipe(Effect.provide(TestDevbox))
   )
 
+  it.effect("a fork boat is still creating is waited for with the same idempotency key", () =>
+    Effect.gen(function* () {
+      const devbox = yield* Devbox
+      const source = yield* settle(devbox.create(spec))
+      yield* withSim((state) => ({ ...state, stillCreating: 2 }))
+      const forked = yield* settle(devbox.fork(source.id, { ticket: "t-2" }))
+
+      assert.strictEqual(forked.status._tag, "Ready")
+      const keys = (yield* requests)
+        .filter((request) => Str.endsWith("/fork")(request.path))
+        .map((request) => request.headers["idempotency-key"])
+      assert.strictEqual(keys.length, 3)
+      assert.strictEqual(new Set(keys).size, 1)
+    }).pipe(Effect.provide(TestDevbox))
+  )
+
   it.effect("exec runs the command with its directory and timeout and returns boat's result", () =>
     Effect.gen(function* () {
       yield* withSim((state) => ({
