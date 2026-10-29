@@ -1,0 +1,72 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+  "extends": [
+    "./node_modules/@effect/tsgo/oxlint-presets/strict.json",
+    "./node_modules/@effect/tsgo/oxlint-presets/effect-native.json"
+  ],
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "jsPlugins": ["./house-rules.ts"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "ignorePatterns": ["fixtures/**"],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-definitions": ["error", "type"],
+    "typescript/no-non-null-assertion": "error",
+    "import/no-cycle": "error",
+    "no-underscore-dangle": [
+      "error",
+      {
+        "allow": ["_tag"]
+      }
+    ],
+    "import/no-unassigned-import": "error",
+    "effecttsgo/unstable-api-usage": "off",
+    "effecttsgo/experimental-api-usage": "off",
+    "effecttsgo/prefer-effect-array": "off",
+    "effecttsgo/prefer-effect-record": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "house/no-loops": "error",
+    "house/no-let": "error",
+    "house/no-mutation": "error",
+    "house/no-comments": "error",
+    "house/no-nested-if": "error",
+    "house/no-multiline-logical": "error",
+    "house/no-casts": "error",
+    "house/run-at-entry-only": "error",
+    "house/no-gen-wrapper": "error",
+    "house/boundaries": "error",
+    "house/theme-values-only": "error",
+    "typescript/consistent-return": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/packages/lint/*.ts", "house-rules.ts", "layout.ts"],
+      "rules": {
+        "effecttsgo/node-builtin-import": "off"
+      }
+    },
+    {
+      "files": ["**/tools/*.ts", "**/src/app/server.ts", "**/*.test.ts"],
+      "rules": {
+        "effecttsgo/strict-effect-provide": "off"
+      }
+    },
+    {
+      "files": ["**/*.stories.ts"],
+      "rules": {
+        "effecttsgo/async-function": "off"
+      }
+    },
+    {
+      "files": ["**/e2e/*.ts", "**/playwright.config.ts"],
+      "rules": {
+        "effecttsgo/async-function": "off",
+        "effecttsgo/process-env": "off",
+        "effecttsgo/node-builtin-import": "off"
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+node_modules/
+.data*
+.env*
+*.db
+*.db-*
+coverage/
+dist/
+dagger/sdk/
+.moon/cache/
+test-results/
+.vitest/
+.DS_Store

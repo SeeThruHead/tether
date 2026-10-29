@@ -1,0 +1,28 @@
+{
+  "name": "@tether/hooks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "oxlint --type-aware --deny-warnings -c ../lint/oxlintrc.json src tools",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.0.7",
+    "effect": "4.0.7"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.63.0",
+    "@effect/vitest": "4.0.7",
+    "@tether/lint": "workspace:*",
+    "@types/bun": "1.4.4",
+    "@vitest/coverage-istanbul": "5.0.5",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.90.0",
+    "oxlint-tsgolint": "7.0.2005",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5"
+  }
+}
