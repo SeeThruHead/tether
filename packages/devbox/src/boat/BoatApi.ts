@@ -1,4 +1,18 @@
-import { Config, Context, Duration, Effect, flow, Layer, Option, Redacted, Schedule, Schema } from "effect"
+import {
+  Config,
+  Context,
+  Duration,
+  Effect,
+  FileSystem,
+  flow,
+  Layer,
+  Option,
+  Path,
+  Redacted,
+  Schedule,
+  Schema,
+  String as Str
+} from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 export const BoatState = Schema.Literals([
@@ -88,12 +102,35 @@ export type SandboxPage = {
 
 export class BoatNotConfigured extends Schema.TaggedError<BoatNotConfigured, { readonly brand: unique symbol }>()(
   "BoatNotConfigured",
-  { cause: Schema.Defect() }
+  { detail: Schema.String, cause: Schema.Defect() }
 ) {
   override get message() {
-    return "set BOAT_API_KEY to a boat API key (boat.dev, API keys) to use boat devboxes"
+    return `no boat API key: ${this.detail}; set BOAT_API_KEY or save the key in ~/.config/boat/api-key`
   }
 }
+
+const keyFilePath = Effect.gen(function* () {
+  const path = yield* Path.Path
+
+  return yield* Config.String("BOAT_API_KEY_FILE").pipe(
+    Config.orElse(() => Config.String("HOME").pipe(Config.map((home) => path.join(home, ".config", "boat", "api-key"))))
+  )
+})
+
+const keyFromFile = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const file = yield* keyFilePath.pipe(
+    Effect.mapError((cause) => new BoatNotConfigured({ detail: "HOME is not set, so there is no key file", cause }))
+  )
+  const key = Str.trim(
+    yield* fs
+      .readFileString(file)
+      .pipe(Effect.mapError((cause) => new BoatNotConfigured({ detail: `cannot read ${file}`, cause })))
+  )
+  if (key.length === 0) return yield* new BoatNotConfigured({ detail: `${file} is empty`, cause: null })
+
+  return Redacted.make(key)
+})
 
 export class BoatConfig extends Context.Service<
   BoatConfig,
@@ -102,11 +139,15 @@ export class BoatConfig extends Context.Service<
   static readonly layer = Layer.effect(
     BoatConfig,
     Effect.gen(function* () {
-      const apiKey = yield* Config.Redacted("BOAT_API_KEY")
-      const baseUrl = yield* Config.String("BOAT_API_BASE").pipe(Config.withDefault("https://boat.dev/api/v1"))
+      const fromEnv = yield* Config.option(Config.Redacted("BOAT_API_KEY")).pipe(Effect.orElseSucceed(Option.none))
+      const apiKey = yield* Option.match(fromEnv, { onNone: () => keyFromFile, onSome: Effect.succeed })
+      const baseUrl = yield* Config.String("BOAT_API_BASE").pipe(
+        Config.withDefault("https://boat.dev/api/v1"),
+        Effect.orDie
+      )
 
       return BoatConfig.of({ apiKey, baseUrl })
-    }).pipe(Effect.mapError((cause) => new BoatNotConfigured({ cause })))
+    })
   )
 }
 
