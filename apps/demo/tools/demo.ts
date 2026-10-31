@@ -1,0 +1,49 @@
+import { BunRuntime, BunServices } from "@effect/platform-bun"
+import * as BunCrypto from "@effect/platform-bun/BunCrypto"
+import { DockerRuntime, Sandbox } from "@tether/sandbox"
+import { Ward } from "@tether/ward"
+import { Config, Console, Effect, Layer, Redacted } from "effect"
+import { CliError, Command } from "effect/cli"
+import { Base64 } from "effect/encoding"
+import { FetchHttpClient } from "effect/http"
+import { type DemoInput, makeDemo, run, spec } from "../src/app/Demo.ts"
+import { standard } from "../src/policies.ts"
+
+const credentials = (token: Redacted.Redacted) => [
+  { hosts: ["api.github.com"], authorization: Redacted.make(`token ${Redacted.value(token)}`) },
+  {
+    hosts: ["github.com"],
+    authorization: Redacted.make(`Basic ${Base64.encode(`x-access-token:${Redacted.value(token)}`)}`)
+  }
+]
+
+const wardLayer = (port: number) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const token = yield* Config.Redacted("GITHUB_TOKEN")
+      const home = yield* Config.String("HOME")
+
+      return Ward.layer({
+        port,
+        advertise: "host.docker.internal",
+        directory: `${home}/.local/state/tether/ward`,
+        credentials: credentials(token)
+      })
+    })
+  ).pipe(Layer.provide(FetchHttpClient.layer))
+
+const boxes = (input: DemoInput) =>
+  Sandbox.layer({ name: input.name, spec, policy: standard, context: run, fresh: input.fresh }).pipe(
+    Layer.provideMerge(Layer.mergeAll(wardLayer(input.port), DockerRuntime))
+  )
+
+const report = (error: { readonly message: string }) =>
+  CliError.isCliError(error) ? Effect.void : Console.error(error.message)
+
+BunRuntime.runMain(
+  Command.run(makeDemo(boxes), { version: "0.0.0" }).pipe(
+    Effect.tapError(report),
+    Effect.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layer))
+  ),
+  { disableErrorReporting: true }
+)

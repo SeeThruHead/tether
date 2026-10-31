@@ -1,0 +1,68 @@
+import { Policy, Token, Ward } from "@tether/ward"
+import { Context, Effect, Layer, Option, Schema, pipe } from "effect"
+import { Crypto } from "effect/Crypto"
+import { type ExecResult, Runtime, type SandboxError, type SandboxName } from "./Runtime.ts"
+import * as Spec from "./Spec.ts"
+
+export const warded = (spec: Spec.Spec, authority: string): Spec.Spec =>
+  pipe(
+    spec,
+    Spec.install("ca-certificates"),
+    Spec.file("/usr/local/share/ca-certificates/tether-ward.crt", authority),
+    Spec.setup("update-ca-certificates"),
+    Spec.env("NODE_EXTRA_CA_CERTS", "/etc/ssl/certs/ca-certificates.crt")
+  )
+
+export class Sandbox extends Context.Service<
+  Sandbox,
+  {
+    readonly name: SandboxName
+    readonly image: string
+    readonly reused: { readonly image: boolean; readonly box: boolean }
+    exec(command: string): Effect.Effect<ExecResult, SandboxError>
+  }
+>()("tether/sandbox/Sandbox") {
+  static readonly layer = <C>(options: {
+    readonly name: SandboxName
+    readonly spec: Spec.Spec
+    readonly policy: Policy.Policy<C>
+    readonly context: C
+    readonly fresh: boolean
+  }) =>
+    Layer.effect(
+      Sandbox,
+      Effect.gen(function* () {
+        const runtime = yield* Runtime
+        const ward = yield* Ward
+        const crypto = yield* Crypto
+
+        yield* options.fresh ? runtime.remove(options.name) : Effect.void
+        const spec = warded(options.spec, ward.authority)
+        const image = `tether-sandbox:${yield* Spec.hash(spec)}`
+        const { built } = yield* runtime.image(spec, image)
+        const found = Option.filter(yield* runtime.find(options.name), (box) => box.image === image)
+        const token = yield* Option.match(found, {
+          onNone: () => Effect.flatMap(crypto.randomUUIDv4(), Schema.decodeEffect(Token)),
+          onSome: (box) => Effect.succeed(box.token)
+        })
+        const proxy = yield* ward.admit({
+          box: options.name,
+          token,
+          policy: options.policy,
+          context: options.context
+        })
+
+        yield* Option.match(found, {
+          onNone: () => runtime.start({ name: options.name, image, token, proxy }),
+          onSome: (box) => (box.running ? Effect.void : runtime.resume(options.name))
+        })
+
+        return Sandbox.of({
+          name: options.name,
+          image,
+          reused: { image: !built, box: Option.isSome(found) },
+          exec: (command) => runtime.exec(options.name, command)
+        })
+      })
+    )
+}

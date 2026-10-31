@@ -36,6 +36,27 @@
         "vitest": "5.0.5",
       },
     },
+    "apps/demo": {
+      "name": "@tether/demo",
+      "dependencies": {
+        "@effect/platform-bun": "4.0.7",
+        "@tether/sandbox": "workspace:*",
+        "@tether/ward": "workspace:*",
+        "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.63.0",
+        "@effect/vitest": "4.0.7",
+        "@tether/lint": "workspace:*",
+        "@types/bun": "1.4.4",
+        "@vitest/coverage-istanbul": "5.0.5",
+        "oxfmt": "0.75.0",
+        "oxlint": "1.90.0",
+        "oxlint-tsgolint": "7.0.2005",
+        "typescript": "7.0.2",
+        "vitest": "5.0.5",
+      },
+    },
     "packages/devbox": {
       "name": "@tether/devbox",
       "dependencies": {
@@ -83,6 +104,45 @@
       "devDependencies": {
         "@effect/tsgo": "0.63.0",
         "@effect/vitest": "4.0.7",
+        "@types/bun": "1.4.4",
+        "@vitest/coverage-istanbul": "5.0.5",
+        "oxfmt": "0.75.0",
+        "oxlint": "1.90.0",
+        "oxlint-tsgolint": "7.0.2005",
+        "typescript": "7.0.2",
+        "vitest": "5.0.5",
+      },
+    },
+    "packages/sandbox": {
+      "name": "@tether/sandbox",
+      "dependencies": {
+        "@effect/platform-bun": "4.0.7",
+        "@tether/ward": "workspace:*",
+        "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.63.0",
+        "@effect/vitest": "4.0.7",
+        "@tether/lint": "workspace:*",
+        "@types/bun": "1.4.4",
+        "@vitest/coverage-istanbul": "5.0.5",
+        "oxfmt": "0.75.0",
+        "oxlint": "1.90.0",
+        "oxlint-tsgolint": "7.0.2005",
+        "typescript": "7.0.2",
+        "vitest": "5.0.5",
+      },
+    },
+    "packages/ward": {
+      "name": "@tether/ward",
+      "dependencies": {
+        "@effect/platform-bun": "4.0.7",
+        "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.63.0",
+        "@effect/vitest": "4.0.7",
+        "@tether/lint": "workspace:*",
         "@types/bun": "1.4.4",
         "@vitest/coverage-istanbul": "5.0.5",
         "oxfmt": "0.75.0",
@@ -294,11 +354,17 @@
 
     "@tether/cli": ["@tether/cli@workspace:apps/cli"],
 
+    "@tether/demo": ["@tether/demo@workspace:apps/demo"],
+
     "@tether/devbox": ["@tether/devbox@workspace:packages/devbox"],
 
     "@tether/hooks": ["@tether/hooks@workspace:packages/hooks"],
 
     "@tether/lint": ["@tether/lint@workspace:packages/lint"],
+
+    "@tether/sandbox": ["@tether/sandbox@workspace:packages/sandbox"],
+
+    "@tether/ward": ["@tether/ward@workspace:packages/ward"],
 
     "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
 
