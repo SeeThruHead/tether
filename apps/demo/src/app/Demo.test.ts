@@ -15,7 +15,10 @@ const boxes = (reused: boolean) => (input: DemoInput) =>
         name: input.name,
         image: "tether-sandbox:abc",
         reused: { image: reused, box: reused },
-        exec: (command) => Effect.succeed({ exitCode: 0, stdout: `ran ${command}\n`, stderr: "" })
+        exec: (command) => Effect.succeed({ exitCode: 0, stdout: `ran ${command}\n`, stderr: "" }),
+        upload: () => Effect.void,
+        attach: (command) => command,
+        remove: Effect.void
       })
     ),
     Layer.succeed(

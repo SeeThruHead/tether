@@ -1,6 +1,7 @@
 import { type Box, BoxId, BoxName, type BoxStatus, Devbox, type Labels } from "@tether/devbox"
 import { Cause, Console, Duration, Effect, Layer, Option, Predicate, Schema } from "effect"
 import { Argument, CliError, Command, Flag } from "effect/cli"
+import { runCommand } from "../features/runs/Runs.ts"
 import { Ssh } from "../features/ssh/Ssh.ts"
 
 export const ownerLabel: Labels = { owner: "tether" }
@@ -202,7 +203,7 @@ export const makeTether = <E, R>(provided: Layer.Layer<Devbox | Ssh, E, R>) => {
 
   return Command.make("tether").pipe(
     Command.withDescription("Durable agents and the devboxes they work in"),
-    Command.withSubcommands([boxCommand])
+    Command.withSubcommands([boxCommand, runCommand("http://localhost:7700/rpc")])
   )
 }
 

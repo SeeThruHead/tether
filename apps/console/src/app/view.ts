@@ -1,0 +1,16 @@
+import type { Html, HtmlBuilder } from "foldkit/html"
+import { Shell } from "../components/layout/Shell.ts"
+import { RunPage } from "../pages/RunPage.ts"
+import { RunsPage } from "../pages/RunsPage.ts"
+import type { Message } from "./messages.ts"
+import type { Model } from "./model.ts"
+
+export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
+  Shell(h, {
+    links: [
+      { label: "Runs", href: "#/", current: model.route._tag === "Runs" },
+      { label: "Fake world", href: "http://localhost:7800", external: true },
+      { label: "Grafana", href: "http://localhost:3300/d/tether/tether", external: true }
+    ],
+    children: [model.route._tag === "Runs" ? RunsPage(model, h) : RunPage(model, h)]
+  })

@@ -1,0 +1,184 @@
+import { Context, Effect, Layer, Redacted, Schema, String } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+
+export class ForgeError extends Schema.TaggedError<ForgeError, { readonly brand: unique symbol }>()("ForgeError", {
+  forge: Schema.String,
+  action: Schema.String,
+  detail: Schema.String
+}) {
+  override get message() {
+    return `${this.forge} could not ${this.action}: ${this.detail}`
+  }
+}
+
+export const ForgeKind = Schema.Literals(["gitea", "github"])
+export type ForgeKind = typeof ForgeKind.Type
+
+const Pull = Schema.Struct({
+  title: Schema.String,
+  body: Schema.NullOr(Schema.String),
+  html_url: Schema.String,
+  head: Schema.Struct({
+    sha: Schema.String,
+    ref: Schema.String,
+    repo: Schema.optionalKey(Schema.Struct({ clone_url: Schema.String }))
+  }),
+  base: Schema.Struct({ ref: Schema.String })
+})
+
+const File = Schema.Struct({
+  filename: Schema.String,
+  status: Schema.String,
+  additions: Schema.Finite,
+  deletions: Schema.Finite
+})
+
+const OpenPull = Schema.Struct({
+  number: Schema.Finite,
+  head: Schema.Struct({ sha: Schema.String }),
+  body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  state: Schema.optionalKey(Schema.String),
+  merged: Schema.optionalKey(Schema.NullOr(Schema.Boolean))
+})
+
+const Created = Schema.Struct({ number: Schema.Finite, html_url: Schema.String })
+
+const User = Schema.Struct({ login: Schema.String })
+
+const IssueComment = Schema.Struct({ id: Schema.Finite, user: User, body: Schema.String })
+
+const Review = Schema.Struct({
+  id: Schema.Finite,
+  user: User,
+  body: Schema.NullOr(Schema.String),
+  state: Schema.String
+})
+
+const ReviewComment = Schema.Struct({
+  id: Schema.Finite,
+  user: User,
+  body: Schema.String,
+  path: Schema.String,
+  position: Schema.optionalKey(Schema.NullOr(Schema.Finite))
+})
+
+export type Feedback = { readonly source: string; readonly author: string; readonly text: string }
+
+const Label = Schema.Struct({ id: Schema.Finite, name: Schema.String, description: Schema.NullOr(Schema.String) })
+
+export type Repo = { readonly owner: string; readonly repo: string }
+
+type Client = {
+  readonly kind: ForgeKind
+  readonly cloneBase: string
+  pull(repo: Repo, number: number): Effect.Effect<typeof Pull.Type, ForgeError>
+  files(repo: Repo, number: number): Effect.Effect<ReadonlyArray<typeof File.Type>, ForgeError>
+  labels(repo: Repo): Effect.Effect<ReadonlyArray<typeof Label.Type>, ForgeError>
+  addLabels(repo: Repo, number: number, labels: ReadonlyArray<typeof Label.Type>): Effect.Effect<void, ForgeError>
+  comment(repo: Repo, number: number, body: string): Effect.Effect<void, ForgeError>
+  openPulls(repo: Repo): Effect.Effect<ReadonlyArray<typeof OpenPull.Type>, ForgeError>
+  closedPulls(repo: Repo): Effect.Effect<ReadonlyArray<typeof OpenPull.Type>, ForgeError>
+  createPull(
+    repo: Repo,
+    pull: { readonly head: string; readonly base: string; readonly title: string; readonly body: string }
+  ): Effect.Effect<typeof Created.Type, ForgeError>
+  feedback(repo: Repo, number: number): Effect.Effect<ReadonlyArray<Feedback>, ForgeError>
+}
+
+export type ForgeConfig = {
+  readonly api: string
+  readonly cloneBase: string
+  readonly token: Redacted.Redacted
+}
+
+const base = (repo: Repo) => `/repos/${repo.owner}/${repo.repo}`
+
+const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpClient): Client => {
+  const client = http.pipe(
+    HttpClient.mapRequest(HttpClientRequest.prependUrl(config.api)),
+    HttpClient.mapRequest(HttpClientRequest.setHeader("Authorization", `token ${Redacted.value(config.token)}`)),
+    HttpClient.mapRequest(HttpClientRequest.acceptJson),
+    HttpClient.filterStatusOk
+  )
+  const failure = (action: string) => (cause: { readonly message: string }) =>
+    new ForgeError({ forge: kind, action, detail: cause.message })
+  const get = <S extends Schema.Top>(action: string, path: string, schema: S) =>
+    client.get(path).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)), Effect.mapError(failure(action)))
+  const post = (action: string, path: string, body: unknown) =>
+    HttpClientRequest.post(path).pipe(
+      HttpClientRequest.bodyJsonUnsafe(body),
+      client.execute,
+      Effect.asVoid,
+      Effect.mapError(failure(action))
+    )
+
+  return {
+    kind,
+    cloneBase: config.cloneBase,
+    pull: (repo, number) => get("read the pull request", `${base(repo)}/pulls/${number}`, Pull),
+    files: (repo, number) => get("list changed files", `${base(repo)}/pulls/${number}/files`, Schema.Array(File)),
+    labels: (repo) => get("list labels", `${base(repo)}/labels`, Schema.Array(Label)),
+    addLabels: (repo, number, labels) =>
+      post("add labels", `${base(repo)}/issues/${number}/labels`, {
+        labels: kind === "gitea" ? labels.map((label) => label.id) : labels.map((label) => label.name)
+      }),
+    comment: (repo, number, body) => post("comment", `${base(repo)}/issues/${number}/comments`, { body }),
+    openPulls: (repo) =>
+      get("list open pull requests", `${base(repo)}/pulls?state=open&limit=50`, Schema.Array(OpenPull)),
+    closedPulls: (repo) =>
+      get("list closed pull requests", `${base(repo)}/pulls?state=closed&limit=20`, Schema.Array(OpenPull)),
+    createPull: (repo, pull) =>
+      HttpClientRequest.post(`${base(repo)}/pulls`).pipe(
+        HttpClientRequest.bodyJsonUnsafe(pull),
+        client.execute,
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(Created)),
+        Effect.mapError(failure("open a pull request"))
+      ),
+    feedback: Effect.fnUntraced(function* (repo, number) {
+      const comments = yield* get(
+        "read comments",
+        `${base(repo)}/issues/${number}/comments`,
+        Schema.Array(IssueComment)
+      )
+      const reviews = yield* get("read reviews", `${base(repo)}/pulls/${number}/reviews`, Schema.Array(Review))
+      const inline = yield* Effect.forEach(reviews, (review) =>
+        get(
+          "read review comments",
+          `${base(repo)}/pulls/${number}/reviews/${review.id}/comments`,
+          Schema.Array(ReviewComment)
+        )
+      )
+      return [
+        ...comments.map((comment) => ({
+          source: `comment ${comment.id}`,
+          author: comment.user.login,
+          text: comment.body
+        })),
+        ...reviews.flatMap((review) =>
+          review.body === null || String.trim(review.body) === ""
+            ? []
+            : [{ source: `review ${review.id}`, author: review.user.login, text: `${review.state}: ${review.body}` }]
+        ),
+        ...inline.flat().map((comment) => ({
+          source: `review comment ${comment.id}`,
+          author: comment.user.login,
+          text: `on ${comment.path}${comment.position === undefined || comment.position === null ? "" : ` line ${comment.position}`}: ${comment.body}`
+        }))
+      ]
+    })
+  }
+}
+
+export class Forges extends Context.Service<Forges, { get(kind: ForgeKind): Client }>()("tether/server/Forges") {
+  static readonly layer = (configs: { readonly gitea: ForgeConfig; readonly github: ForgeConfig }) =>
+    Layer.effect(
+      Forges,
+      Effect.gen(function* () {
+        const http = yield* HttpClient.HttpClient
+        const gitea = makeClient("gitea", configs.gitea, http)
+        const github = makeClient("github", configs.github, http)
+
+        return Forges.of({ get: (kind) => (kind === "gitea" ? gitea : github) })
+      })
+    )
+}

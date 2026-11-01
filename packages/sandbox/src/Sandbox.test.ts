@@ -54,7 +54,10 @@ const fakeRuntime = Layer.effect(
         Effect.andThen(
           note(world, `remove ${name}`),
           Ref.update(world.boxes, (boxes) => new Map([...boxes].filter(([key]) => key !== name)))
-        )
+        ),
+      upload: (name, from, to) => note(world, `upload ${from} ${name}:${to}`),
+      attach: (name, command) => ["attach", name, ...command],
+      rename: (from, to) => note(world, `rename ${from} ${to}`)
     })
   })
 )
@@ -120,6 +123,23 @@ describe("Sandbox", () => {
         expect.stringMatching(/^start box/)
       ])
       expect(changed.reused).toEqual({ image: false, box: false })
+    }).pipe(Effect.provide(testLayer))
+  )
+
+  it.effect("copies files into the box, names the command that talks to it, and removes it", () =>
+    Effect.gen(function* () {
+      const command = yield* Effect.gen(function* () {
+        const found = yield* Sandbox
+        yield* found.upload("/host/pi-env", "/usr/local/bin/pi-env")
+        yield* found.remove
+        return found.attach(["/usr/local/bin/pi-env"])
+      }).pipe(Effect.provide(sandbox(false)))
+
+      expect(command).toEqual(["attach", "box", "/usr/local/bin/pi-env"])
+      expect((yield* Ref.get((yield* World).calls)).slice(1)).toEqual([
+        "upload /host/pi-env box:/usr/local/bin/pi-env",
+        "remove box"
+      ])
     }).pipe(Effect.provide(testLayer))
   )
 

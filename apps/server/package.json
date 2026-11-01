@@ -1,0 +1,35 @@
+{
+  "name": "@tether/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "oxlint --type-aware --deny-warnings -c ../../packages/lint/oxlintrc.json src tools",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "bun --bun vitest run --passWithNoTests",
+    "server": "bun tools/server.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.0.7",
+    "@effect/sql-pg": "4.0.7",
+    "@tether/agent": "workspace:*",
+    "@tether/api": "workspace:*",
+    "@tether/sandbox": "workspace:*",
+    "@tether/ward": "workspace:*",
+    "effect": "4.0.7"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.63.0",
+    "@effect/vitest": "4.0.7",
+    "@tether/lint": "workspace:*",
+    "@tether/world": "workspace:*",
+    "@types/bun": "1.4.4",
+    "@vitest/coverage-istanbul": "5.0.5",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.90.0",
+    "oxlint-tsgolint": "7.0.2005",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5"
+  }
+}

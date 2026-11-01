@@ -216,6 +216,7 @@ describe("Ward", () => {
 
       expect(call?.headers["authorization"]).toBe("token box")
       expect(call?.body._tag).toBe("Uint8Array")
+      expect(call?.body._tag === "Uint8Array" ? call.body.contentType : "").toBe("application/json")
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 

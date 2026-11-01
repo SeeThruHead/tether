@@ -68,6 +68,15 @@
         "effecttsgo/process-env": "off",
         "effecttsgo/node-builtin-import": "off"
       }
+    },
+    {
+      "files": ["**/src/pi/*.ts"],
+      "rules": {
+        "effecttsgo/async-function": "off",
+        "effecttsgo/new-promise": "off",
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/prefer-effect-string": "off"
+      }
     }
   ]
 }

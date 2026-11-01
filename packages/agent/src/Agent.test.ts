@@ -1,0 +1,99 @@
+import { describe, expect, it } from "@effect/vitest"
+import { Effect } from "effect"
+import { Agent } from "./Agent.ts"
+import type { Answer, Ask } from "./pi/Pi.ts"
+
+const answer: Answer = {
+  text: "two tests, both pass",
+  transcript: [{ role: "tool call", text: "bun test", tool: "bash", failed: false, at: 0, ms: 120 }],
+  decision: null,
+  tools: [{ name: "bash", arguments: "{}", failed: false }],
+  turns: 2,
+  tokens: { input: 100, output: 20, cached: 0 },
+  cost: 0.001
+}
+
+const input = {
+  key: "run-1",
+  box: { id: "box:tether-run-1", cwd: "/work", command: ["docker", "exec", "-i", "tether-run-1", "pi-env"] },
+  model: "gpt-6-luna",
+  instructions: "be brief",
+  prompt: "how many tests?"
+}
+
+describe("Agent", () => {
+  it.effect("runs the conversation in the run's own directory and box and returns the answer", () =>
+    Effect.gen(function* () {
+      const agent = yield* Effect.provide(
+        Agent,
+        Agent.layerWith({
+          daemonFor: (arch) => `/daemons/linux-${arch}`,
+          ask: (request: Ask) => Promise.resolve({ ...answer, text: `${request.directory} ${request.key}` })
+        })({ directory: "/state/agent", credentials: "/config/credentials.json", arch: "arm64" })
+      )
+      const got = yield* agent.ask(input)
+
+      expect(agent.daemon).toBe("/daemons/linux-arm64")
+      expect(got).toEqual({ ...answer, text: "/state/agent/run-1 run-1" })
+    })
+  )
+
+  it.effect("keeps a shared conversation's directory and hands the knowledge tools Effect's fetch", () =>
+    Effect.gen(function* () {
+      const agent = yield* Effect.provide(
+        Agent,
+        Agent.layerWith({
+          daemonFor: () => "",
+          ask: (request: Ask) =>
+            Promise.resolve({
+              ...answer,
+              text: [
+                request.directory,
+                request.box === undefined,
+                request.knowledge?.baseUrl,
+                request.knowledge?.fetch === globalThis.fetch
+              ].join(" ")
+            })
+        })({ directory: "/state/agent", credentials: "/c", arch: "arm64" })
+      )
+      const { box: _, ...withoutBox } = input
+      const got = yield* agent.ask({
+        ...withoutBox,
+        conversation: "thread-7",
+        knowledge: { baseUrl: "http://help.test" }
+      })
+
+      expect(got.text).toBe("/state/agent/thread-7 true http://help.test true")
+    })
+  )
+
+  it.effect("turns a failed conversation into an AgentError", () =>
+    Effect.gen(function* () {
+      const agent = yield* Effect.provide(
+        Agent,
+        Agent.layerWith({
+          daemonFor: () => "",
+          ask: () => Promise.reject(new Error("model_not_found"))
+        })({ directory: "/d", credentials: "/c", arch: "x64" })
+      )
+      const error = yield* Effect.flip(agent.ask(input))
+
+      expect(error.message).toBe("the agent failed: model_not_found")
+    })
+  )
+
+  it.effect("says what was thrown when it is not an Error", () =>
+    Effect.gen(function* () {
+      const agent = yield* Effect.provide(
+        Agent,
+        Agent.layerWith({ daemonFor: () => "", ask: () => Promise.reject("socket closed") })({
+          directory: "/d",
+          credentials: "/c",
+          arch: "x64"
+        })
+      )
+
+      expect((yield* Effect.flip(agent.ask(input))).detail).toBe("socket closed")
+    })
+  )
+})

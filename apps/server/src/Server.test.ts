@@ -1,0 +1,619 @@
+import { describe, expect, it } from "@effect/vitest"
+import { Context, Effect, Layer, Random, Ref, Schedule, Schema, String } from "effect"
+import { Hex } from "effect/encoding"
+import { RunsRepo } from "./RunsRepo.ts"
+import { GiteaWatch } from "./Watch.ts"
+import { tether, tetherWith } from "./testing.fixtures.ts"
+
+type Harness = Effect.Success<typeof tether>
+
+type Detail = {
+  readonly run: {
+    readonly id: string
+    readonly workflow: string
+    readonly status: string
+    readonly output: string | null
+    readonly error: string | null
+  }
+  readonly steps: ReadonlyArray<{ readonly name: string; readonly status: string; readonly detail: string }>
+  readonly events: ReadonlyArray<{ readonly kind: string; readonly detail: string }>
+}
+
+const eventually = <A>(check: Effect.Effect<A>, done: (value: A) => boolean) =>
+  check.pipe(
+    Effect.filterOrFail(done, () => "not yet"),
+    Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 100 }),
+    Effect.orDie
+  )
+
+const runIdIn = (answer: string): string => /([0-9a-f]{32})/.exec(answer)?.[1] ?? ""
+
+const detail = (harness: Harness, id: string) =>
+  Effect.map(harness.tether("GET", `/console/api/runs/${id}`), (response): Detail | null => response.json)
+
+const ended = (found: Detail | null): found is Detail => found !== null && found.run.status !== "running"
+
+const finished = (harness: Harness, id: string) =>
+  detail(harness, id).pipe(
+    Effect.filterOrFail(ended, () => "not yet"),
+    Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 100 }),
+    Effect.orDie
+  )
+
+const waiting = (harness: Harness, id: string) =>
+  eventually(detail(harness, id), (found) => found?.events.some((event) => event.kind === "listening") === true)
+
+const bearer = { authorization: "Bearer s3cret" }
+
+const outputOf = (run: Detail) =>
+  Schema.decodeEffect(Schema.fromJsonString(Schema.Any))(run.run.output ?? "null").pipe(Effect.orDie)
+
+const nonce = Effect.map(Random.nextIntBetween(0, 1_000_000_000), (value) => `${value}`)
+
+const heard = [
+  "on src/a.ts line 3: rename this",
+  "on src/b.ts: and this",
+  "REQUEST_CHANGES: two things",
+  "alice: one more thing"
+]
+
+const encoder = new TextEncoder()
+
+const sign = Effect.fnUntraced(function* (body: string) {
+  const key = yield* Effect.promise(() =>
+    crypto.subtle.importKey("raw", encoder.encode("s3cret"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+  )
+  const signed = yield* Effect.promise(() => crypto.subtle.sign("HMAC", key, encoder.encode(body)))
+  return `sha256=${Hex.encode(new Uint8Array(signed))}`
+})
+
+const has = (part: string) => (text: string) => String.includes(part)(text)
+
+describe("tether against the fake world", () => {
+  it.live("triages a Jira issue: reproduces, fixes, labels and comments the patch", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const filed = (yield* harness.world("POST", "/scenarios/jira-issue", {})).json
+      const run = yield* finished(harness, runIdIn(filed.tether))
+      const issue = (yield* harness.world("GET", `/jira/rest/api/3/issue/${filed.key}`)).json
+      const commands = yield* Ref.get(harness.recorded.commands)
+
+      expect(run.run.status).toBe("done")
+      expect(issue.fields.priority.name).toBe("High")
+      expect(issue.fields.labels).toEqual(expect.arrayContaining(["bug", "pricing", "reproduced", "fix-ready"]))
+      expect(commands.some(has("git diff --cached"))).toBe(true)
+      expect(run.events.map((event) => event.kind)).toEqual(expect.arrayContaining(["started", "agent", "finished"]))
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("leaves an issue it could not fix without fix-ready, and needs no clone when the issue names no repo", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const filed = (yield* harness.world("POST", "/scenarios/jira-issue", {
+        summary: "Totals look odd",
+        description: "unfixable, no repository given"
+      })).json
+      const run = yield* finished(harness, runIdIn(filed.tether))
+      const issue = (yield* harness.world("GET", `/jira/rest/api/3/issue/${filed.key}`)).json
+
+      expect(run.run.status).toBe("done")
+      expect(issue.fields.labels).not.toContain("fix-ready")
+      expect(run.steps.map((step) => step.name)).not.toContain("clone")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("records a failed run and closes its box when the agent fails", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const filed = (yield* harness.world("POST", "/scenarios/jira-issue", { description: "agent breaks" })).json
+      const run = yield* finished(harness, runIdIn(filed.tether))
+      const boxes = yield* Ref.get(harness.recorded.boxes)
+
+      expect(run.run.status).toBe("failed")
+      expect(run.run.error).toContain("model_not_found")
+      expect(run.steps.find((step) => step.name === "agent")?.status).toBe("failed")
+      expect(boxes.some(has("close"))).toBe(true)
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("labels a GitHub pull request from a signed webhook, keeping only labels the repo has", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const opened = (yield* harness.world("POST", "/scenarios/github-pr", { branch: "docs/usage" })).json
+      const run = yield* finished(harness, runIdIn(opened.tether))
+      const pull = (yield* harness.world("GET", `/github/repos/acme/shop/pulls/${opened.number}`)).json
+      const comments = (yield* harness.world("GET", `/github/repos/acme/shop/issues/${opened.number}/comments`)).json
+
+      expect(run.run.workflow).toBe("Label")
+      expect(pull.labels.map((label: { name: string }) => label.name)).toEqual(["bug", "risky"])
+      expect(comments[0].body).toContain("money maths changed")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("refuses unsigned and unknown hooks, and ignores events it does not act on", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const unsigned = yield* harness.tether(
+        "POST",
+        "/hooks/github",
+        { action: "opened" },
+        { "x-hub-signature-256": "sha256=0" }
+      )
+      const wrongSecret = yield* harness.tether(
+        "POST",
+        "/hooks/slack",
+        { type: "event_callback" },
+        { authorization: "Bearer nope" }
+      )
+      const unreadable = yield* harness.tether("POST", "/hooks/jira", { nope: true }, bearer)
+      const notPull = yield* harness.tether("POST", "/hooks/gitea", {}, { ...bearer, "x-gitea-event": "push" })
+      const closedPull = yield* harness.tether(
+        "POST",
+        "/hooks/gitea",
+        {
+          action: "closed",
+          number: 1,
+          pull_request: { head: { sha: "abc" } },
+          repository: { name: "shop", owner: { login: "acme" } }
+        },
+        { ...bearer, "x-gitea-event": "pull_request" }
+      )
+      const challenge = yield* harness.tether(
+        "POST",
+        "/hooks/slack",
+        { type: "url_verification", challenge: "c-1" },
+        bearer
+      )
+      const emptyChallenge = yield* harness.tether("POST", "/hooks/slack", { type: "url_verification" }, bearer)
+      const noEvent = yield* harness.tether("POST", "/hooks/slack", { type: "event_callback" }, bearer)
+      const reaction = yield* harness.tether(
+        "POST",
+        "/hooks/slack",
+        { type: "event_callback", event: { type: "reaction_added", text: "", channel: "C0ENG", ts: "1" } },
+        bearer
+      )
+      const discordTyping = yield* harness.tether(
+        "POST",
+        "/hooks/discord",
+        { t: "TYPING_START", d: { id: "1", channel_id: "4242", content: "" } },
+        bearer
+      )
+      const jiraUpdate = yield* harness.tether(
+        "POST",
+        "/hooks/jira",
+        { webhookEvent: "jira:issue_updated", issue: { key: "SHOP-1" } },
+        bearer
+      )
+      const intercomClosed = yield* harness.tether(
+        "POST",
+        "/hooks/intercom",
+        {
+          topic: "conversation.admin.closed",
+          data: { item: { id: "1", source: { body: "", author: { name: "x" } } } }
+        },
+        bearer
+      )
+      const health = yield* harness.tether("GET", "/health")
+
+      expect([unsigned.status, wrongSecret.status, unreadable.status]).toEqual([401, 401, 400])
+      expect(unreadable.text).toContain("unreadable event")
+      expect(notPull.text).toBe("ignored: not a pull request event")
+      expect(closedPull.text).toBe("ignored: closed")
+      expect([challenge.text, emptyChallenge.text, noEvent.text]).toEqual(["c-1", "", "ignored: no event"])
+      expect([reaction.text, discordTyping.text]).toEqual(["ignored: reaction_added", "ignored: TYPING_START"])
+      expect([jiraUpdate.text, intercomClosed.text]).toEqual([
+        "ignored: jira:issue_updated",
+        "ignored: conversation.admin.closed"
+      ])
+      expect(health.text).toBe("ok")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("labels a Gitea pull request from a Gitea webhook and ignores GitHub events that are not pull requests", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const opened = (yield* harness.world("POST", "/github/repos/acme/shop/pulls", {
+        head: "x",
+        base: "main",
+        title: "Add tests",
+        body: ""
+      })).json
+      const started = yield* harness.tether(
+        "POST",
+        "/hooks/gitea",
+        {
+          action: "opened",
+          number: opened.number,
+          pull_request: { head: { sha: "abc" } },
+          repository: { name: "shop", owner: { login: "acme" } }
+        },
+        { ...bearer, "x-gitea-event": "pull_request" }
+      )
+      const run = yield* finished(harness, runIdIn(started.text))
+
+      expect(run.run.status).toBe("done")
+      expect(run.steps.find((step) => step.name === "apply labels")?.detail).toBe("bug, risky")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("holds a Slack thread with an engineer: answers, takes a reply, checks in, then lets it go", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+        channel: "C0ENG",
+        text: "<@U0TETHER> why is February wrong?"
+      })).json
+      const id = runIdIn(asked.tether)
+      yield* waiting(harness, id)
+      yield* harness.world("POST", "/scenarios/slack-reply", { channel: "C0ENG", text: "and for March?" })
+      const run = yield* finished(harness, id)
+      const prompts = yield* Ref.get(harness.recorded.prompts)
+      const slack = (yield* harness.world("GET", "/state")).json.slack
+
+      expect(run.run.status).toBe("done")
+      expect(run.run.output).toContain("no reply after the last check-in")
+      expect(prompts.map((prompt) => prompt.prompt)).toEqual(
+        expect.arrayContaining(["why is February wrong?", "sam: and for March?"])
+      )
+      expect(prompts.every((prompt) => prompt.conversation === id)).toBe(true)
+      expect(slack.filter((message: { author: string }) => message.author === "tether").length).toBeGreaterThanOrEqual(
+        3
+      )
+      expect(run.events.map((event) => event.kind)).toEqual(
+        expect.arrayContaining(["listening", "waiting", "message", "woke"])
+      )
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("gives each Slack channel its persona: the product manager and support get the help center too", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const product = (yield* harness.world("POST", "/scenarios/slack-mention", {
+        channel: "C0PROD",
+        text: "how is proration worked out?"
+      })).json
+      const support = (yield* harness.world("POST", "/scenarios/slack-mention", {
+        channel: "C0SUP",
+        text: "customer asks about refunds"
+      })).json
+      const stranger = (yield* harness.world("POST", "/scenarios/slack-mention", { channel: "C0NEW", text: "hi" })).json
+      yield* Effect.forEach([product, support, stranger], (asked) => waiting(harness, runIdIn(asked.tether)))
+      const prompts = yield* Ref.get(harness.recorded.prompts)
+
+      expect(prompts.find((prompt) => prompt.prompt === "how is proration worked out?")?.tools).toBe("box+knowledge")
+      expect(prompts.find((prompt) => prompt.prompt === "customer asks about refunds")?.tools).toBe("box+knowledge")
+      expect(prompts.find((prompt) => prompt.prompt === "hi")?.tools).toBe("box")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("answers a Discord message and its reply in the same conversation", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const asked = (yield* harness.world("POST", "/scenarios/discord-mention", {
+        text: "<@123> how do coupons stack?"
+      })).json
+      const id = runIdIn(asked.tether)
+      yield* waiting(harness, id)
+      yield* harness.world("POST", "/scenarios/discord-reply", { text: "and with tax?" })
+      yield* harness.tether(
+        "POST",
+        "/hooks/discord",
+        {
+          t: "MESSAGE_CREATE",
+          d: { id: "9", channel_id: "4242", content: "anyone?", message_reference: { message_id: asked.id } }
+        },
+        bearer
+      )
+      const run = yield* finished(harness, id)
+      const prompts = yield* Ref.get(harness.recorded.prompts)
+
+      expect(run.run.status).toBe("done")
+      expect(prompts.map((prompt) => prompt.prompt)).toEqual(expect.arrayContaining(["how do coupons stack?"]))
+      expect(prompts.some((prompt) => has("and with tax?")(prompt.prompt))).toBe(true)
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("lets Wendy answer an Intercom customer from the help center only, and hears the customer's reply", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const started = (yield* harness.world("POST", "/scenarios/intercom-conversation", {})).json
+      const id = runIdIn(started.tether)
+      yield* waiting(harness, id)
+      yield* harness.world("POST", "/scenarios/intercom-reply", { text: "thanks, and a downgrade?" })
+      const run = yield* finished(harness, id)
+      const prompts = yield* Ref.get(harness.recorded.prompts)
+      const conversation = (yield* harness.world("GET", "/state")).json.conversations.at(-1)
+      const boxes = yield* Ref.get(harness.recorded.boxes)
+
+      expect(run.run.status).toBe("done")
+      expect(prompts.every((prompt) => prompt.tools === "knowledge")).toBe(true)
+      expect(conversation.parts.some((part: { author: string }) => part.author === "tether")).toBe(true)
+      expect(boxes).toEqual([])
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("delivers a message sent before the thread listens on the next turn, and drops a repeated delivery", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const asked = (yield* harness.world("POST", "/scenarios/slack-mention", { channel: "C0ENG", text: "first" })).json
+      const id = runIdIn(asked.tether)
+      const repo = Context.get(harness.context, RunsRepo)
+      const fresh = yield* repo.deliver(id, "early note", "slack early")
+      const repeated = yield* repo.deliver(id, "early note", "slack early")
+      const run = yield* finished(harness, id)
+      const prompts = yield* Ref.get(harness.recorded.prompts)
+
+      expect([fresh, repeated]).toEqual([true, false])
+      expect(run.run.status).toBe("done")
+      expect(prompts.map((prompt) => prompt.prompt)).toContain("early note")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("reminds the reviewer on a change nobody reviews, then lets it go", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+        channel: "C0ENG",
+        text: "make a PR: tidy"
+      })).json
+      const run = yield* finished(harness, runIdIn(asked.tether))
+      const pull = (yield* outputOf(run)).pull
+      const comments = (yield* harness.world("GET", `/github/repos/acme/shop/issues/${pull}/comments`)).json
+
+      expect(run.run.output).toContain("nobody reviewed it")
+      expect(comments.some((comment: { body: string }) => has("Still here")(comment.body))).toBe(true)
+      expect(run.events.map((event) => event.kind)).toEqual(expect.arrayContaining(["pull request", "woke"]))
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("works a change through review: opens a PR, takes a review comment, and stops when merged", () =>
+    Effect.gen(function* () {
+      const harness = yield* tetherWith({ reviewReminderSeconds: 60 })
+      const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+        channel: "C0ENG",
+        text: "make a PR: prorate by real days"
+      })).json
+      const id = runIdIn(asked.tether)
+      yield* waiting(harness, id)
+      const pulls = (yield* harness.world("GET", "/github/repos/acme/shop/pulls")).json
+      const pull = pulls.find((found: { body: string }) => has(id)(found.body))
+      yield* harness.world("POST", `/github/repos/acme/shop/issues/${pull.number}/comments`, {
+        body: "please add a test for leap years"
+      })
+      yield* Effect.provide(
+        Effect.gen(function* () {
+          yield* eventually(
+            detail(harness, id),
+            (found) => found?.steps.some((step) => step.name === "agent 2") ?? false
+          )
+          yield* harness.world("POST", "/scenarios/merge-pr", { number: pull.number })
+          return yield* finished(harness, id)
+        }),
+        GiteaWatch({ repos: [{ owner: "acme", repo: "shop" }], model: "gpt-6-sol", every: "200 millis" }).pipe(
+          Layer.provide(Layer.succeedContext(harness.context))
+        )
+      )
+      const run = yield* finished(harness, id)
+      const comments = (yield* harness.world("GET", `/github/repos/acme/shop/issues/${pull.number}/comments`)).json
+
+      expect(run.run.status).toBe("done")
+      expect(run.run.output).toContain("merged")
+      expect(pull.title).toBe("Prorate using real days")
+      expect(comments.some((comment: { body: string }) => has("leap years")(comment.body))).toBe(true)
+      expect(run.steps.map((step) => step.name)).toContain("agent 2")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live(
+    "labels pull requests the watcher finds that tether did not open, and ignores closed ones it did not open",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* tether
+        const opened = (yield* harness.world("POST", "/github/repos/acme/shop/pulls", {
+          head: "y",
+          base: "main",
+          title: "Fix typo",
+          body: ""
+        })).json
+        const other = (yield* harness.world("POST", "/github/repos/acme/shop/pulls", {
+          head: "z",
+          base: "main",
+          title: "Old",
+          body: ""
+        })).json
+        yield* harness.world("POST", "/scenarios/merge-pr", { number: other.number })
+        const labelled = yield* Effect.provide(
+          eventually(
+            Effect.map(
+              harness.world("GET", `/github/repos/acme/shop/pulls/${opened.number}`),
+              (response) => response.json
+            ),
+            (pull) => pull.labels.length > 0
+          ),
+          GiteaWatch({ repos: [{ owner: "acme", repo: "shop" }], model: "gpt-6-sol", every: "200 millis" }).pipe(
+            Layer.provide(Layer.succeedContext(harness.context))
+          )
+        )
+
+        expect(labelled.labels.map((label: { name: string }) => label.name)).toEqual(["bug", "risky"])
+      }).pipe(Effect.scoped)
+  )
+
+  it.live("serves runs to the console: list, search, one run, and nothing for an unknown id", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const filed = (yield* harness.world("POST", "/scenarios/jira-issue", {})).json
+      yield* finished(harness, runIdIn(filed.tether))
+      const listed = (yield* harness.tether("GET", "/console/api/runs")).json
+      const searched = (yield* harness.tether("GET", `/console/api/runs?q=${filed.key}`)).json
+      const missing = (yield* harness.tether("GET", "/console/api/runs/nope")).json
+      const page = yield* harness.tether("GET", "/console")
+      const asset = yield* harness.tether("GET", "/console/assets/app.js")
+      const sneaky = yield* harness.tether("GET", "/console/assets/..%2Fsecret")
+      const root = yield* harness.tether("GET", "/")
+
+      expect(listed.length).toBeGreaterThan(0)
+      expect(searched.some((run: { id: string }) => run.id === runIdIn(filed.tether))).toBe(true)
+      expect(missing).toBeNull()
+      expect([page.status, asset.status, sneaky.status]).toEqual([500, 500, 404])
+      expect(root.status).toBe(302)
+    }).pipe(Effect.scoped)
+  )
+
+  it.live(
+    "answers the rest of the hook cases: GitHub pushes, messages without a user, and channels it has no persona for",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* tether
+        const body = '{"ref":"refs/heads/main"}'
+        const push = yield* harness.tether("POST", "/hooks/github", body, {
+          "x-github-event": "push",
+          "x-hub-signature-256": yield* sign(body)
+        })
+        const anonymous = yield* harness.tether(
+          "POST",
+          "/hooks/slack",
+          {
+            type: "event_callback",
+            event: { type: "message", text: "late", channel: "C0ENG", ts: "5", thread_ts: "4" }
+          },
+          bearer
+        )
+        const anonymousChange = yield* harness.tether(
+          "POST",
+          "/hooks/slack",
+          {
+            type: "event_callback",
+            event: { type: "app_mention", text: "make a PR: undecided", channel: "C0ENG", ts: yield* nonce }
+          },
+          bearer
+        )
+        const stranger = yield* harness.tether(
+          "POST",
+          "/hooks/discord",
+          { t: "MESSAGE_CREATE", d: { id: yield* nonce, channel_id: "777", content: "hello" } },
+          bearer
+        )
+        const change = yield* finished(harness, runIdIn(anonymousChange.text))
+        const thread = yield* waiting(harness, runIdIn(stranger.text))
+
+        expect(push.text).toBe("ignored: not a pull request event")
+        expect(anonymous.text).toContain("delivered to run")
+        expect(change.run.status).toBe("failed")
+        expect(change.run.error).toContain("no usable decision")
+        expect(yield* outputOf(change)).toBeNull()
+        expect(thread?.run.workflow).toBe("Thread")
+      }).pipe(Effect.scoped)
+  )
+
+  it.live(
+    "fails a change for a product repo URL with no owner or name, and a triage for an issue Jira does not have",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* tetherWith({ productRepo: "https://gitea.sthloc.vip" })
+        const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+          channel: "C0ENG",
+          text: "make a PR: anything"
+        })).json
+        const missing = yield* harness.tether(
+          "POST",
+          "/hooks/jira",
+          { webhookEvent: "jira:issue_created", issue: { key: `NOPE-${yield* nonce}` } },
+          bearer
+        )
+        const change = yield* finished(harness, runIdIn(asked.tether))
+        const triage = yield* finished(harness, runIdIn(missing.text))
+
+        expect(change.run.status).toBe("failed")
+        expect(triage.run.error).toContain("Jira could not read")
+      }).pipe(Effect.scoped)
+  )
+
+  it.live(
+    "triages an issue it could not reproduce, whose fix left no diff, and refuses an agent that decided nothing",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* tether
+        const quiet = (yield* harness.world("POST", "/scenarios/jira-issue", { description: "unreproduced, no diff" }))
+          .json
+        const silent = (yield* harness.world("POST", "/scenarios/jira-issue", { description: "undecided" })).json
+        const blank = (yield* harness.world("POST", "/scenarios/jira-issue", { description: "" })).json
+        const failing = (yield* harness.world("POST", "/scenarios/jira-issue", {
+          description: "still failing after the fix, see https://gitea.sthloc.vip/sth/acme-billing"
+        })).json
+        const quietRun = yield* finished(harness, runIdIn(quiet.tether))
+        const silentRun = yield* finished(harness, runIdIn(silent.tether))
+        const blankRun = yield* finished(harness, runIdIn(blank.tether))
+        yield* finished(harness, runIdIn(failing.tether))
+        const failingIssue = (yield* harness.world("GET", `/jira/rest/api/3/issue/${failing.key}`)).json
+        const issue = (yield* harness.world("GET", `/jira/rest/api/3/issue/${quiet.key}`)).json
+
+        expect(issue.fields.labels).not.toContain("reproduced")
+        expect(issue.fields.comment.comments.at(-1).body).toContain("not reproduced")
+        expect(issue.fields.comment.comments.at(-1).body).not.toContain("Proposed patch")
+        expect(quietRun.run.status).toBe("done")
+        expect(silentRun.run.error).toContain("no usable decision")
+        expect(blankRun.run.status).toBe("done")
+        expect(failingIssue.fields.comment.comments.at(-1).body).toContain("tests fail with it")
+        expect(failingIssue.fields.labels).not.toContain("fix-ready")
+      }).pipe(Effect.scoped)
+  )
+
+  it.live(
+    "hears reviews with inline comments, picks up a review left before it listens, and stops when the PR is closed unmerged",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* tetherWith({ reviewReminderSeconds: 60 })
+        const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+          channel: "C0ENG",
+          text: "make a PR: coupons"
+        })).json
+        const id = runIdIn(asked.tether)
+        yield* Context.get(harness.context, RunsRepo).deliver(id, "alice: one more thing", `early ${id}`)
+        yield* waiting(harness, id)
+        const pull = (yield* harness.world("GET", "/github/repos/acme/shop/pulls")).json.find(
+          (found: { body: string }) => has(id)(found.body)
+        )
+        yield* harness.world("POST", `/github/repos/acme/shop/pulls/${pull.number}/reviews`, {
+          author: "qa-reviewer",
+          body: "two things",
+          event: "REQUEST_CHANGES",
+          comments: [
+            { path: "src/a.ts", position: 3, body: "rename this" },
+            { path: "src/b.ts", position: null, body: "and this" },
+            { path: "src/c.ts", body: "why?" }
+          ]
+        })
+        yield* harness.world("POST", `/github/repos/acme/shop/pulls/${pull.number}/reviews`, {
+          author: "qa-reviewer",
+          event: "APPROVED"
+        })
+        yield* harness.world("POST", `/github/repos/acme/shop/pulls/${pull.number}/reviews`, {
+          author: "qa-reviewer",
+          body: "   ",
+          event: "COMMENT"
+        })
+        const run = yield* Effect.provide(
+          Effect.gen(function* () {
+            yield* eventually(Ref.get(harness.recorded.prompts), (all) =>
+              heard.every((part) => all.some((prompt) => has(part)(prompt.prompt)))
+            )
+            yield* harness.world("PATCH", `/github/repos/acme/shop/pulls/${pull.number}`, { state: "closed" })
+            return yield* finished(harness, id)
+          }),
+          GiteaWatch({
+            repos: [
+              { owner: "acme", repo: "shop" },
+              { owner: "acme", repo: "nope" }
+            ],
+            model: "gpt-6-sol",
+            every: "200 millis"
+          }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
+        )
+        const prompts = yield* Ref.get(harness.recorded.prompts)
+
+        expect(run.run.output).toContain("closed without merging")
+        expect(heard.every((part) => prompts.some((prompt) => has(part)(prompt.prompt)))).toBe(true)
+      }).pipe(Effect.scoped)
+  )
+})

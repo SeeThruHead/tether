@@ -1,0 +1,586 @@
+{
+  "title": "Tether: big picture",
+  "stickies": [
+    {
+      "id": "s_8b52f92ff6",
+      "kind": "event",
+      "text": "Blueprint Written",
+      "x": 80,
+      "y": 200
+    },
+    {
+      "id": "s_3aa85f0fe1",
+      "kind": "event",
+      "text": "Blueprint Pushed",
+      "x": 260,
+      "y": 200
+    },
+    {
+      "id": "s_8e9cd11eca",
+      "kind": "event",
+      "text": "Blueprint Repo Pulled",
+      "x": 440,
+      "y": 200
+    },
+    {
+      "id": "s_15311ebe70",
+      "kind": "event",
+      "text": "Blueprint Typechecked",
+      "x": 620,
+      "y": 200
+    },
+    {
+      "id": "s_f275f29912",
+      "kind": "event",
+      "text": "Blueprint Rejected",
+      "x": 620,
+      "y": 370
+    },
+    {
+      "id": "s_b803c0bd7f",
+      "kind": "event",
+      "text": "Blueprint Bundled",
+      "x": 800,
+      "y": 200
+    },
+    {
+      "id": "s_b27cd73b16",
+      "kind": "event",
+      "text": "Blueprint Version Registered",
+      "x": 980,
+      "y": 200
+    },
+    {
+      "id": "s_1b6420d226",
+      "kind": "event",
+      "text": "Blueprint Instance Configured",
+      "x": 1160,
+      "y": 200
+    },
+    {
+      "id": "s_2c4f141c5f",
+      "kind": "event",
+      "text": "Schedule Set",
+      "x": 1340,
+      "y": 200
+    },
+    {
+      "id": "s_0c1c8046ca",
+      "kind": "boundary",
+      "text": "Blueprint version live",
+      "x": 1500,
+      "y": 60
+    },
+    {
+      "id": "s_fe260f49ed",
+      "kind": "event",
+      "text": "Schedule Fired",
+      "x": 1580,
+      "y": 200
+    },
+    {
+      "id": "s_c631fb2bb9",
+      "kind": "event",
+      "text": "Gitea Webhook Received",
+      "x": 1580,
+      "y": 370
+    },
+    {
+      "id": "s_d3aafd0bd9",
+      "kind": "event",
+      "text": "Run Requested Manually",
+      "x": 1760,
+      "y": 200
+    },
+    {
+      "id": "s_c427c7a143",
+      "kind": "event",
+      "text": "Duplicate Trigger Ignored",
+      "x": 1760,
+      "y": 370
+    },
+    {
+      "id": "s_7011ab9e71",
+      "kind": "event",
+      "text": "Run Started",
+      "x": 1940,
+      "y": 200
+    },
+    {
+      "id": "s_03531f73a5",
+      "kind": "boundary",
+      "text": "Run started",
+      "x": 2100,
+      "y": 60
+    },
+    {
+      "id": "s_594b060ede",
+      "kind": "event",
+      "text": "Devbox Leased",
+      "x": 2180,
+      "y": 200
+    },
+    {
+      "id": "s_470bba7da6",
+      "kind": "event",
+      "text": "Devbox Forked From Warm Box",
+      "x": 2180,
+      "y": 370
+    },
+    {
+      "id": "s_977b67f96b",
+      "kind": "event",
+      "text": "Devbox Woke",
+      "x": 2360,
+      "y": 200
+    },
+    {
+      "id": "s_a8472f5f6f",
+      "kind": "event",
+      "text": "Repo Checked Out",
+      "x": 2540,
+      "y": 200
+    },
+    {
+      "id": "s_84a96eec3a",
+      "kind": "event",
+      "text": "Activity Completed",
+      "x": 2720,
+      "y": 200
+    },
+    {
+      "id": "s_9063cf55cf",
+      "kind": "event",
+      "text": "Activity Failed",
+      "x": 2720,
+      "y": 370
+    },
+    {
+      "id": "s_bcd72ae4b1",
+      "kind": "event",
+      "text": "Agent Step Started",
+      "x": 2900,
+      "y": 200
+    },
+    {
+      "id": "s_feda62ae82",
+      "kind": "event",
+      "text": "Conversation Created",
+      "x": 3080,
+      "y": 200
+    },
+    {
+      "id": "s_1db6d79b9b",
+      "kind": "event",
+      "text": "Prompt Submitted",
+      "x": 3260,
+      "y": 200
+    },
+    {
+      "id": "s_38a596a259",
+      "kind": "event",
+      "text": "Tool Called",
+      "x": 3440,
+      "y": 200
+    },
+    {
+      "id": "s_da00e15750",
+      "kind": "event",
+      "text": "Code Mode Script Ran",
+      "x": 3440,
+      "y": 370
+    },
+    {
+      "id": "s_932e260cc5",
+      "kind": "event",
+      "text": "Tool Result Committed",
+      "x": 3620,
+      "y": 200
+    },
+    {
+      "id": "s_b0c551dd8f",
+      "kind": "event",
+      "text": "Agent Turn Committed",
+      "x": 3800,
+      "y": 200
+    },
+    {
+      "id": "s_b070c39f76",
+      "kind": "event",
+      "text": "Budget Exhausted",
+      "x": 3800,
+      "y": 370
+    },
+    {
+      "id": "s_8275aa66a2",
+      "kind": "event",
+      "text": "Result Handed In",
+      "x": 3980,
+      "y": 200
+    },
+    {
+      "id": "s_f2a3bce691",
+      "kind": "event",
+      "text": "Agent Step Failed",
+      "x": 3980,
+      "y": 370
+    },
+    {
+      "id": "s_ae0d26712c",
+      "kind": "event",
+      "text": "Agent Step Resolved",
+      "x": 4160,
+      "y": 200
+    },
+    {
+      "id": "s_c6b16ac6ec",
+      "kind": "boundary",
+      "text": "Agent proposed a change",
+      "x": 4320,
+      "y": 60
+    },
+    {
+      "id": "s_0e8e219e2b",
+      "kind": "event",
+      "text": "CI Run Requested",
+      "x": 4400,
+      "y": 200
+    },
+    {
+      "id": "s_06bd711da7",
+      "kind": "event",
+      "text": "CI Passed",
+      "x": 4580,
+      "y": 200
+    },
+    {
+      "id": "s_58c07f25cd",
+      "kind": "event",
+      "text": "CI Failed",
+      "x": 4580,
+      "y": 370
+    },
+    {
+      "id": "s_bc5b155a95",
+      "kind": "event",
+      "text": "Screenshot Captured",
+      "x": 4760,
+      "y": 200
+    },
+    {
+      "id": "s_dcb0e89e79",
+      "kind": "event",
+      "text": "Gate Passed",
+      "x": 4940,
+      "y": 200
+    },
+    {
+      "id": "s_ae4be1cb2e",
+      "kind": "event",
+      "text": "Gate Failed",
+      "x": 4940,
+      "y": 370
+    },
+    {
+      "id": "s_ec8e841503",
+      "kind": "event",
+      "text": "Approval Requested",
+      "x": 5120,
+      "y": 200
+    },
+    {
+      "id": "s_0f7e6978fa",
+      "kind": "event",
+      "text": "Run Parked",
+      "x": 5300,
+      "y": 200
+    },
+    {
+      "id": "s_d1a8c9427d",
+      "kind": "event",
+      "text": "Devbox Stopped",
+      "x": 5480,
+      "y": 200
+    },
+    {
+      "id": "s_9f950effec",
+      "kind": "event",
+      "text": "Approval Given",
+      "x": 5660,
+      "y": 200
+    },
+    {
+      "id": "s_9d100e6643",
+      "kind": "event",
+      "text": "Approval Rejected",
+      "x": 5660,
+      "y": 370
+    },
+    {
+      "id": "s_a663b7be85",
+      "kind": "event",
+      "text": "Run Woken",
+      "x": 5840,
+      "y": 200
+    },
+    {
+      "id": "s_1f0b6714e0",
+      "kind": "event",
+      "text": "Devbox Resumed",
+      "x": 6020,
+      "y": 200
+    },
+    {
+      "id": "s_90ffb5df07",
+      "kind": "boundary",
+      "text": "Change approved",
+      "x": 6180,
+      "y": 60
+    },
+    {
+      "id": "s_4091decac6",
+      "kind": "event",
+      "text": "Pull Request Opened",
+      "x": 6260,
+      "y": 200
+    },
+    {
+      "id": "s_2bf7635c36",
+      "kind": "event",
+      "text": "Comment Posted",
+      "x": 6440,
+      "y": 200
+    },
+    {
+      "id": "s_914baccd74",
+      "kind": "event",
+      "text": "Ticket Updated",
+      "x": 6620,
+      "y": 200
+    },
+    {
+      "id": "s_cf5f278055",
+      "kind": "event",
+      "text": "Devbox Released",
+      "x": 6800,
+      "y": 200
+    },
+    {
+      "id": "s_24b445fcec",
+      "kind": "event",
+      "text": "Run Completed",
+      "x": 6980,
+      "y": 200
+    },
+    {
+      "id": "s_ea64e2e9e7",
+      "kind": "event",
+      "text": "Run Failed",
+      "x": 6980,
+      "y": 370
+    },
+    {
+      "id": "s_b9744d5c4a",
+      "kind": "boundary",
+      "text": "Run finished",
+      "x": 7140,
+      "y": 60
+    },
+    {
+      "id": "s_e76c254621",
+      "kind": "event",
+      "text": "Process Crashed",
+      "x": 7220,
+      "y": 200
+    },
+    {
+      "id": "s_acb3a81135",
+      "kind": "event",
+      "text": "Run Resumed After Crash",
+      "x": 7400,
+      "y": 200
+    },
+    {
+      "id": "s_c4e5c9119f",
+      "kind": "event",
+      "text": "New Blueprint Version Pushed",
+      "x": 7580,
+      "y": 200
+    },
+    {
+      "id": "s_f61d797fac",
+      "kind": "event",
+      "text": "Run Upgraded To New Version",
+      "x": 7760,
+      "y": 200
+    },
+    {
+      "id": "s_5505973a8d",
+      "kind": "event",
+      "text": "Run Forked At Divergence",
+      "x": 7760,
+      "y": 370
+    },
+    {
+      "id": "s_9d87a8cdc3",
+      "kind": "event",
+      "text": "Stuck Run Detected",
+      "x": 7940,
+      "y": 200
+    },
+    {
+      "id": "s_aa488e2b5a",
+      "kind": "event",
+      "text": "Run Cancelled",
+      "x": 8120,
+      "y": 200
+    },
+    {
+      "id": "s_8321ffcc60",
+      "kind": "event",
+      "text": "Old Version Retired",
+      "x": 8300,
+      "y": 200
+    },
+    {
+      "id": "s_357c3b562d",
+      "kind": "hotspot",
+      "text": "Same workflow name in two versions at once? Or name them by hash?",
+      "x": 980,
+      "y": 560
+    },
+    {
+      "id": "s_82faabde97",
+      "kind": "hotspot",
+      "text": "Where do model keys and the boat key live?",
+      "x": 2900,
+      "y": 560
+    },
+    {
+      "id": "s_fa4c224938",
+      "kind": "hotspot",
+      "text": "Does Effect's journal record activity inputs, or only names?",
+      "x": 7760,
+      "y": 560
+    },
+    {
+      "id": "s_0017843efb",
+      "kind": "hotspot",
+      "text": "Who may approve? A Pocket ID group?",
+      "x": 5120,
+      "y": 560
+    },
+    {
+      "id": "s_6450db90e9",
+      "kind": "hotspot",
+      "text": "Postgres from day one, or SQLite until the first real run?",
+      "x": 1940,
+      "y": 560
+    },
+    {
+      "id": "s_b92c1fba63",
+      "kind": "hotspot",
+      "text": "How does a blueprint repo declare its own dependencies?",
+      "x": 800,
+      "y": 560
+    },
+    {
+      "id": "s_cbbbea1748",
+      "kind": "policy",
+      "text": "Whenever a gate fails, hand the failure back to the agent (up to N times)",
+      "x": 4940,
+      "y": 740
+    },
+    {
+      "id": "s_f8c0f65656",
+      "kind": "policy",
+      "text": "Whenever a run parks, stop its devbox",
+      "x": 5480,
+      "y": 740
+    },
+    {
+      "id": "s_0ca02fb63b",
+      "kind": "policy",
+      "text": "Whenever a version is registered, new runs use it; runs in flight keep theirs",
+      "x": 1160,
+      "y": 740
+    },
+    {
+      "id": "s_da13ec865f",
+      "kind": "policy",
+      "text": "Whenever the process restarts, resume every unfinished run",
+      "x": 7400,
+      "y": 740
+    },
+    {
+      "id": "s_d161689028",
+      "kind": "system",
+      "text": "Gitea",
+      "x": 440,
+      "y": 930
+    },
+    {
+      "id": "s_e646337f8a",
+      "kind": "system",
+      "text": "Effect workflow engine",
+      "x": 1940,
+      "y": 930
+    },
+    {
+      "id": "s_6e5b95f87f",
+      "kind": "system",
+      "text": "boat",
+      "x": 2300,
+      "y": 930
+    },
+    {
+      "id": "s_42beda5fe7",
+      "kind": "system",
+      "text": "Pi Durable",
+      "x": 3080,
+      "y": 930
+    },
+    {
+      "id": "s_2609acd6db",
+      "kind": "system",
+      "text": "Pocket ID",
+      "x": 5660,
+      "y": 930
+    },
+    {
+      "id": "s_21d60bfb68",
+      "kind": "system",
+      "text": "Grafana, Loki, Tempo",
+      "x": 7940,
+      "y": 930
+    },
+    {
+      "id": "s_fb3fdf358d",
+      "kind": "actor",
+      "text": "Shane",
+      "x": 80,
+      "y": 1080
+    },
+    {
+      "id": "s_816cca257f",
+      "kind": "actor",
+      "text": "Scheduler",
+      "x": 1580,
+      "y": 1080
+    },
+    {
+      "id": "s_9c285886c1",
+      "kind": "actor",
+      "text": "Coding agent",
+      "x": 3440,
+      "y": 1080
+    },
+    {
+      "id": "s_189283d85f",
+      "kind": "actor",
+      "text": "Reviewer",
+      "x": 5660,
+      "y": 1080
+    }
+  ]
+}

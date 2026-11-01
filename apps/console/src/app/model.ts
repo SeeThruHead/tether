@@ -1,0 +1,55 @@
+import { RunDetail, RunSummary } from "@tether/api"
+import { Schema } from "effect"
+
+export const Route = Schema.Union([Schema.TaggedStruct("Runs", {}), Schema.TaggedStruct("Run", { id: Schema.String })])
+export type Route = typeof Route.Type
+
+export const Filter = Schema.Literals(["all", "running", "waiting", "done", "failed"])
+export type Filter = typeof Filter.Type
+
+export const Tab = Schema.Literals(["timeline", "steps", "history", "agent", "related", "json"])
+export type Tab = typeof Tab.Type
+
+export const Model = Schema.Struct({
+  route: Route,
+  typed: Schema.String,
+  query: Schema.String,
+  filter: Filter,
+  workflow: Schema.String,
+  runs: Schema.NullOr(Schema.Array(RunSummary)),
+  detail: Schema.NullOr(RunDetail),
+  loaded: Schema.Boolean,
+  paused: Schema.Boolean,
+  tab: Tab,
+  hideIdle: Schema.Boolean,
+  newestFirst: Schema.Boolean,
+  eventKind: Schema.String,
+  expanded: Schema.Array(Schema.String),
+  selected: Schema.NullOr(Schema.String),
+  now: Schema.Finite
+})
+export type Model = typeof Model.Type
+
+export const routeOf = (hash: string): Route => {
+  const id = /^#\/runs\/([0-9a-f]+)/.exec(hash)?.[1]
+  return id === undefined ? { _tag: "Runs" } : { _tag: "Run", id }
+}
+
+export const initial = (hash: string, now: number): Model => ({
+  route: routeOf(hash),
+  typed: "",
+  query: "",
+  filter: "all",
+  workflow: "all",
+  runs: null,
+  detail: null,
+  loaded: false,
+  paused: false,
+  tab: "timeline",
+  hideIdle: true,
+  newestFirst: true,
+  eventKind: "all",
+  expanded: [],
+  selected: null,
+  now
+})

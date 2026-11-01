@@ -107,7 +107,10 @@ export class Ward extends Context.Service<
                   request.headers,
                   Option.map(credentialFor(call.host), (found) => found.authorization)
                 ),
-                body: call.body.length === 0 ? HttpBody.empty : HttpBody.uint8Array(call.body)
+                body:
+                  call.body.length === 0
+                    ? HttpBody.empty
+                    : HttpBody.uint8Array(call.body, request.headers["content-type"])
               })
             )
             .pipe(

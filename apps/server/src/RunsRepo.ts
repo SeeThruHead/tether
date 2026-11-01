@@ -1,0 +1,286 @@
+import { Context, Effect, Layer, Option, Schema, String } from "effect"
+import { Crypto } from "effect/Crypto"
+import { SqlClient } from "effect/sql"
+
+const encodeJson = (value: unknown) =>
+  Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(value).pipe(Effect.orDie)
+
+export class RunsRepoError extends Schema.TaggedError<RunsRepoError, { readonly brand: unique symbol }>()(
+  "RunsRepoError",
+  { action: Schema.String, detail: Schema.String }
+) {
+  override get message() {
+    return `could not ${this.action} in the run log: ${this.detail}`
+  }
+}
+
+export const RunRow = Schema.Struct({
+  id: Schema.String,
+  workflow: Schema.String,
+  trigger: Schema.String,
+  status: Schema.String,
+  input: Schema.String,
+  output: Schema.NullOr(Schema.String),
+  error: Schema.NullOr(Schema.String),
+  trace_id: Schema.NullOr(Schema.String),
+  started_at: Schema.Date,
+  ended_at: Schema.NullOr(Schema.Date),
+  steps: Schema.Finite,
+  cost: Schema.NullOr(Schema.Finite),
+  resumes: Schema.Finite,
+  latest: Schema.NullOr(Schema.String)
+})
+export type RunRow = typeof RunRow.Type
+
+export const StepRow = Schema.Struct({
+  name: Schema.String,
+  ms: Schema.Finite,
+  detail: Schema.String,
+  output: Schema.NullOr(Schema.String),
+  trace_id: Schema.NullOr(Schema.String),
+  span_id: Schema.NullOr(Schema.String),
+  started_at: Schema.Date,
+  attempts: Schema.Finite,
+  status: Schema.String
+})
+export type StepRow = typeof StepRow.Type
+
+export const EventRow = Schema.Struct({
+  at: Schema.Date,
+  kind: Schema.String,
+  detail: Schema.String
+})
+export type EventRow = typeof EventRow.Type
+
+const failure = (action: string) => (error: { readonly message: string }) =>
+  new RunsRepoError({ action, detail: error.message })
+
+const runColumns = `r.id, r.workflow, r.trigger, r.status, r.input::text as input, r.output::text as output, r.error, r.trace_id,
+  r.started_at, r.ended_at,
+  (select count(*)::int from tether_steps s where s.run_id = r.id) as steps,
+  (select sum((s.output->>'cost')::float) from tether_steps s where s.run_id = r.id and s.name like 'agent%') as cost,
+  (select count(*)::int from tether_events e where e.run_id = r.id and e.kind = 'resumed') as resumes,
+  (select e.kind || ': ' || e.detail from tether_events e where e.run_id = r.id order by e.at desc, e.id desc limit 1) as latest`
+
+export class RunsRepo extends Context.Service<
+  RunsRepo,
+  {
+    readonly boot: string
+    start(run: {
+      readonly id: string
+      readonly workflow: string
+      readonly trigger: string
+      readonly input: unknown
+      readonly traceId: string
+    }): Effect.Effect<"new" | "resumed" | "same", RunsRepoError>
+    finish(
+      id: string,
+      outcome: { readonly status: "done" | "failed"; readonly output: unknown; readonly error: string | null }
+    ): Effect.Effect<void, RunsRepoError>
+    step(step: {
+      readonly runId: string
+      readonly name: string
+      readonly status: "running" | "done" | "failed"
+      readonly ms: number
+      readonly detail: string
+      readonly output: unknown
+      readonly traceId: string
+      readonly spanId: string
+      readonly startedAt: number
+    }): Effect.Effect<void, RunsRepoError>
+    event(runId: string, kind: string, detail: string): Effect.Effect<void, RunsRepoError>
+    eventOnce(runId: string, kind: string, detail: string): Effect.Effect<void, RunsRepoError>
+    deliver(runId: string, message: string, source: string): Effect.Effect<boolean, RunsRepoError>
+    listening(runId: string): Effect.Effect<Option.Option<string>, RunsRepoError>
+    take(runId: string): Effect.Effect<ReadonlyArray<string>, RunsRepoError>
+    exists(runId: string): Effect.Effect<boolean, RunsRepoError>
+    search(query: string, limit: number): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
+    find(id: string): Effect.Effect<
+      Option.Option<{
+        readonly run: RunRow
+        readonly steps: ReadonlyArray<StepRow>
+        readonly events: ReadonlyArray<EventRow>
+      }>,
+      RunsRepoError
+    >
+  }
+>()("tether/server/RunsRepo") {
+  static readonly layer = Layer.effect(
+    RunsRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const boot = yield* (yield* Crypto).randomUUIDv4()
+
+      yield* sql`create table if not exists tether_runs (
+        id text primary key,
+        workflow text not null,
+        trigger text not null,
+        status text not null,
+        input jsonb not null,
+        output jsonb,
+        error text,
+        trace_id text,
+        started_at timestamptz not null default now(),
+        ended_at timestamptz
+      )`.pipe(Effect.orDie)
+      yield* sql`alter table tether_runs add column if not exists boot text`.pipe(Effect.orDie)
+      yield* sql`create table if not exists tether_steps (
+        run_id text not null references tether_runs(id) on delete cascade,
+        name text not null,
+        ms double precision not null,
+        detail text not null,
+        output jsonb,
+        trace_id text,
+        span_id text,
+        started_at timestamptz not null,
+        primary key (run_id, name)
+      )`.pipe(Effect.orDie)
+      yield* sql`alter table tether_steps add column if not exists attempts int not null default 1`.pipe(Effect.orDie)
+      yield* sql`alter table tether_steps add column if not exists status text not null default 'done'`.pipe(
+        Effect.orDie
+      )
+      yield* sql`create table if not exists tether_events (
+        id bigserial primary key,
+        run_id text not null,
+        at timestamptz not null default now(),
+        kind text not null,
+        detail text not null
+      )`.pipe(Effect.orDie)
+      yield* sql`create index if not exists tether_events_run on tether_events (run_id, at)`.pipe(Effect.orDie)
+      yield* sql`create table if not exists tether_inbox (
+        id bigserial primary key,
+        run_id text not null,
+        message text not null,
+        taken boolean not null default false,
+        at timestamptz not null default now()
+      )`.pipe(Effect.orDie)
+      yield* sql`alter table tether_inbox add column if not exists source text`.pipe(Effect.orDie)
+      yield* sql`create unique index if not exists tether_inbox_source on tether_inbox (run_id, source)`.pipe(
+        Effect.orDie
+      )
+      yield* sql`create index if not exists tether_runs_search on tether_runs using gin (to_tsvector('english', workflow || ' ' || trigger || ' ' || input::text || ' ' || coalesce(output::text, '') || ' ' || coalesce(error, '')))`.pipe(
+        Effect.orDie
+      )
+      yield* sql`create index if not exists tether_steps_search on tether_steps using gin (to_tsvector('english', name || ' ' || detail || ' ' || coalesce(output::text, '')))`.pipe(
+        Effect.orDie
+      )
+
+      const decodeRuns = Schema.decodeUnknownEffect(Schema.Array(RunRow))
+      const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(StepRow))
+      const decodeEvents = Schema.decodeUnknownEffect(Schema.Array(EventRow))
+      const decodeBoots = Schema.decodeUnknownEffect(
+        Schema.Array(Schema.Struct({ boot: Schema.NullOr(Schema.String) }))
+      )
+      const decodeMessages = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ message: Schema.String })))
+
+      const start = Effect.fn("RunsRepo.start")(
+        function* (run: {
+          readonly id: string
+          readonly workflow: string
+          readonly trigger: string
+          readonly input: unknown
+          readonly traceId: string
+        }) {
+          const before = yield* sql`select boot from tether_runs where id = ${run.id}`.pipe(Effect.flatMap(decodeBoots))
+          yield* sql`insert into tether_runs (id, workflow, trigger, status, input, trace_id, boot)
+              values (${run.id}, ${run.workflow}, ${run.trigger}, 'running', ${yield* encodeJson(run.input)}::jsonb, ${run.traceId}, ${boot})
+              on conflict (id) do update set boot = ${boot}`
+          const previous = before[0]
+          if (previous === undefined) return "new" as const
+
+          return previous.boot === boot ? ("same" as const) : ("resumed" as const)
+        },
+        Effect.mapError(failure("record a run"))
+      )
+
+      return RunsRepo.of({
+        boot,
+        start,
+        finish: (id, outcome) =>
+          sql`update tether_runs set status = ${outcome.status}, output = ${JSON.stringify(outcome.output ?? null)}::jsonb,
+              error = ${outcome.error}, ended_at = now() where id = ${id} and ended_at is null`.pipe(
+            Effect.asVoid,
+            Effect.mapError(failure("finish a run"))
+          ),
+        step: (step) =>
+          sql`insert into tether_steps (run_id, name, status, ms, detail, output, trace_id, span_id, started_at)
+              values (${step.runId}, ${step.name}, ${step.status}, ${step.ms}, ${step.detail}, ${JSON.stringify(step.output ?? null)}::jsonb,
+                      ${step.traceId}, ${step.spanId}, to_timestamp(${step.startedAt / 1000}))
+              on conflict (run_id, name) do update set status = excluded.status,
+                ms = (extract(epoch from excluded.started_at) * 1000 + excluded.ms) - extract(epoch from least(tether_steps.started_at, excluded.started_at)) * 1000,
+                detail = excluded.detail, output = excluded.output, trace_id = excluded.trace_id, span_id = excluded.span_id,
+                started_at = least(tether_steps.started_at, excluded.started_at),
+                attempts = tether_steps.attempts + (case when excluded.status = 'running' then 1 else 0 end)`.pipe(
+            Effect.asVoid,
+            Effect.mapError(failure("record a step"))
+          ),
+        event: (runId, kind, detail) =>
+          sql`insert into tether_events (run_id, kind, detail) values (${runId}, ${kind}, ${detail})`.pipe(
+            Effect.asVoid,
+            Effect.mapError(failure("record an event"))
+          ),
+        eventOnce: (runId, kind, detail) =>
+          sql`insert into tether_events (run_id, kind, detail)
+              select ${runId}, ${kind}, ${detail}
+              where not exists (select 1 from tether_events where run_id = ${runId} and kind = ${kind} and detail = ${detail})`.pipe(
+            Effect.asVoid,
+            Effect.mapError(failure("record an event"))
+          ),
+        deliver: (runId, message, source) =>
+          sql`insert into tether_inbox (run_id, message, source) values (${runId}, ${message}, ${source})
+              on conflict (run_id, source) do nothing returning message`.pipe(
+            Effect.flatMap(decodeMessages),
+            Effect.map((rows) => rows.length > 0),
+            Effect.mapError(failure("deliver a message"))
+          ),
+        listening: (runId) =>
+          sql`select detail as message from tether_events where run_id = ${runId} and kind = 'listening' order by at desc, id desc limit 1`.pipe(
+            Effect.flatMap(decodeMessages),
+            Effect.map((rows) => Option.map(Option.fromNullishOr(rows[0]), (row) => row.message)),
+            Effect.mapError(failure("find what a run is waiting for"))
+          ),
+        take: (runId) =>
+          sql`update tether_inbox set taken = true where run_id = ${runId} and not taken returning message`.pipe(
+            Effect.flatMap(decodeMessages),
+            Effect.map((rows) => rows.map((row) => row.message)),
+            Effect.mapError(failure("read the inbox"))
+          ),
+        exists: (runId) =>
+          sql`select boot from tether_runs where id = ${runId} and ended_at is null`.pipe(
+            Effect.flatMap(decodeBoots),
+            Effect.map((rows) => rows.length > 0),
+            Effect.mapError(failure("look up a run"))
+          ),
+        search: (query, limit) =>
+          (String.trim(query) === ""
+            ? sql.unsafe(`select ${runColumns} from tether_runs r order by r.started_at desc limit ${limit}`)
+            : sql.unsafe(
+                `select ${runColumns} from tether_runs r
+                 where to_tsvector('english', r.workflow || ' ' || r.trigger || ' ' || r.input::text || ' ' || coalesce(r.output::text, '') || ' ' || coalesce(r.error, '')) @@ websearch_to_tsquery('english', $1)
+                    or r.id ilike $2 or r.trigger ilike $2
+                    or exists (select 1 from tether_events e where e.run_id = r.id and (e.kind ilike $2 or e.detail ilike $2))
+                    or exists (select 1 from tether_steps s where s.run_id = r.id and
+                      (to_tsvector('english', s.name || ' ' || s.detail || ' ' || coalesce(s.output::text, '')) @@ websearch_to_tsquery('english', $1)
+                       or s.output::text ilike $2))
+                 order by r.started_at desc limit ${limit}`,
+                [query, `%${query}%`]
+              )
+          ).pipe(Effect.flatMap(decodeRuns), Effect.mapError(failure("search runs"))),
+        find: (id) =>
+          Effect.gen(function* () {
+            const runs = yield* sql
+              .unsafe(`select ${runColumns} from tether_runs r where r.id = $1`, [id])
+              .pipe(Effect.flatMap(decodeRuns))
+            const steps =
+              yield* sql`select name, ms, detail, output::text as output, trace_id, span_id, started_at, attempts, status
+                from tether_steps where run_id = ${id} order by started_at`.pipe(Effect.flatMap(decodeSteps))
+            const events =
+              yield* sql`select at, kind, detail from tether_events where run_id = ${id} order by at, id`.pipe(
+                Effect.flatMap(decodeEvents)
+              )
+            return Option.map(Option.fromNullishOr(runs[0]), (run) => ({ run, steps, events }))
+          }).pipe(Effect.mapError(failure("read a run")))
+      })
+    })
+  )
+}

@@ -60,6 +60,14 @@ const succeed = Effect.fnUntraced(function* (action: string, result: ExecResult)
   if (result.exitCode !== 0) return yield* new SandboxError({ action, detail: String.trim(result.stderr) })
 })
 
+const attachWith = (binary: string) => (name: SandboxName, command: ReadonlyArray<string>) => [
+  binary,
+  "exec",
+  "-i",
+  name,
+  ...command
+]
+
 export const makeDockerRuntime = (binary: string) =>
   Layer.effect(
     Runtime,
@@ -151,7 +159,15 @@ export const makeDockerRuntime = (binary: string) =>
         yield* docker(["rm", "-f", name], Option.none())
       })
 
-      return Runtime.of({ image, find, start, resume, exec, remove })
+      const upload = Effect.fn("DockerRuntime.upload")(function* (name: SandboxName, from: string, to: string) {
+        yield* succeed(`copy ${from} into ${name}`, yield* docker(["cp", from, `${name}:${to}`], Option.none()))
+      })
+
+      const rename = Effect.fn("DockerRuntime.rename")(function* (from: SandboxName, to: SandboxName) {
+        yield* succeed(`rename ${from} to ${to}`, yield* docker(["rename", from, to], Option.none()))
+      })
+
+      return Runtime.of({ image, find, start, resume, exec, remove, upload, attach: attachWith(binary), rename })
     })
   )
 

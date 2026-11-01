@@ -1,0 +1,201 @@
+import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
+import * as BunCrypto from "@effect/platform-bun/BunCrypto"
+import { Agent } from "@tether/agent"
+import { ConsoleRpcs, Runs } from "@tether/api"
+import { DockerRuntime } from "@tether/sandbox"
+import { Ward } from "@tether/ward"
+import { Array, Config, Effect, Layer, Option, Redacted, Stream, String } from "effect"
+import { Base64 } from "effect/encoding"
+import { FetchHttpClient, HttpRouter } from "effect/http"
+import { Otlp } from "effect/observability"
+import { RpcSerialization, RpcServer } from "effect/rpc"
+import { Socket } from "effect/socket"
+import { Boxes, giteaHost } from "../src/Boxes.ts"
+import { Chat } from "../src/chat/Chat.ts"
+import { ChatListeners } from "../src/chat/Listeners.ts"
+import { ConsoleRoutes } from "../src/Console.ts"
+import { ConsoleHandlers } from "../src/ConsoleLive.ts"
+import { Forges } from "../src/Forge.ts"
+import { RunsHandlers } from "../src/Handlers.ts"
+import { Routes } from "../src/Hooks.ts"
+import { Jira } from "../src/Jira.ts"
+import { database, journal } from "../src/JournalRepo.ts"
+import { RunsRepo } from "../src/RunsRepo.ts"
+import { GiteaWatch } from "../src/Watch.ts"
+import { AskLayer } from "../src/workflows/Ask.ts"
+import { InspectLayer } from "../src/workflows/Inspect.ts"
+import { LabelLayer } from "../src/workflows/Label.ts"
+import { ChangeLayer } from "../src/workflows/Change.ts"
+import { ReplyLayer } from "../src/workflows/Reply.ts"
+import { ThreadLayer } from "../src/workflows/Thread.ts"
+import { TriageLayer } from "../src/workflows/Triage.ts"
+
+const basic = (user: string, token: Redacted.Redacted) =>
+  Redacted.make(`Basic ${Base64.encode(`${user}:${Redacted.value(token)}`)}`)
+
+const fake = Redacted.make("fake-token")
+
+const settings = Config.all({
+  home: Config.String("HOME"),
+  github: Config.Redacted("GITHUB_TOKEN"),
+  gitea: Config.Redacted("TETHER_GITEA_TOKEN"),
+  hookSecret: Config.Redacted("TETHER_HOOK_SECRET"),
+  database: Config.Redacted("TETHER_DATABASE_URL").pipe(
+    Config.withDefault(Redacted.make("postgres://tether:tether@localhost:5433/tether"))
+  ),
+  otlp: Config.String("OTEL_EXPORTER_OTLP_ENDPOINT").pipe(Config.withDefault("http://localhost:4318")),
+  model: Config.String("TETHER_MODEL").pipe(Config.withDefault("gpt-6-sol")),
+  chatModel: Config.String("TETHER_CHAT_MODEL").pipe(Config.withDefault("gpt-6-luna")),
+  port: Config.Number("TETHER_PORT").pipe(Config.withDefault(7700)),
+  wardPort: Config.Number("TETHER_WARD_PORT").pipe(Config.withDefault(7701)),
+  watch: Config.String("TETHER_WATCH").pipe(Config.withDefault("sth/tether-playground,sth/acme-billing")),
+  checkInSeconds: Config.Number("TETHER_CHECK_IN_SECONDS").pipe(Config.withDefault(86400)),
+  checkIns: Config.Number("TETHER_CHECK_INS").pipe(Config.withDefault(3)),
+  reviewReminderSeconds: Config.Number("TETHER_REVIEW_REMINDER_SECONDS").pipe(Config.withDefault(86400)),
+  world: Config.String("TETHER_WORLD").pipe(Config.withDefault("http://localhost:7800")),
+  consoleAssets: Config.String("TETHER_CONSOLE_ASSETS").pipe(Config.withDefault(`${process.cwd()}/../console/dist`)),
+  productRepo: Config.String("TETHER_PRODUCT_REPO").pipe(
+    Config.withDefault("https://gitea.sthloc.vip/sth/acme-billing")
+  ),
+  slackBot: Config.option(Config.Redacted("TETHER_SLACK_BOT_TOKEN")),
+  slackApp: Config.option(Config.Redacted("TETHER_SLACK_APP_TOKEN")),
+  discord: Config.option(Config.Redacted("TETHER_DISCORD_TOKEN"))
+})
+
+const logDecisions = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const ward = yield* Ward
+    yield* Effect.forkScoped(
+      Stream.runForEach(ward.decisions, (decision) =>
+        Effect.logInfo(`ward ${decision.outcome} ${decision.target}`).pipe(
+          Effect.annotateLogs({
+            box: decision.box,
+            message: Option.getOrElse(decision.message, () => "")
+          })
+        )
+      )
+    )
+  })
+)
+
+const main = Layer.unwrap(
+  Effect.gen(function* () {
+    const config = yield* settings
+    const http = FetchHttpClient.layer
+
+    const telemetry = Otlp.layerJson({
+      baseUrl: config.otlp,
+      resource: { serviceName: "tether-server", serviceVersion: "0.0.0" }
+    }).pipe(Layer.provide(http))
+
+    const ward = Ward.layer({
+      port: config.wardPort,
+      advertise: "host.docker.internal",
+      directory: `${config.home}/.local/state/tether/ward`,
+      credentials: [
+        { hosts: ["api.github.com"], authorization: Redacted.make(`token ${Redacted.value(config.github)}`) },
+        { hosts: ["github.com"], authorization: basic("x-access-token", config.github) },
+        { hosts: [giteaHost], authorization: basic("tether-bot", config.gitea) }
+      ]
+    }).pipe(Layer.provide(http))
+
+    const agent = Agent.layer({
+      directory: `${config.home}/.local/state/tether/agent`,
+      credentials: `${config.home}/.config/tether/credentials.json`,
+      arch: "arm64"
+    })
+
+    const forges = Forges.layer({
+      gitea: { api: `https://${giteaHost}/api/v1`, cloneBase: `https://${giteaHost}`, token: config.gitea },
+      github: { api: `${config.world}/github`, cloneBase: "https://github.com", token: fake }
+    }).pipe(Layer.provide(http))
+
+    const realSlack = Option.isSome(config.slackApp)
+    const chat = Chat.layer({
+      slack: {
+        api: realSlack ? "https://slack.com/api" : `${config.world}/slack/api`,
+        bot: realSlack ? config.slackBot : Option.some(fake),
+        app: config.slackApp
+      },
+      discord: Option.match(config.discord, {
+        onNone: () => ({ api: `${config.world}/discord/api/v10`, token: Option.some(fake), gateway: Option.none() }),
+        onSome: (token) => ({
+          api: "https://discord.com/api/v10",
+          token: Option.some(token),
+          gateway: Option.some("wss://gateway.discord.gg/?v=10&encoding=json")
+        })
+      }),
+      intercom: { api: `${config.world}/intercom`, token: Option.some(fake) }
+    }).pipe(Layer.provide(http))
+
+    const jira = Jira.layer({ api: `${config.world}/jira`, token: fake }).pipe(Layer.provide(http))
+
+    const sql = database(config.database)
+    const runs = RunsRepo.layer.pipe(Layer.provide(sql), Layer.orDie)
+
+    const boxes = Boxes.layer({ pool: 2 }).pipe(Layer.provideMerge(Layer.mergeAll(ward, DockerRuntime, agent)))
+
+    const workflows = Layer.mergeAll(
+      InspectLayer,
+      AskLayer,
+      LabelLayer,
+      ReplyLayer,
+      TriageLayer,
+      ThreadLayer,
+      ChangeLayer
+    ).pipe(Layer.provide(Layer.mergeAll(boxes, forges, chat, jira, runs)))
+
+    const listeners = ChatListeners(config.chatModel).pipe(
+      Layer.provide(Layer.mergeAll(chat, Socket.layerWebSocketConstructorGlobal))
+    )
+
+    const rpc = RpcServer.layerHttp({ group: Runs, path: "/rpc", protocol: "http" }).pipe(
+      Layer.provide(RunsHandlers),
+      Layer.provide(RpcSerialization.layerNdjson)
+    )
+
+    const consoleRpc = RpcServer.layerHttp({ group: ConsoleRpcs, path: "/console/rpc", protocol: "websocket" }).pipe(
+      Layer.provide(ConsoleHandlers),
+      Layer.provide(RpcSerialization.layerJson)
+    )
+
+    const routes = Layer.mergeAll(
+      rpc,
+      consoleRpc,
+      ConsoleRoutes({ assets: config.consoleAssets }),
+      Routes({
+        secret: config.hookSecret,
+        model: config.model,
+        chatModel: config.chatModel,
+        productRepo: config.productRepo,
+        helpCenter: `${config.world}/helpcenter`,
+        checkInSeconds: config.checkInSeconds,
+        reviewReminderSeconds: config.reviewReminderSeconds,
+        checkIns: config.checkIns,
+        channels: { C0ENG: "engineer", C0SUP: "support", C0PROD: "product", "4242": "engineer" }
+      })
+    )
+
+    const server = HttpRouter.serve(routes).pipe(
+      Layer.provide(BunHttpServer.layer({ port: config.port, idleTimeout: 0 })),
+      Layer.provide(Layer.mergeAll(chat, runs))
+    )
+
+    const repos = Array.flatMap(String.split(",")(config.watch), (entry) => {
+      const [owner, repo] = String.split("/")(entry)
+
+      return owner === undefined || repo === undefined ? [] : [{ owner, repo }]
+    })
+    const watch = GiteaWatch({ repos, model: config.model, every: "10 seconds" }).pipe(
+      Layer.provide(Layer.mergeAll(forges, runs))
+    )
+
+    return Layer.mergeAll(server, workflows, watch, listeners, logDecisions.pipe(Layer.provide(boxes))).pipe(
+      Layer.provideMerge(journal),
+      Layer.provide(sql),
+      Layer.provide(telemetry)
+    )
+  })
+)
+
+BunRuntime.runMain(Layer.launch(main.pipe(Layer.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layer)))))

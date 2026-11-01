@@ -1,12 +1,20 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { BoatApi, BoatDevbox } from "@tether/devbox"
-import { Effect, Layer } from "effect"
-import { Command } from "effect/cli"
+import { Console, Effect, Layer } from "effect"
+import { CliError, Command } from "effect/cli"
 import { makeTether, version } from "../src/app/Cli.ts"
 import { Ssh } from "../src/features/ssh/Ssh.ts"
 
 const services = Layer.mergeAll(BoatDevbox.pipe(Layer.provide(BoatApi.layer)), Ssh.layer)
 
-BunRuntime.runMain(Command.run(makeTether(services), { version }).pipe(Effect.provide(BunServices.layer)), {
-  disableErrorReporting: true
-})
+const report = (error: { readonly message: string }) =>
+  CliError.isCliError(error) ? Effect.void : Console.error(error.message)
+
+BunRuntime.runMain(
+  Command.run(makeTether(services), { version }).pipe(
+    Effect.tapError(report),
+    Effect.tapDefect((defect) => Console.error(defect)),
+    Effect.provide(BunServices.layer)
+  ),
+  { disableErrorReporting: true }
+)

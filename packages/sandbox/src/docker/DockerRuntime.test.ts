@@ -32,12 +32,20 @@ describe("DockerRuntime", () => {
         yield* runtime.exec(name, "kill 1")
         yield* runtime.resume(name)
         const resumed = yield* runtime.find(name)
+        const moved = SandboxName.make("tether-sandbox-test-moved")
+        yield* runtime.remove(moved)
+        yield* runtime.upload(name, "package.json", "/work/copied.json")
+        yield* runtime.rename(name, moved)
+        const copied = yield* runtime.exec(moved, "test -s /work/copied.json && echo copied")
+        yield* runtime.rename(moved, name)
         yield* runtime.remove(name)
 
         expect([first, again]).toEqual([{ built: true }, { built: false }])
         expect(found).toEqual(Option.some({ image: tag, token: token("tok"), running: true }))
         expect(ran).toEqual({ exitCode: 3, stdout: "built\nhttp://tok:ward@ward.invalid:1\n", stderr: "oops\n" })
         expect(Option.map(resumed, (box) => box.running)).toEqual(Option.some(true))
+        expect(copied.stdout).toBe("copied\n")
+        expect(runtime.attach(name, ["true"])).toEqual(["docker", "exec", "-i", name, "true"])
         expect(yield* runtime.find(name)).toEqual(Option.none())
       }).pipe(Effect.provide(testLayer)),
     120_000

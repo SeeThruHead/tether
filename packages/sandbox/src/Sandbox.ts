@@ -20,49 +20,59 @@ export class Sandbox extends Context.Service<
     readonly image: string
     readonly reused: { readonly image: boolean; readonly box: boolean }
     exec(command: string): Effect.Effect<ExecResult, SandboxError>
+    upload(from: string, to: string): Effect.Effect<void, SandboxError>
+    attach(command: ReadonlyArray<string>): ReadonlyArray<string>
+    remove: Effect.Effect<void, SandboxError>
   }
 >()("tether/sandbox/Sandbox") {
+  static readonly make = Effect.fn("Sandbox.make")(function* <C>(options: {
+    readonly name: SandboxName
+    readonly spec: Spec.Spec
+    readonly policy: Policy.Policy<C>
+    readonly context: C
+    readonly fresh: boolean
+  }) {
+    const runtime = yield* Runtime
+    const ward = yield* Ward
+    const crypto = yield* Crypto
+
+    yield* options.fresh ? runtime.remove(options.name) : Effect.void
+    const spec = warded(options.spec, ward.authority)
+    const image = `tether-sandbox:${yield* Spec.hash(spec)}`
+    const { built } = yield* runtime.image(spec, image)
+    const found = Option.filter(yield* runtime.find(options.name), (box) => box.image === image)
+    const token = yield* Option.match(found, {
+      onNone: () => Effect.flatMap(crypto.randomUUIDv4(), Schema.decodeEffect(Token)),
+      onSome: (box) => Effect.succeed(box.token)
+    })
+    const proxy = yield* ward.admit({
+      box: options.name,
+      token,
+      policy: options.policy,
+      context: options.context
+    })
+
+    yield* Option.match(found, {
+      onNone: () => runtime.start({ name: options.name, image, token, proxy }),
+      onSome: (box) => (box.running ? Effect.void : runtime.resume(options.name))
+    })
+
+    return Sandbox.of({
+      name: options.name,
+      image,
+      reused: { image: !built, box: Option.isSome(found) },
+      exec: (command) => runtime.exec(options.name, command),
+      upload: (from, to) => runtime.upload(options.name, from, to),
+      attach: (command) => runtime.attach(options.name, command),
+      remove: runtime.remove(options.name)
+    })
+  })
+
   static readonly layer = <C>(options: {
     readonly name: SandboxName
     readonly spec: Spec.Spec
     readonly policy: Policy.Policy<C>
     readonly context: C
     readonly fresh: boolean
-  }) =>
-    Layer.effect(
-      Sandbox,
-      Effect.gen(function* () {
-        const runtime = yield* Runtime
-        const ward = yield* Ward
-        const crypto = yield* Crypto
-
-        yield* options.fresh ? runtime.remove(options.name) : Effect.void
-        const spec = warded(options.spec, ward.authority)
-        const image = `tether-sandbox:${yield* Spec.hash(spec)}`
-        const { built } = yield* runtime.image(spec, image)
-        const found = Option.filter(yield* runtime.find(options.name), (box) => box.image === image)
-        const token = yield* Option.match(found, {
-          onNone: () => Effect.flatMap(crypto.randomUUIDv4(), Schema.decodeEffect(Token)),
-          onSome: (box) => Effect.succeed(box.token)
-        })
-        const proxy = yield* ward.admit({
-          box: options.name,
-          token,
-          policy: options.policy,
-          context: options.context
-        })
-
-        yield* Option.match(found, {
-          onNone: () => runtime.start({ name: options.name, image, token, proxy }),
-          onSome: (box) => (box.running ? Effect.void : runtime.resume(options.name))
-        })
-
-        return Sandbox.of({
-          name: options.name,
-          image,
-          reused: { image: !built, box: Option.isSome(found) },
-          exec: (command) => runtime.exec(options.name, command)
-        })
-      })
-    )
+  }) => Layer.effect(Sandbox, Sandbox.make(options))
 }

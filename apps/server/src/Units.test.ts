@@ -1,0 +1,205 @@
+import { describe, expect, it } from "@effect/vitest"
+import { BunServices } from "@effect/platform-bun"
+import * as BunCrypto from "@effect/platform-bun/BunCrypto"
+import { RunFailed } from "@tether/api"
+import { DateTime, Effect, Layer, Option, Random, Redacted, Ref, Schema, String } from "effect"
+import { HttpClient, HttpClientResponse } from "effect/http"
+import { Workflow, WorkflowEngine } from "effect/workflow"
+import { Chat } from "./chat/Chat.ts"
+import { summaryOf } from "./ConsoleLive.ts"
+import { RunsRepo, RunsRepoError } from "./RunsRepo.ts"
+import { signal } from "./Signal.ts"
+import { note, recorded, step } from "./Steps.ts"
+import { runsRepo } from "./testing.fixtures.ts"
+import { Thread } from "./workflows/Thread.ts"
+
+const row = (fields: Partial<Parameters<typeof summaryOf>[0]>): Parameters<typeof summaryOf>[0] => ({
+  id: "r",
+  workflow: "Ask",
+  trigger: "cli",
+  status: "done",
+  input: "{}",
+  output: null,
+  error: null,
+  trace_id: null,
+  started_at: DateTime.toDateUtc(DateTime.makeUnsafe(0)),
+  ended_at: null,
+  steps: 0,
+  cost: null,
+  resumes: 0,
+  latest: null,
+  ...fields
+})
+
+describe("the console's one-line summary of a run", () => {
+  it("prefers the answer, then labels, then the error, then what was asked", () => {
+    expect(summaryOf(row({ output: '{"answer":"two tests"}' }))).toBe("two tests")
+    expect(summaryOf(row({ output: '{"labels":["bug","docs"]}' }))).toBe("labels: bug, docs")
+    expect(summaryOf(row({ output: "null", error: "clone failed" }))).toBe("clone failed")
+    expect(summaryOf(row({ input: '{"prompt":"why?"}' }))).toBe("why?")
+    expect(summaryOf(row({ input: '{"key":"SHOP-1"}' }))).toBe("SHOP-1")
+    expect(summaryOf(row({ input: "not json" }))).toBe("")
+  })
+})
+
+const down = new RunsRepoError({ action: "write", detail: "database is down" })
+
+const brokenLog = Layer.succeed(
+  RunsRepo,
+  RunsRepo.of({
+    boot: "b",
+    start: () => Effect.fail(down),
+    finish: () => Effect.fail(down),
+    step: () => Effect.fail(down),
+    event: () => Effect.fail(down),
+    eventOnce: () => Effect.fail(down),
+    deliver: () => Effect.fail(down),
+    listening: () => Effect.fail(down),
+    take: () => Effect.fail(down),
+    exists: () => Effect.fail(down),
+    search: () => Effect.fail(down),
+    find: () => Effect.fail(down)
+  })
+)
+
+const Probe = Workflow.make("Probe", {
+  payload: { requestId: Schema.String },
+  success: Schema.String,
+  error: RunFailed,
+  idempotencyKey: (input) => input.requestId
+})
+
+const ProbeLayer = Probe.toLayer((input, executionId) =>
+  recorded("Probe")(
+    Effect.gen(function* () {
+      yield* note("note", "kept going", false)
+      yield* note("note", "once", true)
+      const done = yield* step("only step", Schema.String, Effect.succeed("ok"), (value) => value)
+      return done.value
+    }),
+    input,
+    executionId
+  )
+)
+
+describe("a run whose log cannot be written", () => {
+  it.effect("still runs to the end: every log write that fails is a warning, not a failure", () =>
+    Effect.gen(function* () {
+      const result = yield* Probe.execute({ requestId: "cli-probe" }).pipe(
+        Effect.provide(ProbeLayer.pipe(Layer.provideMerge(Layer.mergeAll(WorkflowEngine.layerMemory, brokenLog))))
+      )
+
+      expect(result).toBe("ok")
+      expect(down.message).toBe("could not write in the run log: database is down")
+    })
+  )
+})
+
+const withRepo = <A, E>(effect: Effect.Effect<A, E, RunsRepo | WorkflowEngine.WorkflowEngine>) =>
+  effect.pipe(
+    Effect.provide(
+      Layer.mergeAll(runsRepo, WorkflowEngine.layerMemory).pipe(
+        Layer.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layer))
+      )
+    )
+  )
+
+describe("the run log", () => {
+  it.effect("refuses a query it cannot run, says whether a run is still open, and drops a repeated message", () =>
+    Effect.gen(function* () {
+      const id = `units-${yield* Random.nextIntBetween(0, 1_000_000_000)}`
+      const results = yield* withRepo(
+        Effect.gen(function* () {
+          const repo = yield* RunsRepo
+          const refused = yield* Effect.flip(repo.search("", -1))
+          yield* repo.start({ id, workflow: "Thread", trigger: "cli", input: { requestId: id }, traceId: "" })
+          const open = yield* repo.exists(id)
+          const first = yield* signal(Thread, id, { text: "hello", source: `s-${id}` })
+          const again = yield* signal(Thread, id, { text: "hello", source: `s-${id}` })
+          const taken = yield* repo.take(id)
+          yield* repo.finish(id, { status: "done", output: null, error: null })
+          const closed = yield* repo.exists(id)
+          return { refused, open, first, again, taken, closed }
+        })
+      )
+
+      expect(results.refused.message).toContain("could not")
+      expect([results.open, results.closed]).toEqual([true, false])
+      expect([results.first, results.again]).toEqual([true, false])
+      expect(results.taken).toEqual(["hello"])
+    })
+  )
+})
+
+const chatWith = (answers: (url: string) => Response, config: { readonly bot: boolean }) =>
+  Chat.layer({
+    slack: {
+      api: "http://slack.test",
+      bot: config.bot ? Option.some(Redacted.make("b")) : Option.none(),
+      app: Option.some(Redacted.make("a"))
+    },
+    discord: { api: "http://discord.test", token: Option.some(Redacted.make("d")), gateway: Option.none() },
+    intercom: { api: "http://intercom.test", token: Option.some(Redacted.make("i")) }
+  }).pipe(
+    Layer.provide(
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, answers(request.url))))
+      )
+    )
+  )
+
+const json = (body: string, status = 200) => new Response(body, { status })
+
+const answers = (url: string) => {
+  if (String.includes("chat.postMessage")(url)) return json('{"ok":false,"error":"channel_not_found"}')
+  if (String.includes("reactions.add")(url)) return json('{"ok":false}')
+  if (String.includes("apps.connections.open")(url)) return json('{"ok":true}')
+  if (String.includes("typing")(url)) return new Response(null, { status: 204 })
+  if (String.includes("discord")(url)) return json('{"message":"Missing Access"}', 403)
+  return json('"strange"')
+}
+
+describe("Chat", () => {
+  it.effect("says what went wrong talking to Slack, Discord and Intercom", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<string>>([])
+      const errors = yield* Effect.gen(function* () {
+        const chat = yield* Chat
+        const slackPost = yield* Effect.flip(chat.post({ platform: "slack", channel: "C1", thread: "1" }, "hi"))
+        const reaction = yield* Effect.flip(chat.acknowledge({ platform: "slack", channel: "C1", thread: "1" }, "1"))
+        const socket = yield* Effect.flip(chat.slackSocketUrl)
+        const discordPost = yield* Effect.flip(chat.post({ platform: "discord", channel: "c", thread: "m" }, "hi"))
+        yield* chat.acknowledge({ platform: "discord", channel: "c", thread: "m" }, "m")
+        yield* chat.acknowledge({ platform: "intercom", channel: "1", thread: "1" }, "1")
+        yield* chat.post({ platform: "intercom", channel: "1", thread: "1" }, "hi")
+        yield* Ref.set(seen, ["done"])
+        return [slackPost.message, reaction.message, socket.message, discordPost.message]
+      }).pipe(Effect.provide(chatWith(answers, { bot: true })))
+      const strange = yield* Effect.flip(
+        Effect.gen(function* () {
+          return yield* (yield* Chat).post({ platform: "slack", channel: "C1", thread: "1" }, "hi")
+        }).pipe(Effect.provide(chatWith(() => json('"strange"'), { bot: true })))
+      )
+      const tokenless = yield* Effect.flip(
+        Effect.gen(function* () {
+          return yield* (yield* Chat).post({ platform: "slack", channel: "C1", thread: "1" }, "hi")
+        }).pipe(Effect.provide(chatWith(() => json('{"ok":true}'), { bot: false })))
+      )
+      const socket = yield* Effect.gen(function* () {
+        return yield* (yield* Chat).slackSocketUrl
+      }).pipe(Effect.provide(chatWith(() => json('{"ok":true,"url":"wss://slack"}'), { bot: true })))
+
+      expect(errors).toEqual([
+        "chat could not chat.postMessage: channel_not_found",
+        "chat could not reactions.add: not ok",
+        "chat could not open a Slack socket: no url",
+        expect.stringContaining("chat could not /channels/c/messages")
+      ])
+      expect(strange.message).toContain("chat could not chat.postMessage")
+      expect(tokenless.message).toBe("chat could not chat.postMessage: no chat.postMessage token configured")
+      expect(socket).toBe("wss://slack")
+      expect(yield* Ref.get(seen)).toEqual(["done"])
+    })
+  )
+})
