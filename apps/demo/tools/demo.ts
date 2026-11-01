@@ -1,6 +1,6 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
-import { DockerRuntime, Sandbox } from "@tether/sandbox"
+import { defaultEgress, makeDockerRuntime, Sandbox } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
 import { Config, Console, Effect, Layer, Redacted } from "effect"
 import { CliError, Command } from "effect/cli"
@@ -25,7 +25,7 @@ const wardLayer = (port: number) =>
 
       return Ward.layer({
         port,
-        advertise: "host.docker.internal",
+        advertise: defaultEgress.gate,
         directory: `${home}/.local/state/tether/ward`,
         credentials: credentials(token)
       })
@@ -34,7 +34,12 @@ const wardLayer = (port: number) =>
 
 const boxes = (input: DemoInput) =>
   Sandbox.layer({ name: input.name, spec, policy: standard, context: run, fresh: input.fresh }).pipe(
-    Layer.provideMerge(Layer.mergeAll(wardLayer(input.port), DockerRuntime))
+    Layer.provideMerge(
+      Layer.mergeAll(
+        wardLayer(input.port),
+        makeDockerRuntime("docker", { ...defaultEgress, ward: { host: "host.docker.internal", port: input.port } })
+      )
+    )
   )
 
 const report = (error: { readonly message: string }) =>

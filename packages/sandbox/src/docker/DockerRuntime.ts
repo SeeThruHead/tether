@@ -38,20 +38,35 @@ export const dockerfile = (spec: Spec): string =>
 const proxyEnv = (proxy: string): ReadonlyArray<string> =>
   Array.flatMap(["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"], (name) => ["-e", `${name}=${proxy}`])
 
+export type Egress = {
+  readonly network: string
+  readonly gate: string
+  readonly gateImage: string
+  readonly ward: { readonly host: string; readonly port: number }
+}
+
+export const defaultEgress: Egress = {
+  network: "tether-boxes",
+  gate: "tether-gate",
+  gateImage: "alpine/socat:latest",
+  ward: { host: "host.docker.internal", port: 7701 }
+}
+
 const inspectFormat =
-  '{{index .Config.Labels "tether.image"}}|{{index .Config.Labels "tether.token"}}|{{.State.Running}}'
+  '{{index .Config.Labels "tether.image"}}|{{index .Config.Labels "tether.token"}}|{{.State.Running}}|{{range $name, $_ := .NetworkSettings.Networks}}{{$name}},{{end}}'
 
-const Inspected = Schema.Tuple([Schema.String, Token, Schema.Literals(["true", "false"])])
+const Inspected = Schema.Tuple([Schema.String, Token, Schema.Literals(["true", "false"]), Schema.String])
 
-const parseFound = (line: string) =>
-  Option.map(
+const parseFound = (line: string, network: string) =>
+  Option.flatMap(
     Schema.decodeUnknownOption(Inspected)(String.split("|")(String.trim(line))),
-    ([image, token, running]) => ({
-      image,
-      token,
-      running: running === "true"
-    })
+    ([image, token, running, networks]) =>
+      Array.contains(String.split(",")(networks), network)
+        ? Option.some({ image, token, running: running === "true" })
+        : Option.none()
   )
+
+const gateTarget = (egress: Egress) => `${egress.ward.host}:${egress.ward.port}`
 
 const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   Stream.mkString(Stream.decodeText(stream))
@@ -68,7 +83,7 @@ const attachWith = (binary: string) => (name: SandboxName, command: ReadonlyArra
   ...command
 ]
 
-export const makeDockerRuntime = (binary: string) =>
+export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress) =>
   Layer.effect(
     Runtime,
     Effect.gen(function* () {
@@ -101,6 +116,56 @@ export const makeDockerRuntime = (binary: string) =>
           )
       )
 
+      const ensureNetwork = Effect.fn("DockerRuntime.ensureNetwork")(function* () {
+        const found = yield* docker(["network", "inspect", egress.network], Option.none())
+        if (found.exitCode === 0) return
+        yield* succeed(
+          `create the box network ${egress.network}`,
+          yield* docker(["network", "create", "--internal", egress.network], Option.none())
+        )
+      })
+
+      const startGate = Effect.fn("DockerRuntime.startGate")(function* () {
+        yield* docker(["rm", "-f", egress.gate], Option.none())
+        yield* succeed(
+          `start the ward gate ${egress.gate}`,
+          yield* docker(
+            [
+              "run",
+              "-d",
+              "--name",
+              egress.gate,
+              "--restart",
+              "unless-stopped",
+              "--label",
+              `tether.gate=${gateTarget(egress)}`,
+              "--add-host",
+              "host.docker.internal:host-gateway",
+              egress.gateImage,
+              `TCP-LISTEN:${egress.ward.port},fork,reuseaddr`,
+              `TCP:${gateTarget(egress)}`
+            ],
+            Option.none()
+          )
+        )
+        yield* succeed(
+          `connect ${egress.gate} to ${egress.network}`,
+          yield* docker(["network", "connect", egress.network, egress.gate], Option.none())
+        )
+      })
+
+      const ensureGate = Effect.fn("DockerRuntime.ensureGate")(function* () {
+        const found = yield* docker(
+          ["inspect", "-f", '{{index .Config.Labels "tether.gate"}}|{{.State.Running}}', egress.gate],
+          Option.none()
+        )
+        if (found.exitCode === 0 && String.trim(found.stdout) === `${gateTarget(egress)}|true`) return
+        yield* startGate()
+      })
+
+      yield* ensureNetwork()
+      yield* ensureGate()
+
       const image = Effect.fn("DockerRuntime.image")(function* (spec: Spec, tag: string) {
         const found = yield* docker(["image", "inspect", tag], Option.none())
         if (found.exitCode === 0) return { built: false }
@@ -114,7 +179,7 @@ export const makeDockerRuntime = (binary: string) =>
       const find = Effect.fn("DockerRuntime.find")(function* (name: SandboxName) {
         const result = yield* docker(["inspect", "-f", inspectFormat, name], Option.none())
 
-        return result.exitCode === 0 ? parseFound(result.stdout) : Option.none()
+        return result.exitCode === 0 ? parseFound(result.stdout, egress.network) : Option.none()
       })
 
       const start = Effect.fn("DockerRuntime.start")(function* (box: {
@@ -136,8 +201,8 @@ export const makeDockerRuntime = (binary: string) =>
             `tether.image=${box.image}`,
             "--label",
             `tether.token=${box.token}`,
-            "--add-host",
-            "host.docker.internal:host-gateway",
+            "--network",
+            egress.network,
             ...proxyEnv(box.proxy),
             "-e",
             "NO_PROXY=localhost,127.0.0.1",

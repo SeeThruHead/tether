@@ -2,7 +2,7 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent } from "@tether/agent"
 import { ConsoleRpcs, Runs } from "@tether/api"
-import { DockerRuntime } from "@tether/sandbox"
+import { defaultEgress, makeDockerRuntime } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
 import { Array, Config, Effect, Layer, Option, Redacted, Stream, String } from "effect"
 import { Base64 } from "effect/encoding"
@@ -54,7 +54,7 @@ const settings = Config.all({
   reviewModel: Config.String("TETHER_REVIEW_MODEL").pipe(Config.withDefault("gpt-6-astra")),
   reviewCron: Config.String("TETHER_REVIEW_CRON").pipe(Config.withDefault("0 2 * * *")),
   timeZone: Config.String("TZ").pipe(Config.withDefault("America/Toronto")),
-  advertise: Config.String("TETHER_WARD_ADVERTISE").pipe(Config.withDefault("host.docker.internal")),
+  advertise: Config.String("TETHER_WARD_GATE").pipe(Config.withDefault(defaultEgress.gate)),
   pool: Config.Number("TETHER_POOL").pipe(Config.withDefault(2)),
   watch: Config.String("TETHER_WATCH").pipe(Config.withDefault("sth/tether-playground,sth/acme-billing")),
   checkInSeconds: Config.Number("TETHER_CHECK_IN_SECONDS").pipe(Config.withDefault(86400)),
@@ -149,7 +149,17 @@ const main = Layer.unwrap(
     const runs = RunsRepo.layer.pipe(Layer.provide(sql), Layer.orDie)
 
     const boxes = Boxes.layer({ pool: config.pool }).pipe(
-      Layer.provideMerge(Layer.mergeAll(ward, DockerRuntime, agent))
+      Layer.provideMerge(
+        Layer.mergeAll(
+          ward,
+          makeDockerRuntime("docker", {
+            ...defaultEgress,
+            gate: config.advertise,
+            ward: { host: "host.docker.internal", port: config.wardPort }
+          }),
+          agent
+        )
+      )
     )
 
     const workflows = Layer.mergeAll(

@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option, String } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Token } from "@tether/ward"
 import { Runtime, SandboxName } from "../Runtime.ts"
@@ -76,10 +76,69 @@ describe("DockerRuntime", () => {
 
   it.live("says docker could not be run when it is missing", () =>
     Effect.gen(function* () {
-      const runtime = yield* Runtime
-      const error = yield* Effect.flip(runtime.find(name))
+      const error = yield* Effect.flip(
+        Layer.build(makeDockerRuntime("/nonexistent/docker").pipe(Layer.provide(BunServices.layer)))
+      )
 
-      expect(error.action).toBe("run docker inspect")
-    }).pipe(Effect.provide(makeDockerRuntime("/nonexistent/docker").pipe(Layer.provide(BunServices.layer))))
+      expect(error.action).toBe("run docker network")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live(
+    "keeps boxes on a network whose only way out is the gate to the ward, and does not reattach a box from elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const runtime = yield* Runtime
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+        const box = SandboxName.make("tether-egress-test")
+        const stray = SandboxName.make("tether-egress-stray")
+        const spec = Spec.from("debian:13-slim")
+        yield* runtime.image(spec, "tether-egress:test")
+        yield* runtime.start({
+          name: box,
+          image: "tether-egress:test",
+          token: token("e"),
+          proxy: "http://e:ward@tether-gate-test:7799"
+        })
+        const probe = (target: string) =>
+          runtime.exec(box, `timeout 5 bash -c 'exec 3<>/dev/tcp/${target}' && echo open || echo closed`)
+        const internet = yield* probe("1.1.1.1/443")
+        const named = yield* probe("example.com/443")
+        const gate = yield* probe("tether-gate-test/7799")
+        yield* runtime.remove(stray)
+        yield* spawner.exitCode(
+          ChildProcess.make("docker", [
+            "run",
+            "-d",
+            "--name",
+            stray,
+            "--label",
+            "tether.image=tether-egress:test",
+            "--label",
+            "tether.token=s",
+            "tether-egress:test"
+          ])
+        )
+        const strayFound = yield* runtime.find(stray)
+        const boxFound = yield* runtime.find(box)
+        yield* runtime.remove(stray)
+        yield* runtime.remove(box)
+
+        expect(String.trim(internet.stdout)).toBe("closed")
+        expect(String.trim(named.stdout)).toBe("closed")
+        expect(String.trim(gate.stdout)).toBe("open")
+        expect(strayFound).toEqual(Option.none())
+        expect(Option.isSome(boxFound)).toBe(true)
+      }).pipe(
+        Effect.provide(
+          makeDockerRuntime("docker", {
+            network: "tether-boxes-test",
+            gate: "tether-gate-test",
+            gateImage: "alpine/socat:latest",
+            ward: { host: "host.docker.internal", port: 7799 }
+          }).pipe(Layer.provideMerge(BunServices.layer))
+        )
+      ),
+    120_000
   )
 })
