@@ -40,17 +40,22 @@ const checked = (title: string, result: { readonly exitCode: number; readonly st
 const moon = "MOON_TOOLCHAIN_FORCE_GLOBALS=1 bun run moon run"
 
 const prepare = Effect.fnUntraced(function* (box: string) {
-  const installed = yield* run(box, "install", "cd repo && bun install --frozen-lockfile 2>&1 | tail -5", true)
+  const installed = yield* run(
+    box,
+    "install",
+    "set -o pipefail; cd repo && bun install --frozen-lockfile 2>&1 | tail -5",
+    true
+  )
   const linted = yield* run(
     box,
     "typecheck and lint",
-    `cd repo && ${moon} :typecheck :lint --concurrency 4 2>&1 | tail -80`,
+    `set -o pipefail; cd repo && ${moon} :typecheck :lint --concurrency 4 2>&1 | tail -80`,
     true
   )
   const tested = yield* run(
     box,
     "fast tests",
-    `cd repo && ${moon} :test-pure :test-logic --concurrency 4 2>&1 | tail -80`,
+    `set -o pipefail; cd repo && ${moon} :test-pure :test-logic --concurrency 4 2>&1 | tail -80`,
     true
   )
   return [
