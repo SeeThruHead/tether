@@ -1,5 +1,6 @@
+import { BackLink } from "../components/controls/Button.ts"
 import type { RunDetail } from "@tether/api"
-import { String } from "effect"
+import { DateTime, String } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { Button, LinkButton } from "../components/controls/Button.ts"
 import { Chip } from "../components/controls/Chip.ts"
@@ -27,7 +28,6 @@ import type { Model, Tab } from "../app/model.ts"
 import {
   clock,
   costOf,
-  date,
   duration,
   json,
   relations,
@@ -243,6 +243,17 @@ const tabView = (model: Model, detail: RunDetail, end: number, h: HtmlBuilder<Me
   }
 }
 
+const when = (at: number): string =>
+  DateTime.formatLocal(DateTime.makeUnsafe(at), {
+    locale: "en-US",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  })
+
 export const RunPage = (model: Model, h: HtmlBuilder<Message>): Html => {
   const detail = model.detail
   if (!model.loaded) return EmptyState(h, { text: "Connecting…" })
@@ -256,7 +267,7 @@ export const RunPage = (model: Model, h: HtmlBuilder<Message>): Html => {
   return Stack(h, {
     gap: 16,
     children: [
-      h.a([h.Href("#/")], ["← All runs"]),
+      BackLink(h, { label: "All runs", href: "#/" }),
       PageHeader(h, {
         title: [
           StatusPill(h, { state }),
@@ -269,8 +280,8 @@ export const RunPage = (model: Model, h: HtmlBuilder<Message>): Html => {
       }),
       FieldGrid(h, {
         fields: [
-          { label: "Started", value: date(run.startedAt) },
-          { label: "Ended", value: run.endedAt === null ? "not yet" : date(run.endedAt) },
+          { label: "Started", value: when(run.startedAt) },
+          { label: "Ended", value: run.endedAt === null ? "not yet" : when(run.endedAt) },
           { label: "Duration", value: duration(end - run.startedAt) },
           { label: "Trigger", value: run.trigger },
           { label: "Steps", value: run.steps.toString() },

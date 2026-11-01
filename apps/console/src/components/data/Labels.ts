@@ -9,11 +9,11 @@ const styles = stylex.create({
   pill: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "5px",
+    gap: "6px",
     fontSize: "12px",
     fontWeight: 650,
-    padding: "1px 9px",
-    borderRadius: shape.radiusPill,
+    padding: "2px 8px 2px 7px",
+    borderRadius: "6px",
     textTransform: "capitalize",
     whiteSpace: "nowrap",
     fontFamily: shape.font
@@ -27,13 +27,13 @@ const styles = stylex.create({
   badge: {
     display: "inline-block",
     fontSize: "11.5px",
-    fontWeight: 550,
-    padding: "0 7px",
-    borderRadius: shape.radiusPill,
+    fontWeight: 600,
+    padding: "1px 7px",
+    borderRadius: "6px",
     whiteSpace: "nowrap",
     fontFamily: shape.font
   },
-  neutral: { color: colors.accent, backgroundColor: colors.accentSoft },
+  neutral: { color: colors.inkSoft, backgroundColor: colors.sunken },
   alarm: { color: colors.failed, backgroundColor: colors.failedSoft },
   ok: { color: colors.done, backgroundColor: colors.doneSoft },
   warn: { color: colors.waiting, backgroundColor: colors.waitingSoft },

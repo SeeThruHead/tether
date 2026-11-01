@@ -23,7 +23,15 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "6px"
   },
-  quiet: { backgroundColor: colors.surface, borderColor: colors.line, color: colors.ink }
+  quiet: { backgroundColor: colors.surface, borderColor: colors.line, color: colors.ink },
+  back: {
+    alignSelf: "flex-start",
+    color: { default: colors.inkSoft, ":hover": colors.ink },
+    textDecoration: "none",
+    fontSize: "13px",
+    fontWeight: 550,
+    fontFamily: shape.font
+  }
 })
 
 export type ButtonProps<M> = { readonly label: string; readonly onPress: M; readonly tone?: "primary" | "quiet" }
@@ -46,3 +54,6 @@ export const LinkButton = <M>(
     ],
     [props.label]
   )
+
+export const BackLink = <M>(h: HtmlBuilder<M>, props: { readonly label: string; readonly href: string }): Html =>
+  h.a([...sx(h, styles.back), h.Href(props.href)], [`← ${props.label}`])

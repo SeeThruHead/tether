@@ -5,28 +5,37 @@ import { colors, shape } from "../../theme/tokens.stylex.ts"
 
 const styles = stylex.create({
   list: {
-    display: "flex",
+    display: "inline-flex",
+    maxWidth: "100%",
     gap: "2px",
-    borderBottomWidth: "1px",
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.line
+    padding: "3px",
+    backgroundColor: colors.sunken,
+    borderRadius: "10px",
+    overflowX: "auto",
+    scrollbarWidth: "none"
   },
   tab: {
     appearance: "none",
     borderWidth: 0,
-    borderBottomWidth: "2px",
-    borderBottomStyle: "solid",
-    borderBottomColor: "transparent",
-    marginBottom: "-1px",
-    backgroundColor: "transparent",
-    padding: "9px 14px",
+    borderRadius: shape.radiusSmall,
+    backgroundColor: { default: "transparent", ":hover": "rgba(255, 255, 255, 0.6)" },
+    padding: "6px 14px",
     fontFamily: shape.font,
-    fontSize: shape.text,
+    fontSize: "13.5px",
+    fontWeight: 550,
     color: colors.inkSoft,
+    whiteSpace: "nowrap",
+    flexShrink: 0,
     cursor: "pointer"
   },
-  selected: { color: colors.ink, fontWeight: 650, borderBottomColor: colors.accent },
-  count: { color: colors.inkFaint, marginLeft: "6px", fontWeight: 500 }
+  selected: { color: colors.ink, fontWeight: 650, backgroundColor: colors.surface, boxShadow: shape.shadow },
+  count: {
+    color: colors.inkFaint,
+    marginLeft: "6px",
+    fontWeight: 600,
+    fontSize: "12px",
+    fontVariantNumeric: "tabular-nums"
+  }
 })
 
 export type Tab<M> = {

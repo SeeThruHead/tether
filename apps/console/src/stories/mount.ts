@@ -4,6 +4,8 @@ import type { Update } from "foldkit"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { defineMessageUnion } from "foldkit/message"
 
+export type Story = { readonly name?: string; readonly render: () => HTMLElement }
+
 export type Program<Model, Message> = {
   readonly Model: Schema.Codec<Model, unknown>
   readonly model: Model

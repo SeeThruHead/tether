@@ -1,0 +1,28 @@
+---
+title: Runs list
+sidebar_position: 1
+---
+
+import { Example } from "@site/src/components/Example"
+
+# Runs list
+
+Every run, newest first, with its state, workflow, what triggered it, when it started, how long it took and either what it is doing now or how it ended. The dot beside the count is green while the list is live.
+
+Search reaches into steps, transcripts and tool output, not just names, so "proration" finds the run whose agent fixed the proration bug.
+
+<Example name="runs-list" caption="Seven runs from the sample set" />
+
+## Filtered to waiting
+
+<Example name="runs-waiting-only" />
+
+## Connecting and no matches
+
+<Example name="runs-connecting" />
+
+<Example name="runs-no-match" />
+
+## On a phone
+
+<Example name="runs-list" phone height={700} />

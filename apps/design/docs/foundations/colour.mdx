@@ -1,0 +1,57 @@
+---
+title: Colour
+sidebar_position: 1
+---
+
+import { Swatch, Swatches, Rule, Rules } from "@site/src/components/Design"
+
+# Colour
+
+A light neutral base, one blue accent and four state colours. A colour anywhere else means a kind of work.
+
+## States
+
+Every run, step and bar is in one of four states, and each has a strong colour for text and dots and a soft one for pill backgrounds.
+
+<Swatches>
+  <Swatch name="done" value="#2B9348" note="Finished cleanly" />
+  <Swatch name="running" value="#6D4AE0" note="Working now; pulses" />
+  <Swatch name="waiting" value="#C98A06" note="Asleep until a timer or a signal" />
+  <Swatch name="failed" value="#D63B3B" note="Failed, or a crash band" />
+  <Swatch name="doneSoft" value="#E7F6EC" />
+  <Swatch name="runningSoft" value="#EFEAFE" />
+  <Swatch name="waitingSoft" value="#FFF6DD" />
+  <Swatch name="failedSoft" value="#FDECEC" />
+</Swatches>
+
+## Kinds of work
+
+On the timeline, the colour of a bar says what kind of step it is.
+
+<Swatches>
+  <Swatch name="activity" value="#2B9348" note="A fixed command or API call" />
+  <Swatch name="agent" value="#1E7BD6" note="A Pi agent step" />
+  <Swatch name="model" value="#7C5CDB" note="One model turn inside an agent" />
+  <Swatch name="tool" value="#0F8A8A" note="One tool call inside an agent" />
+  <Swatch name="wait" value="#C98A06" note="A durable sleep or signal" />
+</Swatches>
+
+## Surfaces and text
+
+<Swatches>
+  <Swatch name="bg" value="#F5F6F8" note="Behind everything" />
+  <Swatch name="surface" value="#FFFFFF" note="Cards, tables, the timeline" />
+  <Swatch name="sunken" value="#F0F2F5" note="Table heads, idle strips" />
+  <Swatch name="line" value="#E1E5EB" note="Hairlines and grid lines" />
+  <Swatch name="nav" value="#121826" note="The top bar" />
+  <Swatch name="ink" value="#151B26" note="Body text and titles" />
+  <Swatch name="inkSoft" value="#566173" note="Labels and durations" />
+  <Swatch name="inkFaint" value="#8A93A3" note="Counts and empty values" />
+  <Swatch name="accent" value="#3F5BD8" note="Selection, links, pressed chips" />
+  <Swatch name="accentSoft" value="#EAEEFE" note="Pressed chip background" />
+</Swatches>
+
+<Rules>
+  <Rule kind="do">Use a state colour only for a state. A done step is green everywhere: pill, bar, history row.</Rule>
+  <Rule kind="dont">Use red for emphasis. Red means something failed or the server went down.</Rule>
+</Rules>

@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/html-vite"
+import type { Story } from "../stories/mount.ts"
 import { gallery, press } from "../stories/mount.ts"
 import { Button, LinkButton } from "./controls/Button.ts"
 import { Chip } from "./controls/Chip.ts"
@@ -24,11 +24,9 @@ import { Shell } from "./layout/Shell.ts"
 import { Stack } from "./layout/Stack.ts"
 import { Tabs } from "./layout/Tabs.ts"
 
-const meta: Meta = { title: "Design system", parameters: { layout: "fullscreen" } }
+export default { title: "Design system", parameters: { layout: "fullscreen" } }
 
-export default meta
-
-export const Labels: StoryObj = {
+export const Labels: Story = {
   render: () =>
     gallery((h) =>
       Stack(h, {
@@ -66,7 +64,7 @@ export const Labels: StoryObj = {
     )
 }
 
-export const Controls: StoryObj = {
+export const Controls: Story = {
   render: () =>
     gallery((h) =>
       Stack(h, {
@@ -110,7 +108,7 @@ export const Controls: StoryObj = {
     )
 }
 
-export const Layout: StoryObj = {
+export const Layout: Story = {
   render: () =>
     gallery((h) =>
       Stack(h, {
@@ -160,7 +158,7 @@ export const Layout: StoryObj = {
     )
 }
 
-export const ShellFrame: StoryObj = {
+export const ShellFrame: Story = {
   name: "Shell",
   render: () =>
     gallery((h) =>
@@ -175,7 +173,7 @@ export const ShellFrame: StoryObj = {
     )
 }
 
-export const DataTable: StoryObj = {
+export const DataTable: Story = {
   name: "Table",
   render: () =>
     gallery((h) =>
@@ -224,7 +222,7 @@ export const DataTable: StoryObj = {
     )
 }
 
-export const Steps: StoryObj = {
+export const Steps: Story = {
   render: () =>
     gallery((h) =>
       StepList(h, {
@@ -262,7 +260,7 @@ export const Steps: StoryObj = {
     )
 }
 
-export const AgentTranscript: StoryObj = {
+export const AgentTranscript: Story = {
   name: "Transcript",
   render: () =>
     gallery((h) =>
@@ -277,7 +275,7 @@ export const AgentTranscript: StoryObj = {
     )
 }
 
-export const GanttView: StoryObj = {
+export const GanttView: Story = {
   name: "Gantt",
   render: () =>
     gallery((h) =>

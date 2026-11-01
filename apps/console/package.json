@@ -7,6 +7,7 @@
     "build": "vite build",
     "storybook": "storybook dev --port 6007 --no-open",
     "storybook:build": "storybook build --output-dir dist/storybook",
+    "design:examples": "vite build --config vite.design.config.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "oxlint --type-aware --deny-warnings -c ../../packages/lint/oxlintrc.json src",
     "format": "oxfmt",

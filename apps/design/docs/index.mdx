@@ -1,0 +1,31 @@
+---
+title: Overview
+slug: /
+sidebar_position: 1
+---
+
+import { Example } from "@site/src/components/Example"
+
+# tether design
+
+The tether console shows what a durable run did: which steps ran, how long each took, where the server crashed and resumed, what the agent thought and which tools it called. It borrows Temporal UI's shape (a runs list, a run page with a timeline and an event history) and makes it calmer and easier to read.
+
+<Example name="run-crashed-timeline" caption="A triage run that survived a server crash" />
+
+## What makes it ours
+
+- **Time is the main axis.** A run opens on its timeline, not on a wall of events. Every step is a bar; a crash is a red hatched band across all of them.
+- **Colour means state or kind, nothing else.** Green is done, violet is running, amber is waiting, red is failed. Blue is an agent; its model turns are purple and its tool calls teal.
+- **Idle time folds away.** A thread that sleeps for a day would squash every bar to a sliver, so long gaps collapse to a hatched strip with their length written on it.
+- **Agents open in place.** Expanding an agent step lays its model turns and tool calls out on the same time axis, so a slow tool call is visible next to the step that waited for it.
+- **Quiet surfaces.** Grey page, white cards, hairline borders, one dark top bar. The data carries the colour.
+- **Works on a phone.** Tables and tabs scroll sideways inside their card; the page never does.
+
+## How this site works
+
+- **Foundations** are the tokens: colour, type and shape, all StyleX variables in `apps/console/src/theme`.
+- **Components** are the Foldkit views in `apps/console/src/components`, stateless and reusable.
+- **Pages** are the console's real pages, drawn from sample runs.
+- **Patterns** explain how to read a run.
+
+Every example on this site is the real component, drawn by the same code as the console and its Storybook (`bun run --cwd apps/console storybook`). The two show the same stories, because the site loads them straight from the story files.

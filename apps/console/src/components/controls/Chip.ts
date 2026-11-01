@@ -11,7 +11,7 @@ const styles = stylex.create({
     borderColor: colors.line,
     backgroundColor: colors.surface,
     borderRadius: shape.radiusPill,
-    padding: "4px 12px",
+    padding: "5px 12px",
     fontFamily: shape.font,
     fontSize: "13px",
     color: colors.ink,
@@ -20,8 +20,8 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "6px"
   },
-  on: { borderColor: colors.accent, backgroundColor: colors.accentSoft, color: colors.accent },
-  count: { fontWeight: 650, color: colors.inkFaint }
+  on: { borderColor: colors.ink, backgroundColor: colors.ink, color: colors.accentInk },
+  count: { fontWeight: 650, color: "inherit", opacity: 0.6, fontVariantNumeric: "tabular-nums" }
 })
 
 export type ChipProps<M> = {

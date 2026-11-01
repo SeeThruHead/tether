@@ -10,7 +10,8 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: colors.line,
     borderRadius: shape.radius,
-    padding: "14px 16px",
+    boxShadow: shape.shadow,
+    padding: "16px 18px",
     minWidth: 0
   },
   flush: { padding: 0, overflow: "hidden" }

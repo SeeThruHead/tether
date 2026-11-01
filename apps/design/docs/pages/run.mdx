@@ -1,0 +1,50 @@
+---
+title: Run page
+sidebar_position: 2
+---
+
+import { Example } from "@site/src/components/Example"
+
+# Run page
+
+One run: its header and labels, the field grid (started, ended, duration, trigger, steps, model spend), its input and result, and six views in tabs: Timeline, Steps, History, Agent, Related and JSON.
+
+## Timeline
+
+The default view. Here a triage run lost its server for four seconds in the middle of the agent step; the agent step ran twice and the run finished anyway.
+
+<Example name="run-crashed-timeline" />
+
+## An agent opened
+
+Clicking the agent's "8 steps" toggle lays its model turns (purple) and tool calls (teal) out on the same axis, with the failed bash call in red.
+
+<Example name="run-agent-expanded" />
+
+## A thread that is waiting
+
+A thread sleeps between check-ins. Idle time is folded away by default.
+
+<Example name="run-waiting-timeline" />
+
+<Example name="run-waiting-idle-shown" caption="The same run with idle time shown" />
+
+## Steps, history, agent and related
+
+<Example name="run-steps" />
+
+<Example name="run-history" />
+
+<Example name="run-agent" />
+
+<Example name="run-related" />
+
+## Failed and missing
+
+<Example name="run-failed" />
+
+<Example name="run-missing" />
+
+## On a phone
+
+<Example name="run-agent-expanded" phone height={900} />

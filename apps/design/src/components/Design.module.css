@@ -1,0 +1,25 @@
+.demo { border: 1px solid #e7e7ee; border-radius: 12px; overflow: hidden; margin: 18px 0 28px; }
+.demoBar { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: #fafafc; border-bottom: 1px solid #ededf2; font-size: 12px; font-weight: 600; color: #8a8a93; }
+.demoTag { font-family: var(--ifm-font-family-monospace); font-weight: 500; }
+.notImplemented { display: grid; place-items: center; min-height: 150px; color: #9a9aa3; font-size: 14px; font-weight: 500; background: repeating-linear-gradient(135deg, #fff 0 12px, #fbfbfd 12px 24px); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin: 16px 0 28px; }
+.swatch { display: flex; gap: 12px; align-items: center; }
+.chip { width: 48px; height: 48px; border-radius: 12px; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.swatchName { font-weight: 600; font-size: 14px; line-height: 18px; }
+.swatchValue { font-size: 12px; padding: 0 4px; }
+.swatchNote { font-size: 12px; color: #8a8a93; line-height: 16px; margin-top: 2px; }
+.rules { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 26px; }
+.do, .dont { border-radius: 10px; padding: 12px 14px; font-size: 14px; line-height: 20px; }
+.do { background: #eefaf3; box-shadow: inset 3px 0 0 #30a46c; }
+.dont { background: #fdf0f0; box-shadow: inset 3px 0 0 #e5484d; }
+.do b, .dont b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+.do b { color: #1f7a4d; } .dont b { color: #b8333a; }
+.planned, .building, .signed-off { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.planned { background: #f1f1f4; color: #6b6b74; }
+.building { background: rgba(110, 86, 207, 0.12); color: #4a33a8; }
+.signed-off { background: #e6f6ee; color: #1f7a4d; }
+.stage { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: center; padding: 8px; background: #f6f6f9; }
+.frame { border: 0; display: block; background: transparent; }
+.example { padding: 0; background: #F5F6F8; overflow-x: auto; }
+.phoneStage { display: flex; justify-content: center; padding: 20px; background: #ececf1; }
+.phone { width: 393px; border: 0; border-radius: 24px; background: #f6f6f9; box-shadow: 0 0 0 8px #1d1d1f, 0 12px 40px -12px rgba(0, 0, 0, 0.35); }

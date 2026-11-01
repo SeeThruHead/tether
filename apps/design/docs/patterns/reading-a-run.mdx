@@ -1,0 +1,36 @@
+---
+title: Reading a run
+sidebar_position: 1
+---
+
+import { Example } from "@site/src/components/Example"
+
+# Reading a run
+
+How the timeline tells the story of a durable run, and how it differs from Temporal's.
+
+<Example name="gantt-view" />
+
+## What each mark means
+
+| Mark | Meaning |
+| --- | --- |
+| The long bar on top | The whole run, coloured by its state |
+| A green bar | A deterministic step: a command, a Gitea call, a label |
+| A blue bar | An agent step. "8 steps" opens it |
+| A red hatched band | The server was down. Its label says how long |
+| A grey hatched strip | Idle time folded away, with its length |
+| ↻ 2 and a red-to-blue fade | The step ran twice, because a crash interrupted the first attempt |
+| A hollow square at the start | When the step started |
+| A filled square at the end | The step finished; red if it failed |
+
+## Compared with Temporal UI
+
+- **Temporal** opens on the event history and puts the timeline second. tether opens on the timeline, because "where did the time go" is the first question.
+- **Temporal** shows workflow tasks and activity tasks as separate events. tether folds each step's scheduled, started and completed events into one bar and keeps the raw events in History.
+- **Temporal** has no idea what happens inside an activity. tether knows an agent's model turns and tool calls and draws them as children of the step.
+- **Temporal** marks a worker restart only by a gap. tether draws the outage as a band across every row.
+
+## Order
+
+Steps read top to bottom, newest first by default, which matches the History tab. "Descending" flips it.

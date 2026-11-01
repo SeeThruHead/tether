@@ -8,7 +8,8 @@ const styles = stylex.create({
   title: {
     margin: 0,
     fontSize: shape.textLarge,
-    fontWeight: 700,
+    fontWeight: 750,
+    letterSpacing: "-0.025em",
     color: colors.ink,
     display: "flex",
     alignItems: "center",

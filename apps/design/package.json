@@ -1,0 +1,25 @@
+{
+  "name": "@tether/design",
+  "private": true,
+  "description": "The tether console's design system: its language and every component, as a Docusaurus site with live examples.",
+  "scripts": {
+    "examples": "bun run --cwd ../console design:examples",
+    "start": "bun run examples && docusaurus start --port 3210 --no-open",
+    "build": "bun run examples && docusaurus build",
+    "serve": "docusaurus serve --port 3210 --no-open"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "@mdx-js/react": "3.1.1",
+    "clsx": "2.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@docusaurus/module-type-aliases": "3.10.2",
+    "@docusaurus/tsconfig": "3.10.2",
+    "@docusaurus/types": "3.10.2",
+    "typescript": "7.0.2"
+  }
+}

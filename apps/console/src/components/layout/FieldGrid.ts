@@ -6,26 +6,25 @@ import { colors, shape } from "../../theme/tokens.stylex.ts"
 const styles = stylex.create({
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+    gap: "1px",
     margin: 0,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.line,
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.line,
     borderRadius: shape.radius,
-    overflow: "hidden"
+    overflow: "hidden",
+    boxShadow: shape.shadow
   },
-  field: {
-    padding: "10px 14px",
-    borderRightWidth: "1px",
-    borderRightStyle: "solid",
-    borderRightColor: colors.line,
-    minWidth: 0
-  },
-  label: { fontSize: "11px", color: colors.inkFaint, textTransform: "uppercase", letterSpacing: "0.04em" },
+  field: { padding: "14px 18px 16px", backgroundColor: colors.surface, minWidth: 0 },
+  label: { fontSize: "12px", fontWeight: 550, color: colors.inkSoft },
   value: {
-    margin: "2px 0 0",
-    fontWeight: 550,
+    margin: "6px 0 0",
+    fontSize: "17px",
+    fontWeight: 650,
+    letterSpacing: "-0.01em",
+    fontVariantNumeric: "tabular-nums",
     color: colors.ink,
     overflow: "hidden",
     textOverflow: "ellipsis",

@@ -7,11 +7,10 @@ import { Stack } from "./Stack.ts"
 const styles = stylex.create({
   title: {
     margin: 0,
-    fontSize: "13px",
-    fontWeight: 650,
-    color: colors.inkSoft,
-    textTransform: "uppercase",
-    letterSpacing: "0.04em",
+    fontSize: "16px",
+    fontWeight: 700,
+    letterSpacing: "-0.01em",
+    color: colors.ink,
     fontFamily: shape.font
   }
 })
