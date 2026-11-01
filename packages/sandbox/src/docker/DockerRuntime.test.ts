@@ -123,6 +123,8 @@ describe("DockerRuntime", () => {
         const boxFound = yield* runtime.find(box)
         yield* runtime.remove(stray)
         yield* runtime.remove(box)
+        yield* spawner.exitCode(ChildProcess.make("docker", ["rm", "-f", "tether-gate-test"]))
+        yield* spawner.exitCode(ChildProcess.make("docker", ["network", "rm", "tether-boxes-test"]))
 
         expect(String.trim(internet.stdout)).toBe("closed")
         expect(String.trim(named.stdout)).toBe("closed")
