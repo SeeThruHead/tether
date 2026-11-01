@@ -1,4 +1,4 @@
-import { Array, Context, Effect, Layer, Schema } from "effect"
+import { Array, Context, Duration, Effect, Layer, Option, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import * as Pi from "./pi/Pi.ts"
 
@@ -10,7 +10,35 @@ export class AgentError extends Schema.TaggedError<AgentError, { readonly brand:
   }
 }
 
-const fail = (error: unknown) => new AgentError({ detail: error instanceof Error ? error.message : String(error) })
+export class OutOfTokens extends Schema.TaggedError<OutOfTokens, { readonly brand: unique symbol }>()("OutOfTokens", {
+  detail: Schema.String,
+  retryInMs: Schema.Finite
+}) {
+  override get message() {
+    return `the model is out of tokens for now: ${this.detail}`
+  }
+}
+
+const usageLimit = /usage limit|usage_limit_reached|usage_not_included|insufficient_quota/i
+const shortLimit = /rate.?limit|too many requests|overloaded|\b429\b/i
+const resetIn = /try again in ~?(\d+)\s*min/i
+
+const afterUsageLimit = Duration.toMillis(Duration.minutes(30))
+const afterShortLimit = Duration.toMillis(Duration.minutes(2))
+
+export const outOfTokens = (detail: string): Option.Option<OutOfTokens> => {
+  const minutes = resetIn.exec(detail)?.[1]
+  if (minutes !== undefined)
+    return Option.some(new OutOfTokens({ detail, retryInMs: Duration.toMillis(Duration.minutes(Number(minutes))) }))
+  if (usageLimit.test(detail)) return Option.some(new OutOfTokens({ detail, retryInMs: afterUsageLimit }))
+  if (shortLimit.test(detail)) return Option.some(new OutOfTokens({ detail, retryInMs: afterShortLimit }))
+  return Option.none()
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+const fail = (error: unknown): AgentError | OutOfTokens =>
+  Option.getOrElse(outOfTokens(messageOf(error)), () => new AgentError({ detail: messageOf(error) }))
 
 export class Agent extends Context.Service<
   Agent,
@@ -25,7 +53,7 @@ export class Agent extends Context.Service<
       readonly instructions: string
       readonly prompt: string
       readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
-    }): Effect.Effect<Pi.Answer, AgentError>
+    }): Effect.Effect<Pi.Answer, AgentError | OutOfTokens>
   }
 >()("tether/agent/Agent") {
   static readonly layerWith =

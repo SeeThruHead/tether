@@ -7,8 +7,8 @@ describe("Runs", () => {
     expect(new RunFailed({ step: "clone", detail: "exit 128" }).message).toBe("clone failed: exit 128")
   })
 
-  it("offers inspect, ask, label and change", () => {
-    expect([...Runs.requests.keys()]).toEqual(["inspect", "ask", "label", "change"])
+  it("offers inspect, ask, label, change and review", () => {
+    expect([...Runs.requests.keys()]).toEqual(["inspect", "ask", "label", "change", "review"])
   })
 
   it.effect("reads a label request without a forge, defaulting to Gitea at the call site", () =>

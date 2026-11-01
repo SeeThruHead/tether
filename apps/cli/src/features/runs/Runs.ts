@@ -6,6 +6,7 @@ import {
   type InspectResult,
   type LabelInput,
   type LabelResult,
+  type ReviewInput,
   type RunFailed,
   Runs,
   type Step,
@@ -26,6 +27,7 @@ export class RunsClient extends Context.Service<
     readonly ask: Call<typeof AskInput.Type, typeof AskResult.Type>
     readonly label: Call<typeof LabelInput.Type, typeof LabelResult.Type>
     readonly change: Call<typeof ChangeInput.Type, { readonly runId: string }>
+    readonly review: Call<typeof ReviewInput.Type, { readonly runId: string }>
   }
 >()("tether/cli/RunsClient") {
   static readonly layer = (url: string) =>
@@ -36,7 +38,8 @@ export class RunsClient extends Context.Service<
           inspect: (input) => client.inspect(input),
           ask: (input) => client.ask(input),
           label: (input) => client.label(input),
-          change: (input) => client.change(input)
+          change: (input) => client.change(input),
+          review: (input) => client.review(input)
         })
       )
     ).pipe(
@@ -189,10 +192,39 @@ const change = Command.make(
   )
 )
 
+const review = Command.make(
+  "review",
+  {
+    repo: Flag.String("repo").pipe(Flag.withDescription("owner/name on Gitea"), Flag.withDefault("sth/sth-life")),
+    model: Flag.String("model").pipe(Flag.withDescription("Model for the review"), Flag.withDefault("gpt-6-astra")),
+    checkIn: Flag.Int("check-in").pipe(
+      Flag.withDescription("Seconds before a review reminder on the pull request"),
+      Flag.withDefault(86400)
+    ),
+    requestId
+  },
+  Effect.fn("Cli.review")(function* (input) {
+    const client = yield* RunsClient
+    const [owner, repo = ""] = String.split("/")(input.repo)
+    const started = yield* client.review({
+      requestId: yield* idOf(input.requestId),
+      owner,
+      repo,
+      model: input.model,
+      checkInSeconds: input.checkIn
+    })
+    yield* Console.log(`started ${started.runId}\nhttp://localhost:7700/console/runs/${started.runId}`)
+  })
+).pipe(
+  Command.withDescription(
+    "Start an architecture review now: tether checks the repo, an agent reviews it, and a PR carries the findings"
+  )
+)
+
 export const runCommandWith = <E, R>(client: Layer.Layer<RunsClient, E, R>) =>
   Command.make("run").pipe(
     Command.withDescription("Start a workflow on the tether server and wait for it"),
-    Command.withSubcommands([inspect, ask, label, change]),
+    Command.withSubcommands([inspect, ask, label, change, review]),
     Command.provide(client)
   )
 

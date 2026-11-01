@@ -80,11 +80,20 @@ export const ChangeInput = Schema.Struct({
   checkInSeconds: Schema.Finite
 })
 
+export const ReviewInput = Schema.Struct({
+  requestId: Schema.String,
+  owner: Schema.String,
+  repo: Schema.String,
+  model: Schema.String,
+  checkInSeconds: Schema.Finite
+})
+
 export const Started = Schema.Struct({ runId: Schema.String })
 
 export class Runs extends RpcGroup.make(
   Rpc.make("inspect", { payload: InspectInput, success: InspectResult, error: RunFailed }),
   Rpc.make("ask", { payload: AskInput, success: AskResult, error: RunFailed }),
   Rpc.make("label", { payload: LabelInput, success: LabelResult, error: RunFailed }),
-  Rpc.make("change", { payload: ChangeInput, success: Started })
+  Rpc.make("change", { payload: ChangeInput, success: Started }),
+  Rpc.make("review", { payload: ReviewInput, success: Started })
 ) {}

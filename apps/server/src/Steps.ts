@@ -1,7 +1,7 @@
-import { Agent, type Answer } from "@tether/agent"
+import { Agent, type Answer, type OutOfTokens } from "@tether/agent"
 import { RunFailed, Step, type Usage } from "@tether/api"
-import { Array, Cause, Clock, Effect, Metric, Option, Schema, String } from "effect"
-import { Activity, WorkflowEngine } from "effect/workflow"
+import { Array, Cause, Clock, Duration, Effect, Metric, Option, Schema, String } from "effect"
+import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
 import { RunsRepo } from "./RunsRepo.ts"
 import { Boxes } from "./Boxes.ts"
 
@@ -15,6 +15,10 @@ const stepDuration = Metric.histogram("tether_step_duration_ms", {
 const agentCost = Metric.counter("tether_agent_cost_usd", { description: "Model spend by agent steps" })
 
 const agentTokens = Metric.counter("tether_agent_tokens", { description: "Tokens used by agent steps" })
+
+const outOfTokensWaits = Metric.counter("tether_out_of_tokens_waits", {
+  description: "Times an agent step ran out of model tokens and waited for the limit to reset"
+})
 
 const recordStep = (step: {
   readonly name: string
@@ -219,7 +223,7 @@ export type Access =
 
 const nameOf = (input: { readonly name?: string }) => input.name ?? "agent"
 
-export const think = (input: {
+type Think = {
   readonly key: string
   readonly name?: string
   readonly conversation?: string
@@ -228,10 +232,25 @@ export const think = (input: {
   readonly instructions: string
   readonly prompt: string
   readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
-}) =>
+}
+
+const Attempt = Schema.Union([
+  Schema.TaggedStruct("answered", { answer: AnswerSchema }),
+  Schema.TaggedStruct("outOfTokens", { detail: Schema.String, retryInMs: Schema.Finite })
+])
+
+const resumePrompt = [
+  "You were paused because the model ran out of tokens, and the limit has now reset.",
+  "Everything you did so far is above in this conversation and still in the box.",
+  "Carry on with the same task from where you stopped; do not start over."
+].join(" ")
+
+const attemptName = (input: Think, wait: number) => (wait === 0 ? nameOf(input) : `${nameOf(input)} after wait ${wait}`)
+
+const attempt = (input: Think, wait: number) =>
   step(
-    nameOf(input),
-    AnswerSchema,
+    attemptName(input, wait),
+    Attempt,
     Effect.gen(function* () {
       const agent = yield* Agent
       const access = input.access
@@ -246,20 +265,21 @@ export const think = (input: {
               ...(access.helpCenter === undefined ? {} : { knowledge: { baseUrl: access.helpCenter } })
             }
           : { knowledge: { baseUrl: access.baseUrl } }
-      yield* note(
-        "agent",
-        access._tag === "box"
-          ? `${nameOf(input)} works in box ${access.box} with read, write, edit and bash${access.helpCenter === undefined ? "" : ", plus the help center"}`
-          : `${nameOf(input)} has no box and no repository: help center tools only`
-      )
+      if (wait === 0)
+        yield* note(
+          "agent",
+          access._tag === "box"
+            ? `${nameOf(input)} works in box ${access.box} with read, write, edit and bash${access.helpCenter === undefined ? "" : ", plus the help center"}`
+            : `${nameOf(input)} has no box and no repository: help center tools only`
+        )
 
       const answer = yield* agent.ask({
-        key: input.key,
-        ...(input.conversation === undefined ? {} : { conversation: input.conversation }),
+        key: wait === 0 ? input.key : `${input.key}/after-wait-${wait}`,
+        conversation: input.conversation ?? input.key,
         ...where,
         model: input.model,
         instructions: input.instructions,
-        prompt: input.prompt,
+        prompt: wait === 0 ? input.prompt : resumePrompt,
         ...(input.decision ? { decision: input.decision } : {})
       })
       yield* agentCost.pipe(Metric.withAttributes({ model: input.model }), Metric.update(answer.cost))
@@ -272,10 +292,56 @@ export const think = (input: {
         Metric.update(answer.tokens.output)
       )
 
-      return answer
-    }),
-    (answer) => `${answer.turns} turns, ${answer.tools.length} tool calls, $${answer.cost.toFixed(4)}`
+      return { _tag: "answered" as const, answer }
+    }).pipe(
+      Effect.catchTag("OutOfTokens", (limit: OutOfTokens) =>
+        Effect.succeed({ _tag: "outOfTokens" as const, detail: limit.detail, retryInMs: limit.retryInMs })
+      )
+    ),
+    (result) =>
+      result._tag === "answered"
+        ? `${result.answer.turns} turns, ${result.answer.tools.length} tool calls, $${result.answer.cost.toFixed(4)}`
+        : `out of tokens, waiting ${Duration.format(Duration.millis(result.retryInMs))}`
   )
+
+export const mostWaits = 40
+
+const slackFor = (retryInMs: number) => Duration.millis(Math.min(60_000, retryInMs / 10))
+
+const waitOut = Effect.fnUntraced(function* (input: Think, wait: number, retryInMs: number, detail: string) {
+  const duration = Duration.sum(Duration.millis(retryInMs), slackFor(retryInMs))
+  yield* outOfTokensWaits.pipe(Metric.withAttributes({ model: input.model }), Metric.update(1))
+  yield* note("out of tokens", `${nameOf(input)} wait ${wait}: ${detail}`, true)
+  yield* note("waiting", `${nameOf(input)} wait ${wait}: out of tokens, resuming in ${Duration.format(duration)}`, true)
+  yield* DurableClock.sleep({ name: `${nameOf(input)} wait ${wait}`, duration, inMemoryThreshold: 0 })
+  yield* note("woke", `${nameOf(input)} wait ${wait}: the limit reset, carrying on`, true)
+})
+
+export const think = (
+  input: Think
+): Effect.Effect<
+  { readonly value: Answer; readonly step: Step },
+  RunFailed,
+  Agent | Boxes | RunsRepo | WorkflowEngine.WorkflowEngine | WorkflowEngine.WorkflowInstance
+> => {
+  const from = (
+    wait: number
+  ): Effect.Effect<
+    { readonly value: Answer; readonly step: Step },
+    RunFailed,
+    Agent | Boxes | RunsRepo | WorkflowEngine.WorkflowEngine | WorkflowEngine.WorkflowInstance
+  > =>
+    Effect.flatMap(attempt(input, wait), (result) => {
+      const value = result.value
+      if (value._tag === "answered") return Effect.succeed({ value: value.answer, step: result.step })
+      if (wait >= mostWaits)
+        return Effect.fail(
+          new RunFailed({ step: attemptName(input, wait), detail: `still out of tokens after ${wait} waits` })
+        )
+      return Effect.andThen(waitOut(input, wait + 1, value.retryInMs, value.detail), from(wait + 1))
+    })
+  return from(0)
+}
 
 export const usageOf = (model: string, answer: Answer): Usage => ({
   model,

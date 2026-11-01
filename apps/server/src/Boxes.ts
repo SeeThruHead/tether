@@ -28,7 +28,9 @@ export const runPolicy = Policy.combine(
       )
     ]
   }),
-  Policy.make<Run>({ tunnel: ["deb.debian.org", "registry.npmjs.org", "bun.sh"] })
+  Policy.make<Run>({
+    tunnel: ["deb.debian.org", "registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"]
+  })
 )
 
 export const runSpec = pipe(

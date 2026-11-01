@@ -1,4 +1,4 @@
-import { Agent, AgentError, type Answer } from "@tether/agent"
+import { Agent, AgentError, type Answer, OutOfTokens } from "@tether/agent"
 import { SandboxName } from "@tether/sandbox"
 import { initialState, routes as worldRoutes, State, World } from "@tether/world/Api.ts"
 import { Context, Effect, FileSystem, Layer, Option, Predicate, Random, Redacted, Ref, Schema, String } from "effect"
@@ -16,6 +16,7 @@ import { database } from "./JournalRepo.ts"
 import { RunsRepo } from "./RunsRepo.ts"
 import { AskLayer } from "./workflows/Ask.ts"
 import { ChangeLayer } from "./workflows/Change.ts"
+import { ReviewLayer } from "./workflows/Review.ts"
 import { InspectLayer } from "./workflows/Inspect.ts"
 import { LabelLayer } from "./workflows/Label.ts"
 import { ReplyLayer } from "./workflows/Reply.ts"
@@ -148,6 +149,9 @@ export const fakeAgent = Layer.effect(
           ...all,
           { key: input.key, prompt: input.prompt, tools, conversation: input.conversation ?? "" }
         ])
+        if (input.model === "starved") return yield* new OutOfTokens({ detail: "usage limit", retryInMs: 20 })
+        if (input.model === "rationed" && !has(input.key, "after-wait-2"))
+          return yield* new OutOfTokens({ detail: "You have hit your ChatGPT usage limit (plus plan).", retryInMs: 50 })
         const decision =
           input.decision === undefined ? null : decisionFor(propertiesOf(input.decision.schema), input.prompt)
 
@@ -219,7 +223,8 @@ const services = (client: Layer.Layer<HttpClient.HttpClient>) => {
     ReplyLayer,
     TriageLayer,
     ThreadLayer,
-    ChangeLayer
+    ChangeLayer,
+    ReviewLayer
   ).pipe(Layer.provide(Layer.mergeAll(fakeBoxes, outside, runsRepo, fakeAgent)))
 
   return Layer.mergeAll(workflows, outside, runsRepo, fakeBoxes, fakeAgent, BunHttpPlatform.layer).pipe(
@@ -237,11 +242,24 @@ const respond = Effect.fnUntraced(function* (response: Response) {
   return { status: response.status, text, json }
 })
 
-export const tetherWith = Effect.fnUntraced(function* (overrides: Partial<HookOptions>) {
+const withRepos = (names: ReadonlyArray<string>): State => ({
+  ...initialState,
+  repos: [
+    ...initialState.repos,
+    ...initialState.repos
+      .filter((repo) => repo.name === "shop")
+      .flatMap((shop) => names.map((name) => ({ ...shop, name, pulls: [] })))
+  ]
+})
+
+export const tetherWith = Effect.fnUntraced(function* (
+  overrides: Partial<HookOptions>,
+  repos: ReadonlyArray<string> = []
+) {
   const tetherTarget = yield* Ref.make(Option.none<Target>())
   const worldTarget = yield* Ref.make(Option.none<Target>())
   const counter = yield* Random.nextIntBetween(1_000_000, 900_000_000)
-  const saved = yield* Schema.encodeEffect(Schema.fromJsonString(State))({ ...initialState, counter })
+  const saved = yield* Schema.encodeEffect(Schema.fromJsonString(State))({ ...withRepos(repos), counter })
   const world = World.layerFile("/world.json").pipe(
     Layer.provide(
       FileSystem.layerNoop({ readFileString: () => Effect.succeed(saved), writeFileString: () => Effect.void })

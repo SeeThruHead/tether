@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
-import { Agent } from "./Agent.ts"
+import { Effect, Option } from "effect"
+import { Agent, outOfTokens } from "./Agent.ts"
 import type { Answer, Ask } from "./pi/Pi.ts"
 
 const answer: Answer = {
@@ -96,4 +96,49 @@ describe("Agent", () => {
       expect((yield* Effect.flip(agent.ask(input))).detail).toBe("socket closed")
     })
   )
+
+  it.effect("reports a ChatGPT usage limit as out of tokens, with the wait the model asked for", () =>
+    Effect.gen(function* () {
+      const agent = yield* Effect.provide(
+        Agent,
+        Agent.layerWith({
+          daemonFor: () => "",
+          ask: () =>
+            Promise.reject(
+              new Error(
+                'the agent did not answer: {"status":"unanswered","reason":"model_error","detail":"You have hit your ChatGPT usage limit (plus plan). Try again in ~42 min."}'
+              )
+            )
+        })({ directory: "/state/agent", credentials: "/c", arch: "x64" })
+      )
+      const error = yield* Effect.flip(agent.ask(input))
+
+      expect(error._tag).toBe("OutOfTokens")
+      expect(error._tag === "OutOfTokens" ? error.retryInMs : 0).toBe(42 * 60_000)
+      expect(error.message).toContain("out of tokens")
+    })
+  )
+
+  it.effect("keeps every other failure an agent error", () =>
+    Effect.gen(function* () {
+      const agent = yield* Effect.provide(
+        Agent,
+        Agent.layerWith({ daemonFor: () => "", ask: () => Promise.reject("box went away") })({
+          directory: "/state/agent",
+          credentials: "/c",
+          arch: "x64"
+        })
+      )
+      const error = yield* Effect.flip(agent.ask(input))
+
+      expect(error._tag).toBe("AgentError")
+      expect(error.message).toBe("the agent failed: box went away")
+    })
+  )
+
+  it("waits half an hour for a usage limit with no reset time and two minutes for a short rate limit", () => {
+    expect(Option.map(outOfTokens("usage_limit_reached"), (limit) => limit.retryInMs)).toEqual(Option.some(1_800_000))
+    expect(Option.map(outOfTokens("429 Too Many Requests"), (limit) => limit.retryInMs)).toEqual(Option.some(120_000))
+    expect(outOfTokens("exit 1: no such file")).toEqual(Option.none())
+  })
 })

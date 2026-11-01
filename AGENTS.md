@@ -60,13 +60,27 @@ pre-push runs the affected tests.
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
   file, login, the `decide` tool for structured answers).
-- `packages/api`: the `Runs` RPC group the CLI calls (inspect, ask, label) and its schemas.
+- `packages/api`: the `Runs` RPC group the CLI calls (inspect, ask, label, change, review) and its schemas.
 - `apps/server`: the orchestrator. `tools/server.ts` wires it; `src/JournalRepo.ts` is the Postgres-backed workflow
   engine (Effect cluster's SingleRunner); `src/Boxes.ts` opens boxes, keeping a warm pool of two that a run renames
   and re-admits under its own policy; `src/Steps.ts` turns commands, agent calls and API calls into journaled
-  activities that record their time; `src/workflows/` holds Inspect, Ask, Label and Reply; `src/Watch.ts` polls Gitea
-  for open pull requests; `src/Hooks.ts` takes Gitea webhooks; `src/chat/` is the Slack (Socket Mode) and Discord
-  (Gateway) front door.
+  activities that record their time; `src/workflows/` holds Inspect, Ask, Label, Reply, Triage, Thread, Change and
+  Review; `src/Watch.ts` polls Gitea for open pull requests and tells a Change or Review run about comments, merges
+  and closes on its PR; `src/Nightly.ts` starts a Review of each repo in `TETHER_REVIEW_REPOS` on `TETHER_REVIEW_CRON`
+  (skipping a repo whose last review is still going); `src/Hooks.ts` takes Gitea webhooks; `src/chat/` is the Slack
+  (Socket Mode) and Discord (Gateway) front door.
+- Agent steps survive running out of model tokens: `Agent.ask` fails with `OutOfTokens` (with the wait the model asked
+  for) on a ChatGPT usage limit or a rate limit, and `think` in `Steps.ts` sleeps on a durable clock, then sends "carry
+  on" into the same Pi conversation under a new request id, up to 40 times. The waits show as `out of tokens` and
+  `waiting` events on the run.
+- Review (`tether run review`, nightly in the homelab): clone, install, typecheck and lint, fast tests, then an agent on
+  `gpt-6-astra` reviews the architecture against the repo's AGENTS.md, writes `docs/reviews/architecture-<date>.md`,
+  fixes what is small and safe, and opens a PR; from there it is Change's loop (comments start new rounds, a merge or
+  close ends it). The shared loop is `pullLoop` in `workflows/Change.ts`.
+- `deploy/homelab/Dockerfile` is the server image; `.gitea/workflows/server.yml` publishes it on a push to main and pins
+  its digest in the homelab repo's `tether` stack on ubuntu-docker, which deploys it.
+- `apps/design`: the console's design system as a Docusaurus site (`bun run --cwd apps/design start`, port 3210). Its
+  live examples are the console's Storybook stories, built by `bun run --cwd apps/console design:examples`.
 - `apps/demo`: the ward demo. `src/boxes.ts` and `src/policies.ts` show composing specs and policies;
   `tools/demo.ts` wires the real ward and Docker.
 - `apps/cli`: `tether box ...` and `tether run ...`. `src/app/Cli.ts` is the command tree; `src/features/ssh` pins

@@ -49,7 +49,8 @@ const run = Effect.fnUntraced(
           reason: "money maths",
           usage
         }),
-      change: (input) => record(input, { runId: "run-9" })
+      change: (input) => record(input, { runId: "run-9" }),
+      review: (input) => record(input, { runId: "run-10" })
     })
     yield* Command.runWith(Command.make("tether").pipe(Command.withSubcommands([runCommandWith(client)])), {
       version: "0"
@@ -119,7 +120,8 @@ describe("tether run", () => {
               inspect: () => Effect.fail(new RunFailed({ step: "clone", detail: "exit 128" })),
               ask: (input) => Effect.succeed({ box: "b", steps: [], answer: `echo ${input.prompt}`, usage }),
               label: () => Effect.fail(new RunFailed({ step: "agent", detail: "no decision" })),
-              change: () => Effect.succeed({ runId: "run-1" })
+              change: () => Effect.succeed({ runId: "run-1" }),
+              review: () => Effect.succeed({ runId: "run-2" })
             })
           )
         ),
@@ -131,7 +133,7 @@ describe("tether run", () => {
           handler(input instanceof Request ? input : new Request(input.toString(), init)),
         { preconnect: globalThis.fetch.preconnect }
       )
-      const { answered, failed, refused, changing } = yield* Effect.gen(function* () {
+      const { answered, failed, refused, changing, reviewing } = yield* Effect.gen(function* () {
         const client = yield* RunsClient
         return {
           answered: yield* client.ask({ requestId: "r", prompt: "hi", model: "m" }),
@@ -144,7 +146,8 @@ describe("tether run", () => {
             request: "fix it",
             model: "m",
             checkInSeconds: 60
-          })
+          }),
+          reviewing: yield* client.review({ requestId: "r", owner: "o", repo: "r", model: "m", checkInSeconds: 60 })
         }
       }).pipe(
         Effect.provide(RunsClient.layer("http://tether.test/rpc")),
@@ -156,6 +159,7 @@ describe("tether run", () => {
       expect(failed.message).toBe("clone failed: exit 128")
       expect(refused.message).toBe("agent failed: no decision")
       expect(changing.runId).toBe("run-1")
+      expect(reviewing.runId).toBe("run-2")
     })
   )
 
@@ -193,6 +197,25 @@ describe("tether run", () => {
   it.effect("sends an empty repo name when --repo has no owner/name slash", () =>
     Effect.gen(function* () {
       const result = yield* run(["run", "change", "--repo", "solo", "--request", "x", "--request-id", "r6"])
+
+      expect(result.requests).toEqual([expect.objectContaining({ owner: "solo", repo: "" })])
+    })
+  )
+
+  it.effect("starts an architecture review of sth-life with Astra and prints where to follow it", () =>
+    Effect.gen(function* () {
+      const result = yield* run(["run", "review", "--request-id", "r7"])
+
+      expect(result.requests).toEqual([
+        { requestId: "r7", owner: "sth", repo: "sth-life", model: "gpt-6-astra", checkInSeconds: 86400 }
+      ])
+      expect(result.output).toContain("http://localhost:7700/console/runs/run-10")
+    })
+  )
+
+  it.effect("reviews another repo, with an empty name when --repo has no slash", () =>
+    Effect.gen(function* () {
+      const result = yield* run(["run", "review", "--repo", "solo", "--request-id", "r8"])
 
       expect(result.requests).toEqual([expect.objectContaining({ owner: "solo", repo: "" })])
     })

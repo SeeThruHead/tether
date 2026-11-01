@@ -136,6 +136,8 @@ export const makeDockerRuntime = (binary: string) =>
             `tether.image=${box.image}`,
             "--label",
             `tether.token=${box.token}`,
+            "--add-host",
+            "host.docker.internal:host-gateway",
             ...proxyEnv(box.proxy),
             "-e",
             "NO_PROXY=localhost,127.0.0.1",

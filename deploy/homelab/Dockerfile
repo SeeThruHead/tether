@@ -1,0 +1,16 @@
+FROM docker:28-cli AS docker
+
+FROM oven/bun:1.3.12-debian
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates openssl git \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+WORKDIR /app
+COPY . .
+RUN bun install --frozen-lockfile --filter '@tether/server' --filter '@tether/console' \
+  && bun run --cwd apps/console build
+ARG REVISION=dev
+ENV TETHER_REVISION=$REVISION HOME=/data
+WORKDIR /app/apps/server
+CMD ["bun", "tools/server.ts"]

@@ -125,6 +125,21 @@ describe("the tether RPC API", () => {
     }).pipe(Effect.scoped)
   )
 
+  it.live("starts an architecture review and answers with the run to follow", () =>
+    Effect.gen(function* () {
+      const { runs } = yield* clients
+      const started = yield* runs.review({
+        requestId: `review-${yield* nonce}`,
+        owner: "acme",
+        repo: "shop",
+        model: "m",
+        checkInSeconds: 60
+      })
+
+      expect(started.runId).toMatch(/^[0-9a-f]{32}$/)
+    }).pipe(Effect.scoped)
+  )
+
   it.live("streams the run list and one run's detail to the console as they change", () =>
     Effect.gen(function* () {
       const { console, harness } = yield* clients

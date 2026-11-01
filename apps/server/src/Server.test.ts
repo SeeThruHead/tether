@@ -2,6 +2,8 @@ import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Layer, Random, Ref, Schedule, Schema, String } from "effect"
 import { Hex } from "effect/encoding"
 import { RunsRepo } from "./RunsRepo.ts"
+import { NightlyReviews, startReviews } from "./Nightly.ts"
+import { mostWaits } from "./Steps.ts"
 import { GiteaWatch } from "./Watch.ts"
 import { tether, tetherWith } from "./testing.fixtures.ts"
 
@@ -457,6 +459,117 @@ describe("tether against the fake world", () => {
         expect(prompts.some((prompt) => has("add a test for the empty cart")(prompt.prompt))).toBe(true)
         expect(prompts.some((prompt) => has("looks fine to me")(prompt.prompt))).toBe(false)
       }).pipe(Effect.scoped)
+  )
+
+  it.live(
+    "reviews a repo's architecture nightly: runs the checks, waits out two token limits, opens a PR and stops when merged",
+    () =>
+      Effect.gen(function* () {
+        const name = `shop-${yield* nonce}`
+        const harness = yield* tetherWith({}, [name])
+        const nightly = {
+          repos: [{ owner: "acme", repo: name }],
+          model: "rationed",
+          cron: "0 2 * * *",
+          timeZone: "America/Toronto",
+          checkInSeconds: 60,
+          checkIns: 1
+        }
+        const unfinished = Effect.provide(
+          Effect.orDie(
+            Effect.gen(function* () {
+              return yield* (yield* RunsRepo).unfinished("Review")
+            })
+          ),
+          harness.context
+        )
+        const day = yield* nonce
+        yield* Effect.provide(startReviews(nightly, day), harness.context)
+        const ours = <A extends { readonly input: string }>(runs: ReadonlyArray<A>) =>
+          runs.filter((found) => has(day)(found.input))
+        const [started] = ours(yield* eventually(unfinished, (runs) => ours(runs).length > 0))
+        const id = started?.id ?? ""
+        yield* waiting(harness, id)
+        yield* Effect.provide(startReviews(nightly, day), harness.context)
+        const stillOne = yield* unfinished
+        const pulls = (yield* harness.world("GET", `/github/repos/acme/${name}/pulls`)).json
+        const pull = pulls.find((found: { body: string }) => has(id)(found.body))
+        const run = yield* Effect.provide(
+          Effect.andThen(harness.world("POST", "/scenarios/merge-pr", { number: pull.number }), finished(harness, id)),
+          GiteaWatch({
+            repos: [{ owner: "acme", repo: name }],
+            model: "gpt-6-sol",
+            reviewSeconds: 60,
+            every: "200 millis"
+          }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
+        )
+        const prompts = yield* Ref.get(harness.recorded.prompts)
+        const kinds = run.events.map((event) => event.kind)
+
+        expect(ours(stillOne)).toHaveLength(1)
+        expect(run.run.output).toContain("merged")
+        expect(run.steps.map((step) => step.name)).toEqual(
+          expect.arrayContaining(["install", "typecheck and lint", "fast tests", "agent 1", "agent 1 after wait 2"])
+        )
+        expect(kinds.filter((kind) => kind === "out of tokens")).toHaveLength(2)
+        expect(kinds.filter((kind) => kind === "woke").length).toBeGreaterThanOrEqual(2)
+        expect(prompts.some((prompt) => has("tether ran the checks")(prompt.prompt))).toBe(true)
+        expect(prompts.some((prompt) => has("Carry on with the same task")(prompt.prompt))).toBe(true)
+        expect(pull.body).toContain(`Nightly architecture review of acme/${name}`)
+      }).pipe(Effect.scoped)
+  )
+
+  it.live("fails a review that stays out of tokens through every wait", () =>
+    Effect.gen(function* () {
+      const name = `shop-${yield* nonce}`
+      const harness = yield* tetherWith({}, [name])
+      yield* Effect.provide(
+        startReviews(
+          {
+            repos: [{ owner: "acme", repo: name }],
+            model: "starved",
+            cron: "0 2 * * *",
+            timeZone: "UTC",
+            checkInSeconds: 60,
+            checkIns: 1
+          },
+          yield* nonce
+        ),
+        harness.context
+      )
+      const runs = yield* eventually(
+        Effect.map(harness.tether("GET", `/console/api/runs?q=${name}`), (response) => response.json),
+        (found) => Array.isArray(found) && found.length > 0
+      )
+      const run = yield* eventually(detail(harness, runs[0].id), ended)
+
+      expect(run?.run.status).toBe("failed")
+      expect(run?.run.error).toContain(`still out of tokens after ${mostWaits} waits`)
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("starts the nightly review on its cron", () =>
+    Effect.gen(function* () {
+      const name = `shop-${yield* nonce}`
+      const harness = yield* tetherWith({}, [name])
+      const runs = yield* Effect.provide(
+        eventually(
+          Effect.map(harness.tether("GET", `/console/api/runs?q=${name}`), (response) => response.json),
+          (found) => Array.isArray(found) && found.length > 0
+        ),
+        NightlyReviews({
+          repos: [{ owner: "acme", repo: name }],
+          model: "gpt-6-astra",
+          cron: "* * * * * *",
+          timeZone: "UTC",
+          checkInSeconds: 60,
+          checkIns: 1
+        }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
+      )
+
+      expect(runs[0].workflow).toBe("Review")
+      expect(runs[0].trigger).toBe("review")
+    }).pipe(Effect.scoped)
   )
 
   it.live("serves runs to the console: list, search, one run, and nothing for an unknown id", () =>

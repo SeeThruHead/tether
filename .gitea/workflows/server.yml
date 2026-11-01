@@ -1,0 +1,22 @@
+name: server
+on:
+  push:
+    branches: [main]
+
+jobs:
+  publish:
+    runs-on: boat
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the server image
+        env:
+          IMAGE: gitea.sthloc.vip/sth/tether
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: ./scripts/ci/publish
+      - name: Deploy through homelab
+        env:
+          STACK: tether
+          IMAGE: gitea.sthloc.vip/sth/tether
+          GITEA_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REVISION: ${{ github.sha }}
+        run: ./scripts/ci/reconcile

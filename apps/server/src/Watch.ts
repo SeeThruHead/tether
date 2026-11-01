@@ -1,8 +1,18 @@
 import { Array, type Duration, Effect, Layer, Option, Schedule, String } from "effect"
+import { RunsRepo } from "./RunsRepo.ts"
 import { type Feedback, Forges, type Repo } from "./Forge.ts"
 import { signal } from "./Signal.ts"
 import { Change, closed, merged } from "./workflows/Change.ts"
 import { Label } from "./workflows/Label.ts"
+import { Review } from "./workflows/Review.ts"
+
+const workflowOf = (name: string | undefined) => (name === Review._tag ? Review : Change)
+
+const tell = Effect.fnUntraced(function* (runId: string, message: { readonly text: string; readonly source: string }) {
+  const found = yield* (yield* RunsRepo).find(runId)
+  const workflow = workflowOf(Option.getOrUndefined(Option.map(found, (run) => run.run.workflow)))
+  return yield* signal(workflow, runId, message)
+})
 
 const runIn = (body: string | null | undefined): Option.Option<string> =>
   Option.fromNullishOr(/tether run ([0-9a-f]{32})/.exec(body ?? "")?.[1])
@@ -65,9 +75,7 @@ const feed = Effect.fn("Watch.feed")(function* (repo: Repo, number: number, runI
   const forge = (yield* Forges).get("gitea")
   const feedback = yield* forge.feedback(repo, number)
   const fromPeople = Array.filter(feedback, (item: Feedback) => item.author !== bot)
-  yield* Effect.forEach(fromPeople, (item) =>
-    signal(Change, runId, { text: `${item.author} ${item.text}`, source: item.source })
-  )
+  yield* Effect.forEach(fromPeople, (item) => tell(runId, { text: `${item.author} ${item.text}`, source: item.source }))
 })
 
 const sweep = Effect.fn("Watch.sweep")(function* (options: WatchOptions) {
@@ -91,7 +99,7 @@ const sweep = Effect.fn("Watch.sweep")(function* (options: WatchOptions) {
         Option.match(runIn(pull.body), {
           onNone: () => Effect.void,
           onSome: (runId) =>
-            signal(Change, runId, {
+            tell(runId, {
               text:
                 pull.merged === true
                   ? `${merged} the pull request was merged`

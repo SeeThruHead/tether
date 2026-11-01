@@ -21,12 +21,14 @@ import { Routes } from "../src/Hooks.ts"
 import { Jira } from "../src/Jira.ts"
 import { database, journal } from "../src/JournalRepo.ts"
 import { RunsRepo } from "../src/RunsRepo.ts"
+import { NightlyReviews } from "../src/Nightly.ts"
 import { GiteaWatch } from "../src/Watch.ts"
 import { AskLayer } from "../src/workflows/Ask.ts"
 import { InspectLayer } from "../src/workflows/Inspect.ts"
 import { LabelLayer } from "../src/workflows/Label.ts"
 import { ChangeLayer } from "../src/workflows/Change.ts"
 import { ReplyLayer } from "../src/workflows/Reply.ts"
+import { ReviewLayer } from "../src/workflows/Review.ts"
 import { ThreadLayer } from "../src/workflows/Thread.ts"
 import { TriageLayer } from "../src/workflows/Triage.ts"
 
@@ -37,7 +39,7 @@ const fake = Redacted.make("fake-token")
 
 const settings = Config.all({
   home: Config.String("HOME"),
-  github: Config.Redacted("GITHUB_TOKEN"),
+  github: Config.Redacted("GITHUB_TOKEN").pipe(Config.withDefault(Redacted.make("no-github"))),
   gitea: Config.Redacted("TETHER_GITEA_TOKEN"),
   hookSecret: Config.Redacted("TETHER_HOOK_SECRET"),
   database: Config.Redacted("TETHER_DATABASE_URL").pipe(
@@ -48,6 +50,12 @@ const settings = Config.all({
   chatModel: Config.String("TETHER_CHAT_MODEL").pipe(Config.withDefault("gpt-6-luna")),
   port: Config.Number("TETHER_PORT").pipe(Config.withDefault(7700)),
   wardPort: Config.Number("TETHER_WARD_PORT").pipe(Config.withDefault(7701)),
+  reviewRepos: Config.String("TETHER_REVIEW_REPOS").pipe(Config.withDefault("")),
+  reviewModel: Config.String("TETHER_REVIEW_MODEL").pipe(Config.withDefault("gpt-6-astra")),
+  reviewCron: Config.String("TETHER_REVIEW_CRON").pipe(Config.withDefault("0 2 * * *")),
+  timeZone: Config.String("TZ").pipe(Config.withDefault("America/Toronto")),
+  advertise: Config.String("TETHER_WARD_ADVERTISE").pipe(Config.withDefault("host.docker.internal")),
+  pool: Config.Number("TETHER_POOL").pipe(Config.withDefault(2)),
   watch: Config.String("TETHER_WATCH").pipe(Config.withDefault("sth/tether-playground,sth/acme-billing")),
   checkInSeconds: Config.Number("TETHER_CHECK_IN_SECONDS").pipe(Config.withDefault(86400)),
   checkIns: Config.Number("TETHER_CHECK_INS").pipe(Config.withDefault(3)),
@@ -61,6 +69,13 @@ const settings = Config.all({
   slackApp: Config.option(Config.Redacted("TETHER_SLACK_APP_TOKEN")),
   discord: Config.option(Config.Redacted("TETHER_DISCORD_TOKEN"))
 })
+
+const reposIn = (list: string) =>
+  Array.flatMap(String.split(",")(list), (entry) => {
+    const [owner, repo] = String.split("/")(String.trim(entry))
+
+    return owner === undefined || repo === undefined || owner === "" ? [] : [{ owner, repo }]
+  })
 
 const logDecisions = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -90,7 +105,7 @@ const main = Layer.unwrap(
 
     const ward = Ward.layer({
       port: config.wardPort,
-      advertise: "host.docker.internal",
+      advertise: config.advertise,
       directory: `${config.home}/.local/state/tether/ward`,
       credentials: [
         { hosts: ["api.github.com"], authorization: Redacted.make(`token ${Redacted.value(config.github)}`) },
@@ -102,7 +117,7 @@ const main = Layer.unwrap(
     const agent = Agent.layer({
       directory: `${config.home}/.local/state/tether/agent`,
       credentials: `${config.home}/.config/tether/credentials.json`,
-      arch: "arm64"
+      arch: process.arch === "arm64" ? "arm64" : "x64"
     })
 
     const forges = Forges.layer({
@@ -133,7 +148,9 @@ const main = Layer.unwrap(
     const sql = database(config.database)
     const runs = RunsRepo.layer.pipe(Layer.provide(sql), Layer.orDie)
 
-    const boxes = Boxes.layer({ pool: 2 }).pipe(Layer.provideMerge(Layer.mergeAll(ward, DockerRuntime, agent)))
+    const boxes = Boxes.layer({ pool: config.pool }).pipe(
+      Layer.provideMerge(Layer.mergeAll(ward, DockerRuntime, agent))
+    )
 
     const workflows = Layer.mergeAll(
       InspectLayer,
@@ -142,7 +159,8 @@ const main = Layer.unwrap(
       ReplyLayer,
       TriageLayer,
       ThreadLayer,
-      ChangeLayer
+      ChangeLayer,
+      ReviewLayer
     ).pipe(Layer.provide(Layer.mergeAll(boxes, forges, chat, jira, runs)))
 
     const listeners = ChatListeners(config.chatModel).pipe(
@@ -181,19 +199,28 @@ const main = Layer.unwrap(
       Layer.provide(Layer.mergeAll(chat, runs))
     )
 
-    const repos = Array.flatMap(String.split(",")(config.watch), (entry) => {
-      const [owner, repo] = String.split("/")(entry)
-
-      return owner === undefined || repo === undefined ? [] : [{ owner, repo }]
-    })
+    const reviewed = reposIn(config.reviewRepos)
+    const watched = Array.dedupeWith(
+      [...reposIn(config.watch), ...reviewed],
+      (a, b) => a.owner === b.owner && a.repo === b.repo
+    )
     const watch = GiteaWatch({
-      repos,
+      repos: watched,
       model: config.model,
       reviewSeconds: config.reviewReminderSeconds,
       every: "10 seconds"
     }).pipe(Layer.provide(Layer.mergeAll(forges, runs)))
 
-    return Layer.mergeAll(server, workflows, watch, listeners, logDecisions.pipe(Layer.provide(boxes))).pipe(
+    const nightly = NightlyReviews({
+      repos: reviewed,
+      model: config.reviewModel,
+      cron: config.reviewCron,
+      timeZone: config.timeZone,
+      checkInSeconds: config.reviewReminderSeconds,
+      checkIns: config.checkIns
+    }).pipe(Layer.provide(runs))
+
+    return Layer.mergeAll(server, workflows, watch, nightly, listeners, logDecisions.pipe(Layer.provide(boxes))).pipe(
       Layer.provideMerge(journal),
       Layer.provide(sql),
       Layer.provide(telemetry)
