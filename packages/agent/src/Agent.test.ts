@@ -38,7 +38,7 @@ describe("Agent", () => {
     })
   )
 
-  it.effect("keeps a shared conversation's directory and hands the knowledge tools Effect's fetch", () =>
+  it.effect("keeps a shared conversation's directory and hands the knowledge and reading tools Effect's fetch", () =>
     Effect.gen(function* () {
       const agent = yield* Effect.provide(
         Agent,
@@ -51,7 +51,9 @@ describe("Agent", () => {
                 request.directory,
                 request.box === undefined,
                 request.knowledge?.baseUrl,
-                request.knowledge?.fetch === globalThis.fetch
+                request.knowledge?.fetch === globalThis.fetch,
+                request.reading?.allow.join(","),
+                request.reading?.fetch === globalThis.fetch
               ].join(" ")
             })
         })({ directory: "/state/agent", credentials: "/c", arch: "arm64" })
@@ -60,10 +62,11 @@ describe("Agent", () => {
       const got = yield* agent.ask({
         ...withoutBox,
         conversation: "thread-7",
-        knowledge: { baseUrl: "http://help.test" }
+        knowledge: { baseUrl: "http://help.test" },
+        reading: { allow: ["effect.website"], limit: 1000 }
       })
 
-      expect(got.text).toBe("/state/agent/thread-7 true http://help.test true")
+      expect(got.text).toBe("/state/agent/thread-7 true http://help.test true effect.website true")
     })
   )
 

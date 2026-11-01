@@ -24,6 +24,8 @@ import {
 import { openNodeJsonlStorage } from "@earendil-works/pi-durable/storage/jsonl/node"
 import { CodingTools } from "@earendil-works/pi-durable/tools"
 import { Connection, packagedDaemon, RemoteExecutionEnv } from "@earendil-works/pi-env"
+import { Option } from "effect"
+import { mostHops, nextHop, permitted, type Reading, readable, refusal } from "../Web.ts"
 
 export type Box = {
   readonly id: string
@@ -38,11 +40,14 @@ export type Decision = {
 
 export type Knowledge = { readonly baseUrl: string; readonly fetch: typeof globalThis.fetch }
 
+export type WebReading = Reading & { readonly fetch: typeof globalThis.fetch }
+
 export type Ask = {
   readonly directory: string
   readonly credentials: string
   readonly box: Box | undefined
   readonly knowledge: Knowledge | undefined
+  readonly reading: WebReading | undefined
   readonly model: string
   readonly instructions: string
   readonly prompt: string
@@ -278,6 +283,32 @@ const knowledgeTools = (knowledge: Knowledge) => [
   })
 ]
 
+const isRedirect = (status: number) => status >= 300 && status < 400
+
+const follow = (url: string, response: Response, reading: WebReading, hops: number): Promise<string> => {
+  const next = nextHop(url, response.headers.get("location"), reading)
+  if (Option.isNone(next) || hops >= mostHops)
+    return Promise.resolve(`Not read: ${url} redirects somewhere that is not on the reading list.`)
+  return readPage(next.value, reading, hops + 1)
+}
+
+const readPage = async (url: string, reading: WebReading, hops = 0): Promise<string> => {
+  if (Option.isNone(permitted(url, reading))) return refusal(url, reading)
+  const response = await reading.fetch(url, { redirect: "manual", headers: { accept: "text/html,text/plain" } })
+  if (isRedirect(response.status)) return follow(url, response, reading, hops)
+  if (!response.ok) return `Not read: ${url} answered ${response.status}.`
+  return readable(await response.text(), reading.limit)
+}
+
+const readingTools = (reading: WebReading) => [
+  defineTool({
+    name: "read_web_page",
+    description: `Read one web page as plain text. Only https pages on these hosts: ${reading.allow.join(", ")}. tether fetches the page outside your box; the box itself has no internet.`,
+    parameters: Type.Object({ url: Type.String() }),
+    execute: async (args) => ({ output: [{ type: "text" as const, text: await readPage(args.url, reading) }] })
+  })
+]
+
 export const ask = async (input: Ask, signal: AbortSignal): Promise<Answer> => {
   const context = withAbortSignal(signal, BACKGROUND_CONTEXT)
   const registry = createRegistry()
@@ -285,6 +316,8 @@ export const ask = async (input: Ask, signal: AbortSignal): Promise<Answer> => {
   if (box !== undefined) registry.install(CodingTools)
   if (input.knowledge !== undefined)
     registry.install(defineExtension({ name: "knowledge", tools: knowledgeTools(input.knowledge) }))
+  if (input.reading !== undefined)
+    registry.install(defineExtension({ name: "reading", tools: readingTools(input.reading) }))
   const decision = input.decision
   if (decision !== undefined) registry.install(defineExtension({ name: "tether", tools: [decideTool(decision)] }))
 

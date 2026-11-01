@@ -80,7 +80,9 @@ export const fakeBoxes = Layer.effect(
       }),
       upload: () => Effect.void,
       attach: (command: ReadonlyArray<string>) => ["docker", "exec", "-i", name, ...command],
-      remove: Effect.void
+      remove: Effect.void,
+      seal: Ref.update(recorded.boxes, (all) => [...all, `seal ${name}`]),
+      unseal: Ref.update(recorded.boxes, (all) => [...all, `unseal ${name}`])
     })
 
     return Boxes.of({
@@ -124,11 +126,14 @@ const answerFor = (prompt: string, decision: unknown, tools: string): Answer => 
   cost: 0.002
 })
 
-const toolsOf = (input: { readonly box?: unknown; readonly knowledge?: unknown }): string => {
+const baseTools = (input: { readonly box?: unknown; readonly knowledge?: unknown }): string => {
   if (input.box === undefined) return "knowledge"
 
   return input.knowledge === undefined ? "box" : "box+knowledge"
 }
+
+const toolsOf = (input: { readonly box?: unknown; readonly knowledge?: unknown; readonly reading?: unknown }) =>
+  `${baseTools(input)}${input.reading === undefined ? "" : "+read_web_page"}`
 
 const propertiesOf = (schema: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
   const properties = schema["properties"]

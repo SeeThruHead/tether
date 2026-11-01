@@ -18,7 +18,9 @@ const boxes = (reused: boolean) => (input: DemoInput) =>
         exec: (command) => Effect.succeed({ exitCode: 0, stdout: `ran ${command}\n`, stderr: "" }),
         upload: () => Effect.void,
         attach: (command) => command,
-        remove: Effect.void
+        remove: Effect.void,
+        seal: Effect.void,
+        unseal: Effect.void
       })
     ),
     Layer.succeed(

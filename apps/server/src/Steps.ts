@@ -1,4 +1,4 @@
-import { Agent, type Answer, type OutOfTokens } from "@tether/agent"
+import { Agent, type Answer, type OutOfTokens, type Reading } from "@tether/agent"
 import { RunFailed, Step, type Usage } from "@tether/api"
 import { Array, Cause, Clock, Duration, Effect, Metric, Option, Schema, String } from "effect"
 import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
@@ -188,6 +188,26 @@ export const run = (box: string, title: string, command: string, mayFail = false
     (result) => `exit ${result.exitCode}: ${lastLine(result.stdout)}`
   )
 
+export const sealBox = (box: string, label: string) =>
+  step(
+    `seal box${label}`,
+    Schema.Void,
+    Effect.gen(function* () {
+      yield* (yield* (yield* Boxes).open(box)).seal
+    }),
+    () => `${box} is off every network; the agent works offline`
+  )
+
+export const unsealBox = (box: string, label: string) =>
+  step(
+    `unseal box${label}`,
+    Schema.Void,
+    Effect.gen(function* () {
+      yield* (yield* (yield* Boxes).open(box)).unseal
+    }),
+    () => `${box} is back on the box network, reaching out only through the ward`
+  )
+
 export const closeBox = (box: string, label = "") =>
   step(
     `close box${label}`,
@@ -232,6 +252,7 @@ type Think = {
   readonly instructions: string
   readonly prompt: string
   readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
+  readonly reading?: Reading
 }
 
 const Attempt = Schema.Union([
@@ -280,7 +301,8 @@ const attempt = (input: Think, wait: number) =>
         model: input.model,
         instructions: input.instructions,
         prompt: wait === 0 ? input.prompt : resumePrompt,
-        ...(input.decision ? { decision: input.decision } : {})
+        ...(input.decision ? { decision: input.decision } : {}),
+        ...(input.reading === undefined ? {} : { reading: input.reading })
       })
       yield* agentCost.pipe(Metric.withAttributes({ model: input.model }), Metric.update(answer.cost))
       yield* agentTokens.pipe(

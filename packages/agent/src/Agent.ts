@@ -1,6 +1,7 @@
 import { Array, Context, Duration, Effect, Layer, Option, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import * as Pi from "./pi/Pi.ts"
+import type { Reading } from "./Web.ts"
 
 export class AgentError extends Schema.TaggedError<AgentError, { readonly brand: unique symbol }>()("AgentError", {
   detail: Schema.String
@@ -49,6 +50,7 @@ export class Agent extends Context.Service<
       readonly conversation?: string
       readonly box?: { readonly id: string; readonly cwd: string; readonly command: ReadonlyArray<string> }
       readonly knowledge?: { readonly baseUrl: string }
+      readonly reading?: Reading
       readonly model: string
       readonly instructions: string
       readonly prompt: string
@@ -78,6 +80,7 @@ export class Agent extends Context.Service<
                     credentials: options.credentials,
                     box: input.box,
                     knowledge: input.knowledge === undefined ? undefined : { ...input.knowledge, fetch },
+                    reading: input.reading === undefined ? undefined : { ...input.reading, fetch },
                     model: input.model,
                     instructions: input.instructions,
                     prompt: input.prompt,

@@ -23,6 +23,8 @@ export class Sandbox extends Context.Service<
     upload(from: string, to: string): Effect.Effect<void, SandboxError>
     attach(command: ReadonlyArray<string>): ReadonlyArray<string>
     remove: Effect.Effect<void, SandboxError>
+    seal: Effect.Effect<void, SandboxError>
+    unseal: Effect.Effect<void, SandboxError>
   }
 >()("tether/sandbox/Sandbox") {
   static readonly make = Effect.fn("Sandbox.make")(function* <C>(options: {
@@ -64,7 +66,9 @@ export class Sandbox extends Context.Service<
       exec: (command) => runtime.exec(options.name, command),
       upload: (from, to) => runtime.upload(options.name, from, to),
       attach: (command) => runtime.attach(options.name, command),
-      remove: runtime.remove(options.name)
+      remove: runtime.remove(options.name),
+      seal: runtime.seal(options.name),
+      unseal: runtime.unseal(options.name)
     })
   })
 

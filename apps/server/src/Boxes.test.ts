@@ -61,6 +61,8 @@ const machine = Effect.fnUntraced(function* (options: {
         ),
       upload: (name, _from, to) => note(`upload ${name}:${to}`),
       attach: (name, command) => ["attach", name, ...command],
+      seal: (name) => note(`seal ${name}`),
+      unseal: (name) => note(`unseal ${name}`),
       rename: (from, to) =>
         Effect.andThen(
           note(`rename ${from} ${to}`),

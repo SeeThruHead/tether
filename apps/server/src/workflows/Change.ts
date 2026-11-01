@@ -5,7 +5,20 @@ import { DurableClock, DurableDeferred, Workflow, type WorkflowEngine } from "ef
 import type { Boxes } from "../Boxes.ts"
 import { ForgeKind, Forges } from "../Forge.ts"
 import { RunsRepo } from "../RunsRepo.ts"
-import { boxFor, closeBox, closeOnFailure, note, openBox, recorded, run, step, think } from "../Steps.ts"
+import type { Reading } from "@tether/agent"
+import {
+  boxFor,
+  closeBox,
+  closeOnFailure,
+  note,
+  openBox,
+  recorded,
+  run,
+  sealBox,
+  step,
+  think,
+  unsealBox
+} from "../Steps.ts"
 
 export const Change = Workflow.make("Change", {
   payload: {
@@ -74,6 +87,8 @@ export type PullPlan = {
   readonly prepare: (box: string) => Effect.Effect<string, RunFailed, Needs>
   readonly firstPrompt: (prepared: string) => string
   readonly body: (summary: string) => string
+  readonly sealed?: boolean
+  readonly reading?: Reading
 }
 
 export type PullEnded = { readonly pull: number; readonly rounds: number; readonly ended: string }
@@ -95,6 +110,7 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
         : `rm -rf repo && git clone -q ${cloneUrl} repo && cd repo && git fetch -q origin ${branch} && git checkout -q -B ${branch} origin/${branch} && git log -1 --format='%h %s'`
     )
     const prepared = fresh ? yield* plan.prepare(box) : ""
+    if (plan.sealed === true) yield* sealBox(box, ` ${round}`)
     const answered = yield* think({
       key: `${executionId}/${round}`,
       name: `agent ${round}`,
@@ -103,8 +119,10 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
       model: input.model,
       instructions: plan.instructions,
       prompt: prompt(prepared),
-      decision
+      decision,
+      ...(plan.reading === undefined ? {} : { reading: plan.reading })
     })
+    if (plan.sealed === true) yield* unsealBox(box, ` ${round}`)
     const pushed = yield* run(
       box,
       `push ${round}`,

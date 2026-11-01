@@ -45,5 +45,7 @@ export class Runtime extends Context.Service<
     upload(name: SandboxName, from: string, to: string): Effect.Effect<void, SandboxError>
     attach(name: SandboxName, command: ReadonlyArray<string>): ReadonlyArray<string>
     rename(from: SandboxName, to: SandboxName): Effect.Effect<void, SandboxError>
+    seal(name: SandboxName): Effect.Effect<void, SandboxError>
+    unseal(name: SandboxName): Effect.Effect<void, SandboxError>
   }
 >()("tether/sandbox/Runtime") {}

@@ -111,6 +111,12 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   other thing on it is the gate (`tether-gate`, socat), which forwards the ward's port and nothing else to the ward on
   the host. Boxes have no DNS for the outside world; they name hosts in their CONNECT and the ward resolves them. A box
   found on any other network is not reattached, so it is recreated on this one.
+- A workflow can seal its box: `sealBox` takes it off every network (`docker network disconnect`) for the agent step and
+  `unsealBox` puts it back for the deterministic steps after. Review does this: it installs and checks with the ward,
+  then the agent works with no network at all. A sealed agent can still read docs through `read_web_page`, a Pi tool
+  that runs on the host, fetches only https pages on the run's reading list (redirects are followed only while they stay
+  on it), returns plain text cut to a limit, and refuses anything else with an instruction. The rules are in
+  `packages/agent/src/Web.ts`.
 - Denials are instructions: each says why, what to do instead and what it is not ("not a permission problem"), because
   the agent reads the error at the moment it matters.
 - Images are named by the hash of their spec. The same spec on replay finds its image; a tweak builds a new one.
@@ -121,7 +127,7 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
 
 ## Not done yet
 
-Network levels per workflow (sealed, internal, allowlist, watched) and an outbox for actions the agent asks for. Box
+More network levels (internal: only named services; watched: an agent approves unusual calls) and an outbox for actions the agent asks for. Box
 tokens that live only while a box is awake. Boxes on the box network can still reach each other. CPU, memory and disk
 limits on boxes. Boat as a sandbox runtime. Messages on allowed calls
 (through the agent's conversation, not the response). Tests for the server, agent and api packages (coverage is below

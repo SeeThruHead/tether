@@ -57,7 +57,9 @@ const fakeRuntime = Layer.effect(
         ),
       upload: (name, from, to) => note(world, `upload ${from} ${name}:${to}`),
       attach: (name, command) => ["attach", name, ...command],
-      rename: (from, to) => note(world, `rename ${from} ${to}`)
+      rename: (from, to) => note(world, `rename ${from} ${to}`),
+      seal: (name) => note(world, `seal ${name}`),
+      unseal: (name) => note(world, `unseal ${name}`)
     })
   })
 )
@@ -126,11 +128,13 @@ describe("Sandbox", () => {
     }).pipe(Effect.provide(testLayer))
   )
 
-  it.effect("copies files into the box, names the command that talks to it, and removes it", () =>
+  it.effect("copies files into the box, seals and unseals it, names the command that talks to it, and removes it", () =>
     Effect.gen(function* () {
       const command = yield* Effect.gen(function* () {
         const found = yield* Sandbox
         yield* found.upload("/host/pi-env", "/usr/local/bin/pi-env")
+        yield* found.seal
+        yield* found.unseal
         yield* found.remove
         return found.attach(["/usr/local/bin/pi-env"])
       }).pipe(Effect.provide(sandbox(false)))
@@ -138,6 +142,8 @@ describe("Sandbox", () => {
       expect(command).toEqual(["attach", "box", "/usr/local/bin/pi-env"])
       expect((yield* Ref.get((yield* World).calls)).slice(1)).toEqual([
         "upload /host/pi-env box:/usr/local/bin/pi-env",
+        "seal box",
+        "unseal box",
         "remove box"
       ])
     }).pipe(Effect.provide(testLayer))

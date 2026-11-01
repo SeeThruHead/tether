@@ -61,10 +61,13 @@ const parseFound = (line: string, network: string) =>
   Option.flatMap(
     Schema.decodeUnknownOption(Inspected)(String.split("|")(String.trim(line))),
     ([image, token, running, networks]) =>
-      Array.contains(String.split(",")(networks), network)
-        ? Option.some({ image, token, running: running === "true" })
-        : Option.none()
+      onBoxNetwork(networks, network) ? Option.some({ image, token, running: running === "true" }) : Option.none()
   )
+
+const onBoxNetwork = (networks: string, network: string) =>
+  networks === "" || Array.contains(String.split(",")(networks), network)
+
+const already = (result: ExecResult, words: string) => result.exitCode !== 0 && String.includes(words)(result.stderr)
 
 const gateTarget = (egress: Egress) => `${egress.ward.host}:${egress.ward.port}`
 
@@ -234,7 +237,31 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
         yield* succeed(`rename ${from} to ${to}`, yield* docker(["rename", from, to], Option.none()))
       })
 
-      return Runtime.of({ image, find, start, resume, exec, remove, upload, attach: attachWith(binary), rename })
+      const seal = Effect.fn("DockerRuntime.seal")(function* (name: SandboxName) {
+        const result = yield* docker(["network", "disconnect", egress.network, name], Option.none())
+        if (already(result, "is not connected")) return
+        yield* succeed(`take ${name} off the network`, result)
+      })
+
+      const unseal = Effect.fn("DockerRuntime.unseal")(function* (name: SandboxName) {
+        const result = yield* docker(["network", "connect", egress.network, name], Option.none())
+        if (already(result, "already exists")) return
+        yield* succeed(`put ${name} back on the network`, result)
+      })
+
+      return Runtime.of({
+        image,
+        find,
+        start,
+        resume,
+        exec,
+        remove,
+        upload,
+        attach: attachWith(binary),
+        rename,
+        seal,
+        unseal
+      })
     })
   )
 

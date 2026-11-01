@@ -63,12 +63,16 @@ describe("DockerRuntime", () => {
           runtime.start({ name, image: "tether-sandbox:missing", token: token("t"), proxy: "p" })
         )
         const resume = yield* Effect.flip(runtime.resume(SandboxName.make("tether-sandbox-nobody")))
+        const seal = yield* Effect.flip(runtime.seal(SandboxName.make("tether-sandbox-nobody")))
+        const unseal = yield* Effect.flip(runtime.unseal(SandboxName.make("tether-sandbox-nobody")))
 
         expect(build.message).toMatch(/^could not build image tether-sandbox:broken: /)
-        expect([build.action, start.action, resume.action]).toEqual([
+        expect([build.action, start.action, resume.action, seal.action, unseal.action]).toEqual([
           "build image tether-sandbox:broken",
           `start box ${name}`,
-          "resume box tether-sandbox-nobody"
+          "resume box tether-sandbox-nobody",
+          "take tether-sandbox-nobody off the network",
+          "put tether-sandbox-nobody back on the network"
         ])
       }).pipe(Effect.provide(testLayer)),
     120_000
@@ -119,6 +123,13 @@ describe("DockerRuntime", () => {
             "tether-egress:test"
           ])
         )
+        yield* runtime.seal(box)
+        yield* runtime.seal(box)
+        const sealedGate = yield* probe("tether-gate-test/7799")
+        const sealedFound = yield* runtime.find(box)
+        yield* runtime.unseal(box)
+        yield* runtime.unseal(box)
+        const unsealedGate = yield* probe("tether-gate-test/7799")
         const strayFound = yield* runtime.find(stray)
         const boxFound = yield* runtime.find(box)
         yield* runtime.remove(stray)
@@ -129,6 +140,9 @@ describe("DockerRuntime", () => {
         expect(String.trim(internet.stdout)).toBe("closed")
         expect(String.trim(named.stdout)).toBe("closed")
         expect(String.trim(gate.stdout)).toBe("open")
+        expect(String.trim(sealedGate.stdout)).toBe("closed")
+        expect(Option.isSome(sealedFound)).toBe(true)
+        expect(String.trim(unsealedGate.stdout)).toBe("open")
         expect(strayFound).toEqual(Option.none())
         expect(Option.isSome(boxFound)).toBe(true)
       }).pipe(

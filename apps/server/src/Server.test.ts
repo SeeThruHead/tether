@@ -509,13 +509,26 @@ describe("tether against the fake world", () => {
         expect(ours(stillOne)).toHaveLength(1)
         expect(run.run.output).toContain("merged")
         expect(run.steps.map((step) => step.name)).toEqual(
-          expect.arrayContaining(["install", "typecheck and lint", "fast tests", "agent 1", "agent 1 after wait 2"])
+          expect.arrayContaining([
+            "install",
+            "typecheck and lint",
+            "fast tests",
+            "seal box 1",
+            "agent 1",
+            "agent 1 after wait 2",
+            "unseal box 1",
+            "push 1"
+          ])
         )
         expect(kinds.filter((kind) => kind === "out of tokens")).toHaveLength(2)
         expect(kinds.filter((kind) => kind === "woke").length).toBeGreaterThanOrEqual(2)
         expect(prompts.some((prompt) => has("tether ran the checks")(prompt.prompt))).toBe(true)
         expect(prompts.some((prompt) => has("Carry on with the same task")(prompt.prompt))).toBe(true)
         expect(pull.body).toContain(`Nightly architecture review of acme/${name}`)
+        const order = run.steps.map((step) => step.name)
+        expect(order.indexOf("seal box 1")).toBeLessThan(order.indexOf("agent 1"))
+        expect(order.indexOf("unseal box 1")).toBeLessThan(order.indexOf("push 1"))
+        expect(prompts.find((prompt) => has("tether ran the checks")(prompt.prompt))?.tools).toContain("read_web_page")
       }).pipe(Effect.scoped)
   )
 
