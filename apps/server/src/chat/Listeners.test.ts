@@ -139,7 +139,17 @@ describe("chat listeners", () => {
         const mention = yield* posted(posts, "answer to: check https://github.com/acme/shop")
         const dm = yield* posted(posts, "answer to: dm me")
         const acks = yield* Effect.all([Queue.take(slack.received), Queue.take(slack.received)])
-        const commands = yield* Ref.get((yield* Recorded).commands)
+        const recorded = yield* Recorded
+        yield* Ref.get(recorded.boxes).pipe(
+          Effect.filterOrFail(
+            (all) => all.filter(String.startsWith("close")).length >= 3,
+            () => "not yet"
+          ),
+          Effect.retry({ times: 200, schedule: Schedule.spaced("100 millis") }),
+          Effect.orDie
+        )
+        yield* Effect.sleep("300 millis")
+        const commands = yield* Ref.get(recorded.commands)
         return { mention, dm, acks, commands }
       }).pipe(Effect.provide(listening({ slack: Option.some("xapp"), discord: Option.none() }, posts, slack.url)))
       const all = yield* Ref.get(posts)

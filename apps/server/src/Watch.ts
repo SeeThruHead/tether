@@ -1,4 +1,4 @@
-import { Array, type Duration, Effect, Layer, Option, Schedule } from "effect"
+import { Array, type Duration, Effect, Layer, Option, Schedule, String } from "effect"
 import { type Feedback, Forges, type Repo } from "./Forge.ts"
 import { signal } from "./Signal.ts"
 import { Change, closed, merged } from "./workflows/Change.ts"
@@ -8,6 +8,40 @@ const runIn = (body: string | null | undefined): Option.Option<string> =>
   Option.fromNullishOr(/tether run ([0-9a-f]{32})/.exec(body ?? "")?.[1])
 
 const bot = "tether-bot"
+
+const mention = /^@tether-bot\b\s*/
+
+export type WatchOptions = {
+  readonly repos: ReadonlyArray<Repo>
+  readonly model: string
+  readonly reviewSeconds: number
+  readonly every: Duration.Input
+}
+
+const isRequest = (item: Feedback): boolean => item.author !== bot && mention.test(String.trim(item.text))
+
+const asked = Effect.fn("Watch.asked")(function* (repo: Repo, number: number, options: WatchOptions) {
+  const feedback = yield* (yield* Forges).get("gitea").feedback(repo, number)
+  yield* Effect.forEach(
+    Array.filter(feedback, isRequest),
+    (item) =>
+      Change.execute(
+        {
+          requestId: `${repo.owner}/${repo.repo}#${number}/${item.source}`,
+          forge: "gitea",
+          owner: repo.owner,
+          repo: repo.repo,
+          request: `${String.replace(mention, "")(String.trim(item.text))}\n\n(asked on pull request #${number})`,
+          requestedBy: item.author,
+          model: options.model,
+          checkInSeconds: options.reviewSeconds,
+          checkIns: 3
+        },
+        { discard: true }
+      ),
+    { discard: true }
+  )
+})
 
 const label = Effect.fn("Watch.label")(function* (
   repo: Repo,
@@ -36,15 +70,19 @@ const feed = Effect.fn("Watch.feed")(function* (repo: Repo, number: number, runI
   )
 })
 
-const sweep = Effect.fn("Watch.sweep")(function* (repos: ReadonlyArray<Repo>, model: string) {
+const sweep = Effect.fn("Watch.sweep")(function* (options: WatchOptions) {
   const forge = (yield* Forges).get("gitea")
   yield* Effect.forEach(
-    repos,
+    options.repos,
     Effect.fnUntraced(function* (repo) {
       const open = yield* forge.openPulls(repo)
       yield* Effect.forEach(open, (pull) =>
         Option.match(runIn(pull.body), {
-          onNone: () => label(repo, { number: pull.number, sha: pull.head.sha }, model),
+          onNone: () =>
+            Effect.andThen(
+              label(repo, { number: pull.number, sha: pull.head.sha }, options.model),
+              asked(repo, pull.number, options)
+            ),
           onSome: (runId) => feed(repo, pull.number, runId)
         })
       )
@@ -66,14 +104,10 @@ const sweep = Effect.fn("Watch.sweep")(function* (repos: ReadonlyArray<Repo>, mo
   )
 })
 
-export const GiteaWatch = (options: {
-  readonly repos: ReadonlyArray<Repo>
-  readonly model: string
-  readonly every: Duration.Input
-}) =>
+export const GiteaWatch = (options: WatchOptions) =>
   Layer.effectDiscard(
     Effect.forkScoped(
-      sweep(options.repos, options.model).pipe(
+      sweep(options).pipe(
         Effect.catch((error) => Effect.logWarning(`watching Gitea failed: ${error.message}`)),
         Effect.repeat(Schedule.spaced(options.every))
       )

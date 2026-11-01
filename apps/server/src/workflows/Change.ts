@@ -89,7 +89,7 @@ export const ChangeLayer = Change.toLayer(
         const pushed = yield* run(
           box,
           `push ${round}`,
-          `cd repo && git add -A && (git diff --cached --quiet || git commit -qm "tether: ${round === 1 ? "first draft" : `address review round ${round - 1}`}") && (git push -q origin HEAD:${branch} 2>&1 | grep -v '^remote:' || true) && git log --oneline origin/main..HEAD | head -5`
+          `cd repo && git add -A && (git diff --cached --quiet || git commit -qm "tether: ${round === 1 ? "first draft" : `address review round ${round - 1}`}") && (git push -q origin HEAD:${branch} 2>&1 | grep -v '^remote:' || true) && git log --reverse --oneline origin/main..HEAD | tail -5`
         )
         yield* closeBox(box, ` ${round}`)
         const decided = yield* Schema.decodeUnknownEffect(Decision)(answered.value.decision).pipe(

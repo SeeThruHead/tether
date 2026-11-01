@@ -389,9 +389,12 @@ describe("tether against the fake world", () => {
           yield* harness.world("POST", "/scenarios/merge-pr", { number: pull.number })
           return yield* finished(harness, id)
         }),
-        GiteaWatch({ repos: [{ owner: "acme", repo: "shop" }], model: "gpt-6-sol", every: "200 millis" }).pipe(
-          Layer.provide(Layer.succeedContext(harness.context))
-        )
+        GiteaWatch({
+          repos: [{ owner: "acme", repo: "shop" }],
+          model: "gpt-6-sol",
+          reviewSeconds: 60,
+          every: "200 millis"
+        }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
       )
       const run = yield* finished(harness, id)
       const comments = (yield* harness.world("GET", `/github/repos/acme/shop/issues/${pull.number}/comments`)).json
@@ -405,7 +408,7 @@ describe("tether against the fake world", () => {
   )
 
   it.live(
-    "labels pull requests the watcher finds that tether did not open, and ignores closed ones it did not open",
+    "labels pull requests tether did not open, starts a change when someone asks @tether-bot on one, and ignores the rest",
     () =>
       Effect.gen(function* () {
         const harness = yield* tether
@@ -422,20 +425,37 @@ describe("tether against the fake world", () => {
           body: ""
         })).json
         yield* harness.world("POST", "/scenarios/merge-pr", { number: other.number })
-        const labelled = yield* Effect.provide(
-          eventually(
-            Effect.map(
-              harness.world("GET", `/github/repos/acme/shop/pulls/${opened.number}`),
-              (response) => response.json
+        const comments = `/github/repos/acme/shop/issues/${opened.number}/comments`
+        yield* harness.world("POST", comments, { body: "looks fine to me" })
+        yield* harness.world("POST", comments, { body: "@tether-bot add a test for the empty cart" })
+        const askedHere = has(`asked on pull request #${opened.number}`)
+        const seen = yield* Effect.provide(
+          Effect.all({
+            labelled: eventually(
+              Effect.map(
+                harness.world("GET", `/github/repos/acme/shop/pulls/${opened.number}`),
+                (response) => response.json
+              ),
+              (pull) => pull.labels.length > 0
             ),
-            (pull) => pull.labels.length > 0
-          ),
-          GiteaWatch({ repos: [{ owner: "acme", repo: "shop" }], model: "gpt-6-sol", every: "200 millis" }).pipe(
-            Layer.provide(Layer.succeedContext(harness.context))
-          )
+            pulls: eventually(
+              Effect.map(harness.world("GET", "/github/repos/acme/shop/pulls?state=all"), (response) => response.json),
+              (pulls) => pulls.some((pull: { body: string | null }) => askedHere(pull.body ?? ""))
+            )
+          }),
+          GiteaWatch({
+            repos: [{ owner: "acme", repo: "shop" }],
+            model: "gpt-6-sol",
+            reviewSeconds: 60,
+            every: "200 millis"
+          }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
         )
+        const prompts = yield* Ref.get(harness.recorded.prompts)
 
-        expect(labelled.labels.map((label: { name: string }) => label.name)).toEqual(["bug", "risky"])
+        expect(seen.labelled.labels.map((label: { name: string }) => label.name)).toEqual(["bug", "risky"])
+        expect(seen.pulls.filter((pull: { body: string | null }) => askedHere(pull.body ?? ""))).toHaveLength(1)
+        expect(prompts.some((prompt) => has("add a test for the empty cart")(prompt.prompt))).toBe(true)
+        expect(prompts.some((prompt) => has("looks fine to me")(prompt.prompt))).toBe(false)
       }).pipe(Effect.scoped)
   )
 
@@ -607,6 +627,7 @@ describe("tether against the fake world", () => {
               { owner: "acme", repo: "nope" }
             ],
             model: "gpt-6-sol",
+            reviewSeconds: 60,
             every: "200 millis"
           }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
         )

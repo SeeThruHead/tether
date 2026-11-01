@@ -1,6 +1,6 @@
 import { Agent, type Answer } from "@tether/agent"
 import { RunFailed, Step, type Usage } from "@tether/api"
-import { Array, Clock, Effect, Metric, Option, Schema, String } from "effect"
+import { Array, Cause, Clock, Effect, Metric, Option, Schema, String } from "effect"
 import { Activity, WorkflowEngine } from "effect/workflow"
 import { RunsRepo } from "./RunsRepo.ts"
 import { Boxes } from "./Boxes.ts"
@@ -291,4 +291,6 @@ export const boxFor = (executionId: string): string =>
   `tether-${String.toLowerCase(String.substring(0, 12)(executionId))}`
 
 export const closeOnFailure = <A, E, R>(effect: Effect.Effect<A, E, R>, _input: unknown, executionId: string) =>
-  Effect.onError(effect, () => Effect.ignore(closeBox(boxFor(executionId))))
+  Effect.onError(effect, (cause) =>
+    Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.ignore(closeBox(boxFor(executionId)))
+  )

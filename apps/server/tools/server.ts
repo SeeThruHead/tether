@@ -186,9 +186,12 @@ const main = Layer.unwrap(
 
       return owner === undefined || repo === undefined ? [] : [{ owner, repo }]
     })
-    const watch = GiteaWatch({ repos, model: config.model, every: "10 seconds" }).pipe(
-      Layer.provide(Layer.mergeAll(forges, runs))
-    )
+    const watch = GiteaWatch({
+      repos,
+      model: config.model,
+      reviewSeconds: config.reviewReminderSeconds,
+      every: "10 seconds"
+    }).pipe(Layer.provide(Layer.mergeAll(forges, runs)))
 
     return Layer.mergeAll(server, workflows, watch, listeners, logDecisions.pipe(Layer.provide(boxes))).pipe(
       Layer.provideMerge(journal),
