@@ -52,7 +52,7 @@ export const runBox = Box.image(runSpec)
 export const runEgress = Egress.proxy.pipe(
   Egress.allow<Run>([...GitHub.hosts, giteaHost], Http.any(Http.reads, GitHub.query, Git.fetches)),
   Egress.rules(pushRules),
-  Egress.tunnel("deb.debian.org", "registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"),
+  Egress.tunnel("registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"),
   Egress.inject(["api.github.com"], secrets.githubApi),
   Egress.inject(["github.com"], secrets.githubGit),
   Egress.inject([giteaHost], secrets.gitea)
@@ -69,7 +69,7 @@ export const placements = (limit: Limit) => {
 
 type Placed = Environment.Placed<EgressProxy | Credentials | Limits, Run>
 
-export const daemonPath = "/usr/local/bin/pi-env"
+export const daemonPath = "/home/box/pi-env"
 
 export class Boxes extends Context.Service<
   Boxes,

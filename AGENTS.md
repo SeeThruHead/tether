@@ -152,6 +152,11 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   with Docker's classic builder (`DOCKER_BUILDKIT=0`, files written with `RUN` and base64, no heredocs), because
   BuildKit's `/grpc` stream does not pass through the proxy and buildx would fall back to a privileged builder
   container.
+- Docker boxes are not root. Every box image ends with a `box` user (uid 1000) owning `/work` and `/home/box`; a box runs
+  as 1000:1000 with no capabilities, `no-new-privileges` and a read-only root filesystem, and only `/work` and
+  `/home/box` (volumes that last as long as the box), `/tmp` and `/run/secrets` (tmpfs) are writable. Tools are baked
+  into the image by its spec; nothing in a run can install system packages, and there is no sudo. The agent's daemon
+  is copied to `/home/box/pi-env`. The gate runs as nobody with no capabilities and a read-only filesystem.
 - Images are named by the hash of their spec. The same spec on replay finds its image; a tweak builds a new one.
 - A run's idempotency key is its request id (`repo#pr@sha` for labelling, the Slack event or Discord message for
   replies), so a retried trigger joins the run already going instead of starting another.

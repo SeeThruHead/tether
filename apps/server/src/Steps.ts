@@ -3,7 +3,7 @@ import { RunFailed, Step, type Usage } from "@tether/api"
 import { Array, Cause, Clock, Duration, Effect, Metric, Option, Schema, String } from "effect"
 import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
 import { RunsRepo } from "./RunsRepo.ts"
-import { Boxes } from "./Boxes.ts"
+import { Boxes, daemonPath } from "./Boxes.ts"
 
 const Exec = Schema.Struct({ exitCode: Schema.Finite, stdout: Schema.String, stderr: Schema.String })
 
@@ -281,7 +281,7 @@ const attempt = (input: Think, wait: number) =>
               box: {
                 id: `box:${access.box}`,
                 cwd: "/work",
-                command: yield* (yield* (yield* Boxes).open(access.box)).attach(["/usr/local/bin/pi-env"])
+                command: yield* (yield* (yield* Boxes).open(access.box)).attach([daemonPath])
               },
               ...(access.helpCenter === undefined ? {} : { knowledge: { baseUrl: access.helpCenter } })
             }

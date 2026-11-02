@@ -42,7 +42,7 @@ export const buildScript = (spec: Spec): string =>
         Record.toEntries(spec.env),
         ([name, value]) => `printf '%s\\n' ${quote(`${name}=${JSON.stringify(value)}`)} >> /etc/environment`
       ),
-      "mkdir -p /work",
+      "mkdir -p /work /home/box",
       "cloud-init clean --logs --machine-id"
     ],
     "\n"

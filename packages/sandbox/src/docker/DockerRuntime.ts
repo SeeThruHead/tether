@@ -26,6 +26,30 @@ const copies = (spec: Spec): ReadonlyArray<string> =>
 const envs = (spec: Spec): ReadonlyArray<string> =>
   Array.map(Record.toEntries(spec.env), ([name, value]) => `ENV ${name}=${JSON.stringify(value)}`)
 
+export const boxUser = 1000
+
+export const boxHome = "/home/box"
+
+const hardened: ReadonlyArray<string> = [
+  "--user",
+  `${boxUser}:${boxUser}`,
+  "--cap-drop",
+  "ALL",
+  "--security-opt",
+  "no-new-privileges",
+  "--read-only",
+  "--tmpfs",
+  "/tmp:rw,exec,nosuid,nodev,size=1g",
+  "--tmpfs",
+  `/run/secrets:rw,nosuid,nodev,noexec,mode=0700,uid=${boxUser},gid=${boxUser},size=1m`,
+  "-v",
+  "/work",
+  "-v",
+  boxHome,
+  "-e",
+  `HOME=${boxHome}`
+]
+
 export const dockerfile = (spec: Spec): string =>
   Array.join(
     [
@@ -34,7 +58,9 @@ export const dockerfile = (spec: Spec): string =>
       ...copies(spec),
       ...Array.map(spec.setup, (command) => `RUN ${command}`),
       ...envs(spec),
+      `RUN (useradd -u ${boxUser} -U -m -d ${boxHome} -s /bin/sh box || adduser -D -u ${boxUser} -h ${boxHome} box) && install -d -o ${boxUser} -g ${boxUser} /work ${boxHome}`,
       "WORKDIR /work",
+      `USER ${boxUser}:${boxUser}`,
       'CMD ["sleep", "infinity"]'
     ],
     "\n"
@@ -75,6 +101,8 @@ const onBoxNetwork = (networks: string, network: string) =>
 const already = (result: ExecResult, words: string) => result.exitCode !== 0 && String.includes(words)(result.stderr)
 
 const gateTarget = (egress: Egress) => `${egress.ward.host}:${egress.ward.port}`
+
+const gateLabel = (egress: Egress) => `${gateTarget(egress)} as nobody`
 
 const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   Stream.mkString(Stream.decodeText(stream))
@@ -148,7 +176,14 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
               "--restart",
               "unless-stopped",
               "--label",
-              `tether.gate=${gateTarget(egress)}`,
+              `tether.gate=${gateLabel(egress)}`,
+              "--user",
+              "65534:65534",
+              "--cap-drop",
+              "ALL",
+              "--security-opt",
+              "no-new-privileges",
+              "--read-only",
               "--add-host",
               "host.docker.internal:host-gateway",
               egress.gateImage,
@@ -169,7 +204,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
           ["container", "inspect", "-f", '{{index .Config.Labels "tether.gate"}}|{{.State.Running}}', egress.gate],
           Option.none()
         )
-        if (found.exitCode === 0 && String.trim(found.stdout) === `${gateTarget(egress)}|true`) return
+        if (found.exitCode === 0 && String.trim(found.stdout) === `${gateLabel(egress)}|true`) return
         yield* startGate()
       })
 
@@ -198,7 +233,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
         readonly token: Token
         readonly proxy: string
       }) {
-        yield* docker(["rm", "-f", box.name], Option.none())
+        yield* docker(["rm", "-f", "-v", box.name], Option.none())
         const result = yield* docker(
           [
             "run",
@@ -213,6 +248,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
             `tether.token=${box.token}`,
             "--network",
             egress.network,
+            ...hardened,
             ...proxyEnv(box.proxy),
             "-e",
             "NO_PROXY=localhost,127.0.0.1",
@@ -233,7 +269,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
       })
 
       const remove = Effect.fn("DockerRuntime.remove")(function* (name: SandboxName) {
-        yield* docker(["rm", "-f", name], Option.none())
+        yield* docker(["rm", "-f", "-v", name], Option.none())
       })
 
       const upload = Effect.fn("DockerRuntime.upload")(function* (name: SandboxName, from: string, to: string) {

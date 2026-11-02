@@ -42,7 +42,7 @@ export class Sandbox extends Context.Service<
 
     yield* options.fresh ? runtime.remove(options.name) : Effect.void
     const spec = warded(options.spec, egress.authority)
-    const image = `tether-sandbox:${yield* Effect.orDie(Spec.hash(spec))}`
+    const image = `tether-box:${yield* Effect.orDie(Spec.hash(spec))}`
     const { built } = yield* runtime.image(spec, image)
     const found = Option.filter(yield* runtime.find(options.name), (box) => box.image === image)
     const token = yield* Option.match(found, {

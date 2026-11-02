@@ -37,6 +37,10 @@ describe("DockerRuntime", () => {
         yield* runtime.upload(name, "package.json", "/work/copied.json")
         yield* runtime.rename(name, moved)
         const copied = yield* runtime.exec(moved, "test -s /work/copied.json && echo copied")
+        const confined = yield* runtime.exec(
+          moved,
+          "id -u; grep CapEff /proc/1/status | tr -d '\\t'; touch /etc/x 2>/dev/null || echo read-only; touch /work/w $HOME/h /tmp/t /run/secrets/s && echo writable"
+        )
         yield* runtime.rename(moved, name)
         yield* runtime.remove(name)
 
@@ -45,6 +49,7 @@ describe("DockerRuntime", () => {
         expect(ran).toEqual({ exitCode: 3, stdout: "built\nhttp://tok:ward@ward.invalid:1\n", stderr: "oops\n" })
         expect(Option.map(resumed, (box) => box.running)).toEqual(Option.some(true))
         expect(copied.stdout).toBe("copied\n")
+        expect(confined.stdout).toBe("1000\nCapEff:0000000000000000\nread-only\nwritable\n")
         expect(yield* runtime.attach(name, ["true"])).toEqual(["docker", "exec", "-i", name, "true"])
         expect(yield* runtime.find(name)).toEqual(Option.none())
       }).pipe(Effect.provide(testLayer)),

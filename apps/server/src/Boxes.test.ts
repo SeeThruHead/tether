@@ -136,7 +136,7 @@ describe("Boxes", () => {
       expect(seen).toEqual({ name: "tether-run-1", same: true, output: "tether-run-1: bun test" })
       expect(all).toContain("start tether-pool-0")
       expect(all).toContain("rename tether-pool-0 tether-run-1")
-      expect(all).toContain("upload tether-pool-0:/usr/local/bin/pi-env")
+      expect(all).toContain("upload tether-pool-0:/home/box/pi-env")
       expect(all).toContain("remove tether-run-1")
       expect(all.filter((call) => call === "start tether-pool-0")).toHaveLength(2)
       expect(all).toContain("admit tether-pool-0 ")
