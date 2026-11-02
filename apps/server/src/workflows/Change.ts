@@ -93,6 +93,11 @@ export type PullPlan = {
 
 export type PullEnded = { readonly pull: number; readonly rounds: number; readonly ended: string }
 
+const push = (branch: string) => `git push -q origin HEAD:${branch} 2>&1`
+
+export const pushWithRetries = (branch: string): string =>
+  `(${push(branch)} || (sleep 10 && ${push(branch)}) || (sleep 30 && ${push(branch)})) | { grep -v '^remote:' >&2 || true; }`
+
 export const pullLoop = Effect.fnUntraced(function* (input: PullInput, executionId: string, plan: PullPlan) {
   const box = boxFor(executionId)
   const branch = `tether/${box}`
@@ -126,7 +131,7 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
     const pushed = yield* run(
       box,
       `push ${round}`,
-      `cd repo && git add -A && (git diff --cached --quiet || git commit -qm "tether: ${round === 1 ? "first draft" : `address review round ${round - 1}`}") && (git push -q origin HEAD:${branch} 2>&1 | grep -v '^remote:' || true) && git log --reverse --oneline origin/main..HEAD | tail -5`
+      `set -o pipefail && cd repo && git add -A && (git diff --cached --quiet || git commit -qm "tether: ${round === 1 ? "first draft" : `address review round ${round - 1}`}") && ${pushWithRetries(branch)} && git log --reverse --oneline origin/main..HEAD | tail -5`
     )
     yield* closeBox(box, ` ${round}`)
     const decided = yield* Schema.decodeUnknownEffect(Decision)(answered.value.decision).pipe(
