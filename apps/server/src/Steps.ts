@@ -1,6 +1,6 @@
 import { Agent, type Answer, type OutOfTokens, type Reading } from "@tether/agent"
 import { RunFailed, Step, type Usage } from "@tether/api"
-import { Array, Cause, Clock, Duration, Effect, Metric, Option, Schema, String } from "effect"
+import { Array, Cause, Clock, Duration, Effect, Metric, Option, Predicate, Schedule, Schema, String } from "effect"
 import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
 import { attemptStatus, failureOf } from "./Failure.ts"
 import { type AttemptEnd, RunsRepo } from "./RunsRepo.ts"
@@ -25,7 +25,25 @@ type StepStatus = "running" | "done" | "accepted" | "failed"
 
 type Finished = "done" | "accepted"
 
-type StepOptions<A> = { readonly outcome?: (value: A) => Finished; readonly input?: unknown }
+type Retry = { readonly times: number; readonly base: Duration.Input }
+
+type StepOptions<A> = {
+  readonly outcome?: (value: A) => Finished
+  readonly input?: unknown
+  readonly retry?: Retry
+}
+
+export const forgeReads: Retry = { times: 3, base: "1 second" }
+
+export const retryable = (error: unknown): boolean =>
+  Predicate.hasProperty(error, "retryable") && error.retryable === true
+
+const retrying =
+  (retry: Retry | undefined) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    retry === undefined
+      ? effect
+      : Effect.retry(effect, { schedule: Schedule.exponential(retry.base), times: retry.times, while: retryable })
 
 const recordStep = (step: {
   readonly name: string
@@ -172,10 +190,7 @@ const timed = <S extends Schema.Top, R>(
     const started = yield* Clock.currentTimeMillis
     yield* recordStep({ name, status: "running", ms: 0, detail: "running", output: null, startedAt: started })
     const attempt = yield* startAttempt(name, options.input, started)
-    const value = yield* effect.pipe(
-      Effect.tapCause((cause) => recordFailure(name, started, attempt, cause)),
-      Effect.mapError((error) => new RunFailed({ step: name, detail: error.message }))
-    )
+    const value = yield* Effect.tapCause(effect, (cause) => recordFailure(name, started, attempt, cause))
     const ended = yield* Clock.currentTimeMillis
     const outcome = (options.outcome ?? succeeded)(value)
     yield* stepDuration.pipe(Metric.withAttributes({ step: name }), Metric.update(ended - started))
@@ -203,7 +218,10 @@ export const step = <S extends Schema.Top, R>(
     name,
     success: Schema.Struct({ value: success, step: Step }),
     error: RunFailed,
-    execute: timed<S, R>(name, effect, detail, options)
+    execute: timed<S, R>(name, effect, detail, options).pipe(
+      retrying(options.retry),
+      Effect.mapError((error) => new RunFailed({ step: name, detail: error.message }))
+    )
   })
 
 const lastLine = (text: string): string => Array.lastNonEmpty(String.split("\n")(String.trim(text)))

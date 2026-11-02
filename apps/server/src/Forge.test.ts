@@ -1,0 +1,50 @@
+import { describe, expect, it } from "@effect/vitest"
+import { Effect, Layer, Redacted } from "effect"
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
+import { Forges } from "./Forge.ts"
+
+const config = { api: "http://forge.test", cloneBase: "https://forge.test", token: Redacted.make("t") }
+
+const answering = (status: number) =>
+  HttpClient.make((request) =>
+    Effect.succeed(HttpClientResponse.fromWeb(request, new Response('{"message":"no"}', { status })))
+  )
+
+const dropping = HttpClient.make((request) =>
+  Effect.fail(
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.TransportError({ request, cause: new Error("ECONNRESET") })
+    })
+  )
+)
+
+const readLabels = (client: HttpClient.HttpClient) =>
+  Effect.gen(function* () {
+    return yield* Effect.flip((yield* Forges).get("gitea").labels({ owner: "sth", repo: "tether" }))
+  }).pipe(
+    Effect.provide(
+      Forges.layer({ gitea: config, github: config }).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
+    )
+  )
+
+describe("a forge call that fails", () => {
+  it.effect(
+    "says whether trying again could help: a dropped connection, a 5xx or a 429 can; any other 4xx, or a body it cannot read, cannot",
+    () =>
+      Effect.gen(function* () {
+        const failures = yield* Effect.forEach(
+          [answering(502), answering(429), answering(404), dropping, answering(200)],
+          readLabels
+        )
+
+        expect(failures.map((failure) => [failure.status, failure.retryable])).toEqual([
+          [502, true],
+          [429, true],
+          [404, false],
+          [null, true],
+          [null, false]
+        ])
+        expect(failures[0]?.message).toContain("gitea could not list labels")
+      })
+  )
+})

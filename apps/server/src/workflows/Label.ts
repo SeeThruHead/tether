@@ -2,7 +2,7 @@ import { LabelInput, LabelResult, RunFailed } from "@tether/api"
 import { Array, Effect, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { Forges } from "../Forge.ts"
-import { boxFor, closeBox, closeOnFailure, recorded, openBox, run, step, think, usageOf } from "../Steps.ts"
+import { boxFor, closeBox, closeOnFailure, forgeReads, recorded, openBox, run, step, think, usageOf } from "../Steps.ts"
 
 export const Label = Workflow.make("Label", {
   payload: LabelInput,
@@ -53,7 +53,8 @@ export const LabelLayer = Label.toLayer(
             files: Array.map(files, (file) => `${file.status} ${file.filename} +${file.additions} -${file.deletions}`)
           }
         }),
-        (found) => `${found.title} (${found.files.length} files)`
+        (found) => `${found.title} (${found.files.length} files)`,
+        { input: { forge, repo, number: input.number }, retry: forgeReads }
       )
       const catalogue = yield* step(
         "read labels",
@@ -65,7 +66,8 @@ export const LabelLayer = Label.toLayer(
           Array.join(
             Array.map(labels, (label) => label.name),
             ", "
-          )
+          ),
+        { input: { forge, repo }, retry: forgeReads }
       )
       const names = Array.map(catalogue.value, (label) => label.name)
       const opened = yield* openBox(box)

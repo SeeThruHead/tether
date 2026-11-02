@@ -1,10 +1,12 @@
 import { Context, Effect, Layer, Redacted, Schema, String } from "effect"
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 export class ForgeError extends Schema.TaggedError<ForgeError, { readonly brand: unique symbol }>()("ForgeError", {
   forge: Schema.String,
   action: Schema.String,
-  detail: Schema.String
+  detail: Schema.String,
+  status: Schema.NullOr(Schema.Finite),
+  retryable: Schema.Boolean
 }) {
   override get message() {
     return `${this.forge} could not ${this.action}: ${this.detail}`
@@ -12,6 +14,19 @@ export class ForgeError extends Schema.TaggedError<ForgeError, { readonly brand:
 }
 
 export const ForgeKind = Schema.Literals(["gitea", "github"])
+
+const reasonOf = (cause: unknown) => (HttpClientError.isHttpClientError(cause) ? cause.reason : undefined)
+
+const statusOf = (cause: unknown): number | null => {
+  const reason = reasonOf(cause)
+  return reason?._tag === "StatusCodeError" ? reason.response.status : null
+}
+
+export const retryableCause = (cause: unknown): boolean => {
+  const status = statusOf(cause)
+  if (status !== null) return status >= 500 || status === 429
+  return reasonOf(cause)?._tag === "TransportError"
+}
 export type ForgeKind = typeof ForgeKind.Type
 
 const Pull = Schema.Struct({
@@ -101,7 +116,13 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
     HttpClient.filterStatusOk
   )
   const failure = (action: string) => (cause: { readonly message: string }) =>
-    new ForgeError({ forge: kind, action, detail: cause.message })
+    new ForgeError({
+      forge: kind,
+      action,
+      detail: cause.message,
+      status: statusOf(cause),
+      retryable: retryableCause(cause)
+    })
   const get = <S extends Schema.Top>(action: string, path: string, schema: S) =>
     client.get(path).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)), Effect.mapError(failure(action)))
   const post = (action: string, path: string, body: unknown) =>

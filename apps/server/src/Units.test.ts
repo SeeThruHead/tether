@@ -94,6 +94,78 @@ const ProbeLayer = Probe.toLayer((input, executionId) =>
   )
 )
 
+const calls = Ref.makeUnsafe(0)
+
+const Flaky = Workflow.make("Flaky", {
+  payload: { requestId: Schema.String, retryable: Schema.Boolean },
+  success: Schema.String,
+  error: RunFailed,
+  idempotencyKey: (input) => input.requestId
+})
+
+const FlakyLayer = Flaky.toLayer((input, executionId) =>
+  recorded("Flaky")(
+    Effect.gen(function* () {
+      const read = yield* step(
+        "read labels",
+        Schema.String,
+        Effect.gen(function* () {
+          const call = yield* Ref.updateAndGet(calls, (count) => count + 1)
+          if (call === 1) return yield* Effect.fail({ message: "gitea answered 502", retryable: input.retryable })
+          return "bug, docs"
+        }),
+        (labels) => labels,
+        { input: { repo: "sth/tether" }, retry: { times: 2, base: "10 millis" } }
+      )
+      return read.value
+    }),
+    input,
+    executionId
+  )
+)
+
+describe("a step with a retry policy", () => {
+  it.live("tries a retryable failure again, recording each attempt, and leaves any other failure alone", () =>
+    Effect.gen(function* () {
+      const tag = yield* Random.nextIntBetween(0, 1_000_000_000)
+      const outcome = yield* withRepo(
+        Effect.gen(function* () {
+          const repo = yield* RunsRepo
+          yield* Ref.set(calls, 0)
+          const retried = yield* Flaky.execute({ requestId: `flaky-${tag}`, retryable: true }).pipe(
+            Effect.provide(FlakyLayer)
+          )
+          yield* Ref.set(calls, 0)
+          const refused = yield* Effect.flip(
+            Flaky.execute({ requestId: `fatal-${tag}`, retryable: false }).pipe(Effect.provide(FlakyLayer))
+          )
+          const attemptsOf = (id: string) =>
+            Effect.map(repo.find(id), (found) =>
+              Option.match(found, {
+                onNone: () => [],
+                onSome: ({ attempts }) => attempts.map((attempt) => [attempt.n, attempt.reason, attempt.status])
+              })
+            )
+          return {
+            retried,
+            refused: refused.message,
+            flaky: yield* attemptsOf(yield* Flaky.executionId({ requestId: `flaky-${tag}`, retryable: true })),
+            fatal: yield* attemptsOf(yield* Flaky.executionId({ requestId: `fatal-${tag}`, retryable: false }))
+          }
+        })
+      )
+
+      expect(outcome.retried).toBe("bug, docs")
+      expect(outcome.flaky).toEqual([
+        [1, "first", "failed"],
+        [2, "retry", "done"]
+      ])
+      expect(outcome.refused).toContain("gitea answered 502")
+      expect(outcome.fatal).toEqual([[1, "first", "failed"]])
+    })
+  )
+})
+
 describe("a run whose log cannot be written", () => {
   it.effect("still runs to the end: every log write that fails is a warning, not a failure", () =>
     Effect.gen(function* () {

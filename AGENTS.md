@@ -93,7 +93,9 @@ pre-push runs the affected tests.
   non-zero, which the console shows as "failed, run carried on", never as done; every attempt of a step is its
   own row in `tether_attempts`: why it started (first, retry, or restart after its process died), its input, its
   output or its full failure from `Failure.ts` (tag, kind, detail, stack), and the boot that ran it, listed in the
-  console's Steps tab and timeline drawer); `src/workflows/` holds Inspect, Ask, Label, Reply, Triage, Thread, Change and
+  console's Steps tab and timeline drawer; a step given a `retry` policy tries again, with exponential backoff, only
+  on an error flagged `retryable`, which `ForgeError` sets for dropped connections, 5xx and 429, so Label's forge
+  reads retry and writes, which could repeat a comment or a pull request, never do); `src/workflows/` holds Inspect, Ask, Label, Reply, Triage, Thread, Change and
   Review; `src/Watch.ts` polls Gitea for open pull requests and tells a Change or Review run about comments, merges
   and closes on its PR; `src/Nightly.ts` starts a Review of each repo in `TETHER_REVIEW_REPOS` on `TETHER_REVIEW_CRON`
   (skipping a repo whose last review is still going); `src/Hooks.ts` takes Gitea webhooks; `src/chat/` is the Slack
