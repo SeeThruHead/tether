@@ -40,10 +40,25 @@ describe("ConsoleRpcs", () => {
             spanId: null
           }
         ],
+        attempts: [
+          {
+            step: "agent",
+            n: 1,
+            reason: "first",
+            input: '{"model":"m"}',
+            startedAt: 1,
+            endedAt: null,
+            boot: "b1",
+            status: "interrupted",
+            output: null,
+            failure: { tag: "Interrupted", message: "process died", kind: "interrupt", detail: null, stack: null }
+          }
+        ],
         events: [{ at: 2, kind: "crash drill", detail: "killed" }]
       })
 
       expect(detail.steps[0]?.attempts).toBe(2)
+      expect(detail.attempts[0]?.failure?.kind).toBe("interrupt")
       expect(detail.events[0]?.kind).toBe("crash drill")
     })
   )

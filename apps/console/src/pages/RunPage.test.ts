@@ -31,6 +31,16 @@ describe("run page", () => {
       expect(role("table", { name: "Run history" })).toContainText("step failed, carried on")
     ))
 
+  it("a step shows every attempt: why it started, how it ended, and how long the engine waited between", () =>
+    scene(
+      app,
+      given(runPage(failed, "steps")),
+      expect(role("list", { name: "Attempts of open box" })).toContainText("waited 300 ms before #2"),
+      expect(role("list", { name: "Attempts of open box" })).toContainText("SandboxError (failure)"),
+      expect(role("list", { name: "Attempts of agent" })).toContainText("after a restart"),
+      expect(role("list", { name: "Attempts of agent" })).toContainText("never finished")
+    ))
+
   it("the history narrows to one kind of event", () =>
     scene(
       app,

@@ -8,6 +8,7 @@ import { Select } from "../components/controls/Select.ts"
 import { CodeBlock } from "../components/data/CodeBlock.ts"
 import { EmptyState } from "../components/data/EmptyState.ts"
 import { Badge, LiveDot, Mono, Muted, StatusPill } from "../components/data/Labels.ts"
+import { AttemptList } from "../components/data/AttemptList.ts"
 import { StepList } from "../components/data/StepList.ts"
 import { Table } from "../components/data/Table.ts"
 import { Gantt } from "../components/data/Gantt.ts"
@@ -51,12 +52,21 @@ const tabs: ReadonlyArray<{ readonly id: Tab; readonly label: string }> = [
   { id: "json", label: "JSON" }
 ]
 
+const attemptsOf = (detail: RunDetail, name: string) => detail.attempts.filter((attempt) => attempt.step === name)
+
+const attemptBadges = (h: HtmlBuilder<Message>, recorded: number, counted: number): ReadonlyArray<Html> => {
+  if (recorded > 1) return [Badge(h, { text: `${recorded} attempts`, tone: "warn" })]
+  if (recorded === 0 && counted > 1) return [Badge(h, { text: `ran ${counted}× (interrupted)`, tone: "alarm" })]
+  return []
+}
+
 const stepsView = (detail: RunDetail, end: number, h: HtmlBuilder<Message>): Html =>
   StepList(h, {
     steps: detail.steps.map((step) => {
       const cost = costOf(step)
       const out = stdoutOf(step)
       const turns = transcriptOf(step)
+      const attempts = attemptsOf(detail, step.name)
       return {
         key: step.name,
         name: step.name,
@@ -65,10 +75,11 @@ const stepsView = (detail: RunDetail, end: number, h: HtmlBuilder<Message>): Htm
         took: step.status === "running" ? duration(end - step.startedAt) : duration(step.ms),
         badges: [
           ...(stepStatus(step) === "accepted" ? [Badge(h, { text: "failed, run carried on", tone: "warn" })] : []),
-          ...(step.attempts > 1 ? [Badge(h, { text: `ran ${step.attempts}× (interrupted)`, tone: "alarm" })] : []),
+          ...attemptBadges(h, attempts.length, step.attempts),
           ...(cost === null ? [] : [Badge(h, { text: `$${cost.toFixed(4)}` })])
         ],
         body: [
+          ...(attempts.length === 0 ? [] : [AttemptList(h, { step: step.name, attempts, now: end })]),
           ...(out === "" ? [] : [CodeBlock(h, { text: out })]),
           ...(turns.length === 0 ? [] : [Transcript(h, { turns })]),
           Disclosure(h, { summary: ["Step output"], children: [CodeBlock(h, { text: pretty(step.output) })] })
@@ -156,7 +167,12 @@ const relatedView = (detail: RunDetail, h: HtmlBuilder<Message>): Html =>
     ]
   })
 
-const groupDetail = (group: Group, h: HtmlBuilder<Message>): ReadonlyArray<Html> => [
+const stepAttempts = (group: Group, detail: RunDetail, end: number, h: HtmlBuilder<Message>): ReadonlyArray<Html> => {
+  const attempts = attemptsOf(detail, group.name)
+  return attempts.length === 0 ? [] : [AttemptList(h, { step: group.name, attempts, now: end })]
+}
+
+const groupDetail = (group: Group, detail: RunDetail, end: number, h: HtmlBuilder<Message>): ReadonlyArray<Html> => [
   Stack(h, {
     gap: 6,
     children: [
@@ -170,7 +186,8 @@ const groupDetail = (group: Group, h: HtmlBuilder<Message>): ReadonlyArray<Html>
           })
         ]
       }),
-      CodeBlock(h, { text: group.detail === "" ? "(no detail)" : group.detail })
+      CodeBlock(h, { text: group.detail === "" ? "(no detail)" : group.detail }),
+      ...stepAttempts(group, detail, end, h)
     ]
   })
 ]
@@ -212,7 +229,7 @@ const tabView = (model: Model, detail: RunDetail, end: number, h: HtmlBuilder<Me
               selected: model.selected,
               onSelect: (id) => Message.SelectedGroup({ id }),
               onToggle: (id) => Message.ToggledGroup({ id }),
-              detail: (group: Group) => groupDetail(group, h)
+              detail: (group: Group) => groupDetail(group, detail, end, h)
             })
           )
         ]

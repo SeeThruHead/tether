@@ -52,6 +52,36 @@ export const EventRow = Schema.Struct({
 })
 export type EventRow = typeof EventRow.Type
 
+export const AttemptRow = Schema.Struct({
+  step: Schema.String,
+  n: Schema.Finite,
+  reason: Schema.String,
+  input: Schema.NullOr(Schema.String),
+  started_at: Schema.Date,
+  ended_at: Schema.NullOr(Schema.Date),
+  boot: Schema.String,
+  status: Schema.String,
+  output: Schema.NullOr(Schema.String),
+  failure: Schema.NullOr(Schema.String)
+})
+export type AttemptRow = typeof AttemptRow.Type
+
+export type AttemptEnd = {
+  readonly runId: string
+  readonly step: string
+  readonly n: number
+  readonly status: "done" | "accepted" | "failed" | "interrupted"
+  readonly endedAt: number
+  readonly output: unknown
+  readonly failure: unknown
+}
+
+const reasonAfter = (previous: string | undefined): string => {
+  if (previous === undefined) return "first"
+  if (previous === "interrupted") return "restart"
+  return "retry"
+}
+
 const failure = (action: string) => (error: { readonly message: string }) =>
   new RunsRepoError({ action, detail: error.message })
 
@@ -88,6 +118,13 @@ export class RunsRepo extends Context.Service<
       readonly spanId: string
       readonly startedAt: number
     }): Effect.Effect<void, RunsRepoError>
+    attemptStart(attempt: {
+      readonly runId: string
+      readonly step: string
+      readonly input: unknown
+      readonly startedAt: number
+    }): Effect.Effect<number, RunsRepoError>
+    attemptEnd(attempt: AttemptEnd): Effect.Effect<void, RunsRepoError>
     event(runId: string, kind: string, detail: string): Effect.Effect<void, RunsRepoError>
     eventOnce(runId: string, kind: string, detail: string): Effect.Effect<void, RunsRepoError>
     deliver(runId: string, message: string, source: string): Effect.Effect<boolean, RunsRepoError>
@@ -101,6 +138,7 @@ export class RunsRepo extends Context.Service<
         readonly run: RunRow
         readonly steps: ReadonlyArray<StepRow>
         readonly events: ReadonlyArray<EventRow>
+        readonly attempts: ReadonlyArray<AttemptRow>
       }>,
       RunsRepoError
     >
@@ -148,6 +186,20 @@ export class RunsRepo extends Context.Service<
         detail text not null
       )`.pipe(Effect.orDie)
       yield* sql`create index if not exists tether_events_run on tether_events (run_id, at)`.pipe(Effect.orDie)
+      yield* sql`create table if not exists tether_attempts (
+        run_id text not null references tether_runs(id) on delete cascade,
+        step text not null,
+        n int not null,
+        reason text not null,
+        input jsonb,
+        started_at timestamptz not null,
+        ended_at timestamptz,
+        boot text not null,
+        status text not null,
+        output jsonb,
+        failure jsonb,
+        primary key (run_id, step, n)
+      )`.pipe(Effect.orDie)
       yield* sql`create table if not exists tether_inbox (
         id bigserial primary key,
         run_id text not null,
@@ -169,6 +221,10 @@ export class RunsRepo extends Context.Service<
       const decodeRuns = Schema.decodeUnknownEffect(Schema.Array(RunRow))
       const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(StepRow))
       const decodeEvents = Schema.decodeUnknownEffect(Schema.Array(EventRow))
+      const decodeAttempts = Schema.decodeUnknownEffect(Schema.Array(AttemptRow))
+      const decodeLatest = Schema.decodeUnknownEffect(
+        Schema.Array(Schema.Struct({ n: Schema.Finite, status: Schema.String }))
+      )
       const decodeBoots = Schema.decodeUnknownEffect(
         Schema.Array(Schema.Struct({ boot: Schema.NullOr(Schema.String) }))
       )
@@ -194,9 +250,46 @@ export class RunsRepo extends Context.Service<
         Effect.mapError(failure("record a run"))
       )
 
+      const attemptStart = Effect.fn("RunsRepo.attemptStart")(
+        function* (attempt: {
+          readonly runId: string
+          readonly step: string
+          readonly input: unknown
+          readonly startedAt: number
+        }) {
+          yield* sql`update tether_attempts set status = 'interrupted',
+              failure = jsonb_build_object('tag', 'Interrupted', 'kind', 'interrupt',
+                'message', 'server process ' || boot || ' stopped before this attempt finished')
+              where run_id = ${attempt.runId} and step = ${attempt.step} and status = 'running'`
+          const latest = (yield* sql`select n, status from tether_attempts
+              where run_id = ${attempt.runId} and step = ${attempt.step} order by n desc limit 1`.pipe(
+            Effect.flatMap(decodeLatest)
+          ))[0]
+          const n = (latest?.n ?? 0) + 1
+          yield* sql`insert into tether_attempts (run_id, step, n, reason, input, started_at, boot, status)
+              values (${attempt.runId}, ${attempt.step}, ${n}, ${reasonAfter(latest?.status)},
+                      ${yield* encodeJson(attempt.input ?? null)}::jsonb, to_timestamp(${attempt.startedAt / 1000}), ${boot}, 'running')`
+          return n
+        },
+        sql.withTransaction,
+        Effect.mapError(failure("start an attempt"))
+      )
+
+      const attemptEnd = Effect.fn("RunsRepo.attemptEnd")(
+        function* (attempt: AttemptEnd) {
+          yield* sql`update tether_attempts set status = ${attempt.status}, ended_at = to_timestamp(${attempt.endedAt / 1000}),
+              output = ${yield* encodeJson(attempt.output ?? null)}::jsonb,
+              failure = ${yield* encodeJson(attempt.failure ?? null)}::jsonb
+              where run_id = ${attempt.runId} and step = ${attempt.step} and n = ${attempt.n}`
+        },
+        Effect.mapError(failure("finish an attempt"))
+      )
+
       return RunsRepo.of({
         boot,
         start,
+        attemptStart,
+        attemptEnd,
         finish: (id, outcome) =>
           sql`update tether_runs set status = ${outcome.status}, output = ${JSON.stringify(outcome.output ?? null)}::jsonb,
               error = ${outcome.error}, ended_at = now() where id = ${id} and ended_at is null`.pipe(
@@ -286,7 +379,11 @@ export class RunsRepo extends Context.Service<
               yield* sql`select at, kind, detail from tether_events where run_id = ${id} order by at, id`.pipe(
                 Effect.flatMap(decodeEvents)
               )
-            return Option.map(Option.fromNullishOr(runs[0]), (run) => ({ run, steps, events }))
+            const attempts =
+              yield* sql`select step, n, reason, input::text as input, started_at, ended_at, boot, status,
+                  output::text as output, failure::text as failure
+                from tether_attempts where run_id = ${id} order by started_at, n`.pipe(Effect.flatMap(decodeAttempts))
+            return Option.map(Option.fromNullishOr(runs[0]), (run) => ({ run, steps, events, attempts }))
           }).pipe(Effect.mapError(failure("read a run")))
       })
     })

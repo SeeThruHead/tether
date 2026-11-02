@@ -1,4 +1,4 @@
-import type { RunDetail, RunSummary, StepView } from "@tether/api"
+import type { AttemptView, RunDetail, RunSummary, StepView } from "@tether/api"
 
 export const now = Date.parse("2026-11-01T14:30:00Z")
 
@@ -110,6 +110,26 @@ const step = (name: string, start: number, ms: number, overrides: Partial<StepVi
   attempts: 1,
   traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
   spanId: "00f067aa0ba902b7",
+  ...overrides
+})
+
+const attempt = (
+  stepName: string,
+  n: number,
+  startedAt: number,
+  endedAt: number | null,
+  overrides: Partial<AttemptView> = {}
+): AttemptView => ({
+  step: stepName,
+  n,
+  reason: "first",
+  input: null,
+  startedAt,
+  endedAt,
+  boot: "40582aa1",
+  status: "done",
+  output: null,
+  failure: null,
   ...overrides
 })
 
@@ -226,6 +246,49 @@ export const failed: RunDetail = {
       detail: "could not rename tether-pool-0 to tether-43fceb151da2"
     })
   ],
+  attempts: [
+    attempt("read issue", 1, f0, f0 + 12, { output: JSON.stringify({ key: "SHOP-504099" }) }),
+    attempt("open box", 1, f0 + 100, f0 + 600, {
+      status: "failed",
+      failure: {
+        tag: "SandboxError",
+        message: "could not reach the box network: connection reset",
+        kind: "failure",
+        detail: { action: "start box tether-43fceb151da2" },
+        stack: null
+      }
+    }),
+    attempt("open box", 2, f0 + 900, f0 + 1500, { reason: "retry", output: JSON.stringify({ reused: true }) }),
+    attempt("run the tests", 1, f0 + 1500, f0 + 1590, {
+      status: "accepted",
+      input: JSON.stringify({ box: "tether-43fceb151da2", command: "cd repo && bun test", mayFail: true }),
+      output: JSON.stringify({ exitCode: 1, stdout: "1 fail", stderr: "" })
+    }),
+    attempt("agent", 1, f0 + 1600, null, {
+      status: "interrupted",
+      input: JSON.stringify({ model: "gpt-6-sol", prompt: "Triage SHOP-504099" }),
+      failure: {
+        tag: "Interrupted",
+        message: "server process 40582 stopped before this attempt finished",
+        kind: "interrupt",
+        detail: null,
+        stack: null
+      }
+    }),
+    attempt("agent", 2, f0 + 3600, f0 + 4000, {
+      reason: "restart",
+      boot: "649d537b",
+      status: "failed",
+      failure: {
+        tag: "SandboxError",
+        message: "could not rename tether-pool-0 to tether-43fceb151da2: the container name is already in use",
+        kind: "failure",
+        detail: { action: "rename tether-pool-0" },
+        stack:
+          "SandboxError: could not rename tether-pool-0\n    at rename (packages/sandbox/src/docker/DockerRuntime.ts:280:9)"
+      }
+    })
+  ],
   events: [
     { at: f0, kind: "started", detail: "triggered by jira" },
     { at: f0 + 1700, kind: "crash drill", detail: "killed the tether server (pid 40582) with kill -9" },
@@ -260,6 +323,7 @@ export const crashed: RunDetail = {
     step("update issue", t0 + 33_400, 6, { detail: "set High, labels bug, pricing, reproduced, fix-ready" }),
     step("close box", t0 + 33_500, 600)
   ],
+  attempts: [],
   events: [
     { at: t0, kind: "started", detail: "triggered by jira" },
     { at: t0 + 2300, kind: "agent", detail: "agent works in box tether-c7324a919386 with read, write, edit and bash" },
@@ -304,6 +368,7 @@ export const waiting: RunDetail = {
     step("reply to review 1", w0 + minutes(2) + 12_000, 56, { detail: "commented on #2" }),
     step("agent 3", now - 14_000, 0, { status: "running", detail: "running" })
   ],
+  attempts: [],
   events: [
     { at: w0, kind: "started", detail: "triggered by slack" },
     {

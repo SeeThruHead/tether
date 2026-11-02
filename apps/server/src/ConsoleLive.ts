@@ -1,6 +1,6 @@
-import { ConsoleRpcs, type RunDetail, type RunSummary } from "@tether/api"
+import { AttemptView, ConsoleRpcs, type RunDetail, type RunSummary } from "@tether/api"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
-import { type RunRow, RunsRepo } from "./RunsRepo.ts"
+import { type AttemptRow, type RunRow, RunsRepo } from "./RunsRepo.ts"
 
 const parse = (text: string | null): unknown =>
   text === null ? null : Option.getOrNull(Schema.decodeOption(Schema.fromJsonString(Schema.Unknown))(text))
@@ -35,6 +35,25 @@ const summary = (run: RunRow): RunSummary => ({
   summary: summaryOf(run)
 })
 
+const decodeAttempt = Schema.decodeUnknownOption(AttemptView)
+
+const failureWithDefaults = (failure: unknown): unknown =>
+  Predicate.isObject(failure) ? { detail: null, stack: null, ...failure } : null
+
+export const attemptOf = (row: AttemptRow): Option.Option<AttemptView> =>
+  decodeAttempt({
+    step: row.step,
+    n: row.n,
+    reason: row.reason,
+    input: row.input,
+    startedAt: row.started_at.getTime(),
+    endedAt: row.ended_at === null ? null : row.ended_at.getTime(),
+    boot: row.boot,
+    status: row.status,
+    output: row.output,
+    failure: failureWithDefaults(parse(row.failure))
+  })
+
 const same = <A>(a: A, b: A): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 const live = <A, E>(load: Effect.Effect<A, E>) =>
@@ -52,7 +71,7 @@ export const ConsoleHandlers = ConsoleRpcs.toLayer(
           Effect.map(repo.find(id), (found) =>
             Option.match(found, {
               onNone: (): RunDetail | null => null,
-              onSome: ({ run, steps, events }) => ({
+              onSome: ({ run, steps, events, attempts }) => ({
                 run: summary(run),
                 input: run.input,
                 output: run.output,
@@ -69,6 +88,7 @@ export const ConsoleHandlers = ConsoleRpcs.toLayer(
                   traceId: step.trace_id,
                   spanId: step.span_id
                 })),
+                attempts: attempts.flatMap((row) => Option.toArray(attemptOf(row))),
                 events: events.map((event) => ({ at: event.at.getTime(), kind: event.kind, detail: event.detail }))
               })
             })

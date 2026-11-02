@@ -6,7 +6,7 @@ import { DateTime, Effect, Layer, Option, Random, Redacted, Ref, Schema, String 
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Workflow, WorkflowEngine } from "effect/workflow"
 import { Chat } from "./chat/Chat.ts"
-import { summaryOf } from "./ConsoleLive.ts"
+import { attemptOf, summaryOf } from "./ConsoleLive.ts"
 import { RunsRepo, RunsRepoError } from "./RunsRepo.ts"
 import { signal } from "./Signal.ts"
 import { note, recorded, step } from "./Steps.ts"
@@ -42,6 +42,10 @@ describe("the console's one-line summary of a run", () => {
   })
 })
 
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
+
+const fromJson = (text: string) => Option.getOrNull(decodeJson(text))
+
 const down = new RunsRepoError({ action: "write", detail: "database is down" })
 
 const brokenLog = Layer.succeed(
@@ -51,6 +55,8 @@ const brokenLog = Layer.succeed(
     start: () => Effect.fail(down),
     finish: () => Effect.fail(down),
     step: () => Effect.fail(down),
+    attemptStart: () => Effect.fail(down),
+    attemptEnd: () => Effect.fail(down),
     event: () => Effect.fail(down),
     eventOnce: () => Effect.fail(down),
     deliver: () => Effect.fail(down),
@@ -62,6 +68,11 @@ const brokenLog = Layer.succeed(
     find: () => Effect.fail(down)
   })
 )
+
+const endsRefused = Layer.effect(
+  RunsRepo,
+  Effect.map(Effect.service(RunsRepo), (repo) => RunsRepo.of({ ...repo, attemptStart: () => Effect.succeed(1) }))
+).pipe(Layer.provide(brokenLog))
 
 const Probe = Workflow.make("Probe", {
   payload: { requestId: Schema.String },
@@ -90,7 +101,11 @@ describe("a run whose log cannot be written", () => {
         Effect.provide(ProbeLayer.pipe(Layer.provideMerge(Layer.mergeAll(WorkflowEngine.layerMemory, brokenLog))))
       )
 
-      expect(result).toBe("ok")
+      const halfway = yield* Probe.execute({ requestId: "cli-probe-halfway" }).pipe(
+        Effect.provide(ProbeLayer.pipe(Layer.provideMerge(Layer.mergeAll(WorkflowEngine.layerMemory, endsRefused))))
+      )
+
+      expect([result, halfway]).toEqual(["ok", "ok"])
       expect(down.message).toBe("could not write in the run log: database is down")
     })
   )
@@ -105,7 +120,104 @@ const withRepo = <A, E>(effect: Effect.Effect<A, E, RunsRepo | WorkflowEngine.Wo
     )
   )
 
+const attemptRow = (fields: Partial<Parameters<typeof attemptOf>[0]>): Parameters<typeof attemptOf>[0] => ({
+  step: "agent",
+  n: 1,
+  reason: "first",
+  input: null,
+  started_at: DateTime.toDateUtc(DateTime.makeUnsafe(1000)),
+  ended_at: null,
+  boot: "b1",
+  status: "running",
+  output: null,
+  failure: null,
+  ...fields
+})
+
+describe("the console's view of an attempt", () => {
+  it("keeps a running attempt open, fills in what a failure left out, and drops a row it cannot read", () => {
+    expect(Option.map(attemptOf(attemptRow({})), (attempt) => [attempt.endedAt, attempt.failure])).toEqual(
+      Option.some([null, null])
+    )
+    expect(
+      Option.map(
+        attemptOf(
+          attemptRow({
+            status: "interrupted",
+            ended_at: DateTime.toDateUtc(DateTime.makeUnsafe(2000)),
+            failure: '{"tag":"Interrupted","kind":"interrupt","message":"server process b1 stopped"}'
+          })
+        ),
+        (attempt) => [attempt.endedAt, attempt.failure]
+      )
+    ).toEqual(
+      Option.some([
+        2000,
+        { tag: "Interrupted", kind: "interrupt", message: "server process b1 stopped", detail: null, stack: null }
+      ])
+    )
+    expect(attemptOf(attemptRow({ status: "lost" }))).toEqual(Option.none())
+  })
+})
+
 describe("the run log", () => {
+  it.effect("keeps every attempt: why it started, how it ended, and one cut off by a dead process", () =>
+    Effect.gen(function* () {
+      const id = `attempts-${yield* Random.nextIntBetween(0, 1_000_000_000)}`
+      const found = yield* withRepo(
+        Effect.gen(function* () {
+          const repo = yield* RunsRepo
+          yield* repo.start({ id, workflow: "Review", trigger: "cli", input: { requestId: id }, traceId: "" })
+          const first = yield* repo.attemptStart({
+            runId: id,
+            step: "open pull request",
+            input: { repo: "x" },
+            startedAt: 1000
+          })
+          yield* repo.attemptEnd({
+            runId: id,
+            step: "open pull request",
+            n: first,
+            status: "failed",
+            endedAt: 1400,
+            output: null,
+            failure: { tag: "ForgeError", message: "gitea answered 502", kind: "failure" }
+          })
+          const second = yield* repo.attemptStart({
+            runId: id,
+            step: "open pull request",
+            input: { repo: "x" },
+            startedAt: 3000
+          })
+          yield* repo.attemptEnd({
+            runId: id,
+            step: "open pull request",
+            n: second,
+            status: "done",
+            endedAt: 3300,
+            output: { number: 41 },
+            failure: null
+          })
+          yield* repo.attemptStart({ runId: id, step: "agent", input: null, startedAt: 4000 })
+          yield* repo.attemptStart({ runId: id, step: "agent", input: null, startedAt: 9000 })
+          return yield* repo.find(id)
+        })
+      )
+      const attempts = Option.getOrThrow(found).attempts
+
+      expect(attempts.map((attempt) => [attempt.step, attempt.n, attempt.reason, attempt.status])).toEqual([
+        ["open pull request", 1, "first", "failed"],
+        ["open pull request", 2, "retry", "done"],
+        ["agent", 1, "first", "interrupted"],
+        ["agent", 2, "restart", "running"]
+      ])
+      expect(fromJson(attempts[0]?.failure ?? "null")).toMatchObject({ tag: "ForgeError", kind: "failure" })
+      expect(fromJson(attempts[1]?.output ?? "null")).toEqual({ number: 41 })
+      expect(fromJson(attempts[2]?.failure ?? "null")).toMatchObject({ tag: "Interrupted", kind: "interrupt" })
+      expect([attempts[1]?.ended_at?.getTime(), attempts[3]?.ended_at]).toEqual([3300, null])
+    })
+  )
+
   it.effect("adds up model spend from agent steps, whose cost sits under answer", () =>
     Effect.gen(function* () {
       const id = `spend-${yield* Random.nextIntBetween(0, 1_000_000_000)}`

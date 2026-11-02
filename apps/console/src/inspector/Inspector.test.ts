@@ -25,6 +25,7 @@ const detail = (overrides: Partial<RunDetail>): RunDetail => ({
   error: null,
   traceId: null,
   steps: [],
+  attempts: [],
   events: [],
   ...overrides
 })

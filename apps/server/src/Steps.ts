@@ -2,7 +2,8 @@ import { Agent, type Answer, type OutOfTokens, type Reading } from "@tether/agen
 import { RunFailed, Step, type Usage } from "@tether/api"
 import { Array, Cause, Clock, Duration, Effect, Metric, Option, Schema, String } from "effect"
 import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
-import { RunsRepo } from "./RunsRepo.ts"
+import { attemptStatus, failureOf } from "./Failure.ts"
+import { type AttemptEnd, RunsRepo } from "./RunsRepo.ts"
 import { Boxes, daemonPath } from "./Boxes.ts"
 
 const Exec = Schema.Struct({ exitCode: Schema.Finite, stdout: Schema.String, stderr: Schema.String })
@@ -24,6 +25,8 @@ type StepStatus = "running" | "done" | "accepted" | "failed"
 
 type Finished = "done" | "accepted"
 
+type StepOptions<A> = { readonly outcome?: (value: A) => Finished; readonly input?: unknown }
+
 const recordStep = (step: {
   readonly name: string
   readonly status: StepStatus
@@ -43,6 +46,24 @@ const recordStep = (step: {
       spanId: span.spanId
     })
   }).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
+
+const startAttempt = (step: string, input: unknown, startedAt: number) =>
+  Effect.gen(function* () {
+    const repo = yield* RunsRepo
+    const instance = yield* WorkflowEngine.WorkflowInstance
+    return Option.some(yield* repo.attemptStart({ runId: instance.executionId, step, input, startedAt }))
+  }).pipe(Effect.catch((error) => Effect.as(Effect.logWarning(error.message), Option.none<number>())))
+
+const endAttempt = (step: string, attempt: Option.Option<number>, end: Omit<AttemptEnd, "runId" | "step" | "n">) =>
+  Option.match(attempt, {
+    onNone: () => Effect.void,
+    onSome: (n) =>
+      Effect.gen(function* () {
+        const repo = yield* RunsRepo
+        const instance = yield* WorkflowEngine.WorkflowInstance
+        yield* repo.attemptEnd({ ...end, runId: instance.executionId, step, n })
+      }).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
+  })
 
 const triggerOf = (requestId: string): string => {
   const [prefix] = String.split(":")(requestId)
@@ -115,57 +136,74 @@ export const note = Effect.fnUntraced(function* (kind: string, detail: string, o
   yield* written.pipe(Effect.catch((error) => Effect.logWarning(error.message)))
 })
 
+const succeeded = (): Finished => "done"
+
+const recordFailure = Effect.fnUntraced(function* (
+  name: string,
+  started: number,
+  attempt: Option.Option<number>,
+  cause: Cause.Cause<unknown>
+) {
+  const ended = yield* Clock.currentTimeMillis
+  const failure = failureOf(cause)
+  yield* recordStep({
+    name,
+    status: "failed",
+    ms: ended - started,
+    detail: failure.message,
+    output: null,
+    startedAt: started
+  })
+  yield* endAttempt(name, attempt, {
+    status: attemptStatus(failure),
+    endedAt: ended,
+    output: null,
+    failure
+  })
+})
+
 const timed = <S extends Schema.Top, R>(
   name: string,
   effect: Effect.Effect<S["Type"], { readonly message: string }, R>,
   detail: (value: S["Type"]) => string,
-  outcome: (value: S["Type"]) => Finished
+  options: StepOptions<S["Type"]>
 ) =>
   Effect.gen(function* () {
     const started = yield* Clock.currentTimeMillis
     yield* recordStep({ name, status: "running", ms: 0, detail: "running", output: null, startedAt: started })
-    const value = yield* Effect.mapError(effect, (error) => new RunFailed({ step: name, detail: error.message })).pipe(
-      Effect.tapError((error) =>
-        Effect.flatMap(Clock.currentTimeMillis, (ended) =>
-          recordStep({
-            name,
-            status: "failed",
-            ms: ended - started,
-            detail: error.detail,
-            output: null,
-            startedAt: started
-          })
-        )
-      )
+    const attempt = yield* startAttempt(name, options.input, started)
+    const value = yield* effect.pipe(
+      Effect.tapCause((cause) => recordFailure(name, started, attempt, cause)),
+      Effect.mapError((error) => new RunFailed({ step: name, detail: error.message }))
     )
     const ended = yield* Clock.currentTimeMillis
+    const outcome = (options.outcome ?? succeeded)(value)
     yield* stepDuration.pipe(Metric.withAttributes({ step: name }), Metric.update(ended - started))
     yield* recordStep({
       name,
-      status: outcome(value),
+      status: outcome,
       ms: ended - started,
       detail: detail(value),
       output: value,
       startedAt: started
     })
+    yield* endAttempt(name, attempt, { status: outcome, endedAt: ended, output: value, failure: null })
 
     return { value, step: { name, ms: ended - started, detail: detail(value) } }
   }).pipe(Effect.withSpan(`step ${name}`))
-
-const succeeded = (): Finished => "done"
 
 export const step = <S extends Schema.Top, R>(
   name: string,
   success: S,
   effect: Effect.Effect<S["Type"], { readonly message: string }, R>,
   detail: (value: S["Type"]) => string,
-  outcome: (value: S["Type"]) => Finished = succeeded
+  options: StepOptions<S["Type"]> = {}
 ) =>
   Activity.make({
     name,
     success: Schema.Struct({ value: success, step: Step }),
     error: RunFailed,
-    execute: timed<S, R>(name, effect, detail, outcome)
+    execute: timed<S, R>(name, effect, detail, options)
   })
 
 const lastLine = (text: string): string => Array.lastNonEmpty(String.split("\n")(String.trim(text)))
@@ -179,7 +217,8 @@ export const openBox = (box: string, label = "") =>
 
       return { image: sandbox.image, reused: sandbox.reused.box }
     }),
-    (opened) => `${box} ${opened.reused ? "taken warm from the pool" : `started from ${opened.image}`}`
+    (opened) => `${box} ${opened.reused ? "taken warm from the pool" : `started from ${opened.image}`}`,
+    { input: { box } }
   )
 
 export const run = (box: string, title: string, command: string, mayFail = false) =>
@@ -191,10 +230,10 @@ export const run = (box: string, title: string, command: string, mayFail = false
       const result = yield* sandbox.exec(command)
       if (mayFail || result.exitCode === 0) return result
 
-      return yield* Effect.fail({ message: `exit ${result.exitCode}: ${String.trim(result.stderr)}` })
+      return yield* Effect.fail({ message: `exit ${result.exitCode}: ${String.trim(result.stderr)}`, ...result })
     }),
     (result) => `exit ${result.exitCode}: ${lastLine(result.stdout)}`,
-    (result) => (result.exitCode === 0 ? "done" : "accepted")
+    { outcome: (result) => (result.exitCode === 0 ? "done" : "accepted"), input: { box, command, mayFail } }
   )
 
 export const sealBox = (box: string, label: string) =>
@@ -332,7 +371,16 @@ const attempt = (input: Think, wait: number) =>
     (result) =>
       result._tag === "answered"
         ? `${result.answer.turns} turns, ${result.answer.tools.length} tool calls, $${result.answer.cost.toFixed(4)}`
-        : `out of tokens, waiting ${Duration.format(Duration.millis(result.retryInMs))}`
+        : `out of tokens, waiting ${Duration.format(Duration.millis(result.retryInMs))}`,
+    {
+      input: {
+        model: input.model,
+        access: input.access,
+        conversation: input.conversation ?? input.key,
+        wait,
+        prompt: wait === 0 ? input.prompt : resumePrompt
+      }
+    }
   )
 
 export const mostWaits = 40
