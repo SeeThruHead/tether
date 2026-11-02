@@ -49,7 +49,7 @@ describe("DockerRuntime", () => {
         expect(ran).toEqual({ exitCode: 3, stdout: "built\nhttp://tok:ward@ward.invalid:1\n", stderr: "oops\n" })
         expect(Option.map(resumed, (box) => box.running)).toEqual(Option.some(true))
         expect(copied.stdout).toBe("copied\n")
-        expect(confined.stdout).toBe("1000\nCapEff:0000000000000000\nread-only\nwritable\n")
+        expect(confined.stdout).toBe("10100\nCapEff:0000000000000000\nread-only\nwritable\n")
         expect(yield* runtime.attach(name, ["true"])).toEqual(["docker", "exec", "-i", name, "true"])
         expect(yield* runtime.find(name)).toEqual(Option.none())
       }).pipe(Effect.provide(testLayer)),

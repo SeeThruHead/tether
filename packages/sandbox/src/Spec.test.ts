@@ -48,9 +48,9 @@ describe("Spec", () => {
         `RUN mkdir -p "$(dirname '/etc/x')" && echo aGVsbG8= | base64 -d > '/etc/x'`,
         "RUN echo hi",
         'ENV A="a b"',
-        "RUN (useradd -u 1000 -U -m -d /home/box -s /bin/sh box || adduser -D -u 1000 -h /home/box box) && install -d -o 1000 -g 1000 /work /home/box",
+        "RUN (useradd -u 10100 -U -m -d /home/box -s /bin/sh box || adduser -D -u 10100 -h /home/box box) && install -d -o 10100 -g 10100 /work /home/box",
         "WORKDIR /work",
-        "USER 1000:1000",
+        "USER 10100:10100",
         'CMD ["sleep", "infinity"]'
       ].join("\n")
     )

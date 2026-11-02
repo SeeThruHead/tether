@@ -26,7 +26,7 @@ const copies = (spec: Spec): ReadonlyArray<string> =>
 const envs = (spec: Spec): ReadonlyArray<string> =>
   Array.map(Record.toEntries(spec.env), ([name, value]) => `ENV ${name}=${JSON.stringify(value)}`)
 
-export const boxUser = 1000
+export const boxUser = 10100
 
 export const boxHome = "/home/box"
 

@@ -1,6 +1,7 @@
 import { type Credential, type Policy, Token } from "@tether/ward"
 import { Context, Effect, Layer, Option, Schema, pipe } from "effect"
 import { Crypto } from "effect/Crypto"
+import { boxUser } from "./docker/DockerRuntime.ts"
 import { EgressProxy } from "./EgressProxy.ts"
 import { type ExecResult, Runtime, type SandboxError, type SandboxName } from "./Runtime.ts"
 import * as Spec from "./Spec.ts"
@@ -11,7 +12,8 @@ export const warded = (spec: Spec.Spec, authority: string): Spec.Spec =>
     Spec.install("ca-certificates"),
     Spec.file("/usr/local/share/ca-certificates/tether-ward.crt", authority),
     Spec.setup("update-ca-certificates"),
-    Spec.env("NODE_EXTRA_CA_CERTS", "/etc/ssl/certs/ca-certificates.crt")
+    Spec.env("NODE_EXTRA_CA_CERTS", "/etc/ssl/certs/ca-certificates.crt"),
+    Spec.env("TETHER_BOX_UID", `${boxUser}`)
   )
 
 export class Sandbox extends Context.Service<
