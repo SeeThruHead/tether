@@ -17,7 +17,7 @@ const boxes = (reused: boolean) => (input: DemoInput) =>
         reused: { image: reused, box: reused },
         exec: (command) => Effect.succeed({ exitCode: 0, stdout: `ran ${command}\n`, stderr: "" }),
         upload: () => Effect.void,
-        attach: (command) => command,
+        attach: (command) => Effect.succeed(command),
         remove: Effect.void,
         seal: Effect.void,
         unseal: Effect.void

@@ -1,5 +1,14 @@
 import { Agent } from "@tether/agent"
-import { Box, type Credentials, Egress, type EgressProxy, Environment, type Limits, SecretName } from "@tether/box"
+import {
+  Box,
+  type Credentials,
+  Egress,
+  type EgressProxy,
+  Environment,
+  type Limit,
+  type Limits,
+  SecretName
+} from "@tether/box"
 import { Runtime, type Sandbox, SandboxError, SandboxName, Spec } from "@tether/sandbox"
 import { Git, GitHub, Http, Policy } from "@tether/ward"
 import { Array, Context, Effect, Layer, Option, RcMap, Ref, pipe } from "effect"
@@ -49,11 +58,14 @@ export const runEgress = Egress.proxy.pipe(
   Egress.inject([giteaHost], secrets.gitea)
 )
 
-export const homelab = Environment.make.pipe(Environment.limits({ cpus: 4, memoryGiB: 8 }))
+export const placements = (limit: Limit) => {
+  const where = Environment.make.pipe(Environment.limits(limit))
 
-export const inPool = runBox.pipe(Environment.into(homelab))
-
-export const inRun = runBox.pipe(Environment.into(homelab.pipe(Environment.egress(runEgress))))
+  return {
+    inPool: runBox.pipe(Environment.into(where)),
+    inRun: runBox.pipe(Environment.into(where.pipe(Environment.egress(runEgress))))
+  }
+}
 
 type Placed = Environment.Placed<EgressProxy | Credentials | Limits, Run>
 
@@ -66,7 +78,7 @@ export class Boxes extends Context.Service<
     close(name: string): Effect.Effect<void, SandboxError>
   }
 >()("tether/server/Boxes") {
-  static readonly layer = (options: { readonly pool: number }) =>
+  static readonly layer = (options: { readonly pool: number; readonly limit: Limit }) =>
     Layer.effect(
       Boxes,
       Effect.gen(function* () {
@@ -75,6 +87,7 @@ export class Boxes extends Context.Service<
         const services = yield* Effect.context<Runtime | EgressProxy | Crypto | Credentials | Limits>()
 
         const scope = yield* Effect.scope
+        const { inPool, inRun } = placements(options.limit)
 
         const prepare = Effect.fn("Boxes.prepare")(function* (name: string, placed: Placed) {
           const sandbox = yield* Environment.provision(placed, {

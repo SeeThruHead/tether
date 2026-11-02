@@ -281,7 +281,7 @@ const attempt = (input: Think, wait: number) =>
               box: {
                 id: `box:${access.box}`,
                 cwd: "/work",
-                command: (yield* (yield* Boxes).open(access.box)).attach(["/usr/local/bin/pi-env"])
+                command: yield* (yield* (yield* Boxes).open(access.box)).attach(["/usr/local/bin/pi-env"])
               },
               ...(access.helpCenter === undefined ? {} : { knowledge: { baseUrl: access.helpCenter } })
             }

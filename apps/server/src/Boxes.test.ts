@@ -5,7 +5,7 @@ import { Credentials, EgressProxy, Limits } from "@tether/box"
 import { Runtime, SandboxError } from "@tether/sandbox"
 import { Git, Policy, Token, Ward, WardError } from "@tether/ward"
 import { Effect, Layer, Option, Redacted, Ref, Schema, Stream, String } from "effect"
-import { Boxes, inRun, runEgress, secrets } from "./Boxes.ts"
+import { Boxes, placements, runEgress, secrets } from "./Boxes.ts"
 
 type Start = Parameters<Runtime["Service"]["start"]>[0]
 
@@ -61,7 +61,7 @@ const machine = Effect.fnUntraced(function* (options: {
           Ref.update(boxes, (all) => new Map([...all].filter(([key]) => key !== name)))
         ),
       upload: (name, _from, to) => note(`upload ${name}:${to}`),
-      attach: (name, command) => ["attach", name, ...command],
+      attach: (name, command) => Effect.succeed(["attach", name, ...command]),
       seal: (name) => note(`seal ${name}`),
       unseal: (name) => note(`unseal ${name}`),
       rename: (from, to) =>
@@ -102,7 +102,7 @@ const machine = Effect.fnUntraced(function* (options: {
   return {
     calls,
     layer: (pool: number) =>
-      Boxes.layer({ pool }).pipe(
+      Boxes.layer({ pool, limit: { cpus: 4, memoryGiB: 8 } }).pipe(
         Layer.provide(
           Layer.mergeAll(
             runtime,
@@ -142,11 +142,9 @@ describe("Boxes", () => {
       expect(all).toContain("admit tether-pool-0 ")
       expect(all).toContain("admit tether-run-1 api.github.com github.com gitea.sthloc.vip")
       expect(all).toContain("limit tether-run-1 4/8")
-      expect(inRun.environment.egress.injections.map((injection) => injection.secret)).toEqual([
-        "github-api",
-        "github-git",
-        "gitea"
-      ])
+      expect(
+        placements({ cpus: 1, memoryGiB: 1 }).inRun.environment.egress.injections.map((injection) => injection.secret)
+      ).toEqual(["github-api", "github-git", "gitea"])
     }).pipe(Effect.scoped)
   )
 

@@ -74,15 +74,10 @@ const gateTarget = (egress: Egress) => `${egress.ward.host}:${egress.ward.port}`
 const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   Stream.mkString(Stream.decodeText(stream))
 
-const attachWith = (binary: string) => (name: SandboxName, command: ReadonlyArray<string>) => [
-  binary,
-  "exec",
-  "-i",
-  name,
-  ...command
-]
+const attachWith = (binary: string) => (name: SandboxName, command: ReadonlyArray<string>) =>
+  Effect.succeed([binary, "exec", "-i", name, ...command])
 
-export const dockerCli = Effect.fnUntraced(function* (binary: string) {
+export const cli = Effect.fnUntraced(function* (binary: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
   return Effect.fnUntraced(
@@ -106,7 +101,10 @@ export const dockerCli = Effect.fnUntraced(function* (binary: string) {
     },
     Effect.scoped,
     (effect, args) =>
-      Effect.mapError(effect, (cause) => new SandboxError({ action: `run docker ${args[0]}`, detail: cause.message }))
+      Effect.mapError(
+        effect,
+        (cause) => new SandboxError({ action: `run ${binary} ${args[0]}`, detail: cause.message })
+      )
   )
 })
 
@@ -114,11 +112,13 @@ export const succeed = Effect.fnUntraced(function* (action: string, result: Exec
   if (result.exitCode !== 0) return yield* new SandboxError({ action, detail: String.trim(result.stderr) })
 })
 
+export const dockerCli = cli
+
 export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress) =>
   Layer.effect(
     Runtime,
     Effect.gen(function* () {
-      const docker = yield* dockerCli(binary)
+      const docker = yield* cli(binary)
 
       const ensureNetwork = Effect.fn("DockerRuntime.ensureNetwork")(function* () {
         const found = yield* docker(["network", "inspect", egress.network], Option.none())

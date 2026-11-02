@@ -18,3 +18,4 @@ export {
   makeDockerProvisioner,
   makeDockerSecretFiles
 } from "./docker/DockerProvisioner.ts"
+export { PveLimits, PveSecretFiles, makePveProvisioner } from "./pve/PveProvisioner.ts"

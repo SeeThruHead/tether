@@ -30,6 +30,13 @@ pre-push runs the affected tests.
   Model credentials (Sign in with ChatGPT) live in `~/.config/tether/credentials.json`; Pi's conversations in
   `~/.local/state/tether/agent/<execution id>`.
 - `bun run --cwd apps/cli tether run inspect --repo <git url>`: clone, count and test in a fresh box, no model.
+- Boxes are Docker containers unless `TETHER_PROVISIONER=pve`, which makes them VMs on pve1. That needs
+  `TETHER_PVE_TOKEN` (the `tether@pve!tether` API token), `~/.config/tether/pve-ca.pem` (pve1's CA),
+  `~/.config/tether/box-key{,.pub}` (the SSH key boxes trust), `TETHER_PVE_WARD` (the ward's address on the LAN, which
+  must be reachable from the VMs) and `TETHER_PVE_SOURCE` (the address tether connects to boxes from).
+  `TETHER_BOX_CPUS` and `TETHER_BOX_MEMORY_GIB` size every box. pve1's side is set up by the homelab repo's
+  `hosts/pve1/tether-boxes/setup.sh`. Bun on the Mac cannot reach pve1 (macOS refuses it the local network), so the
+  Proxmox runtime runs from the homelab.
 - `bun run --cwd apps/cli tether run ask --prompt "..." [--repo <git url>] [--model gpt-6-luna]`: an agent in a box.
 - `bun run --cwd apps/cli tether run label --pr <n>`: label a pull request on `sth/tether-playground`.
 - `--request <id>` on any run returns the same execution instead of starting another, also after a server restart.
@@ -69,7 +76,11 @@ pre-push runs the affected tests.
   `SecretFiles`), so a provisioner that cannot meet one does not compile; a placed box built any other way is checked
   when it is provisioned and refused before it starts. `DockerProvisioner` is the Docker runtime, limits through
   `docker update` and secret files written with `docker exec`; it does not enforce read-only paths yet.
-  `EgressProxy` lives in `packages/sandbox`; `EgressProxy.ward` is tether's ward behind it.
+  `EgressProxy` lives in `packages/sandbox`; `EgressProxy.ward` is tether's ward behind it. `makePveProvisioner` is
+  the same on Proxmox: `PveRuntime` (`packages/sandbox/src/pve`) makes each box a linked clone of a template built
+  from its spec (a Debian 13 cloud image, `tether-base`, VM 9000 on pve1), reached over SSH as root with tether's
+  key, behind a per-VM firewall that lets in tether's SSH and out only the ward (sealing turns that rule off and
+  waits until it applies); limits are the VM's cores and memory, and secret files go in over SSH.
 - `packages/agent`: `Agent`, Pi Durable as an Effect service. Each agent step opens a Harness over JSONL storage keyed
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
@@ -146,7 +157,7 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
 
 More network levels (internal: only named services; watched: an agent approves unusual calls) and an outbox for actions the agent asks for. Box
 tokens that live only while a box is awake. Boxes on the box network can still reach each other. Disk limits on boxes,
-and read-only paths in the Docker provisioner. Boat as a sandbox runtime. Messages on allowed calls
+and read-only paths in the Docker provisioner. Boat as a sandbox runtime. Proxmox boxes do not pin SSH host keys yet. Messages on allowed calls
 (through the agent's conversation, not the response). Tests for the server, agent and api packages (coverage is below
 the 100% threshold). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the server polls).
 

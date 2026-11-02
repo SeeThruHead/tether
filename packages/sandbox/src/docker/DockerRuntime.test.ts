@@ -45,7 +45,7 @@ describe("DockerRuntime", () => {
         expect(ran).toEqual({ exitCode: 3, stdout: "built\nhttp://tok:ward@ward.invalid:1\n", stderr: "oops\n" })
         expect(Option.map(resumed, (box) => box.running)).toEqual(Option.some(true))
         expect(copied.stdout).toBe("copied\n")
-        expect(runtime.attach(name, ["true"])).toEqual(["docker", "exec", "-i", name, "true"])
+        expect(yield* runtime.attach(name, ["true"])).toEqual(["docker", "exec", "-i", name, "true"])
         expect(yield* runtime.find(name)).toEqual(Option.none())
       }).pipe(Effect.provide(testLayer)),
     120_000
@@ -84,7 +84,7 @@ describe("DockerRuntime", () => {
         Layer.build(makeDockerRuntime("/nonexistent/docker").pipe(Layer.provide(BunServices.layer)))
       )
 
-      expect(error.action).toBe("run docker network")
+      expect(error.action).toBe("run /nonexistent/docker network")
     }).pipe(Effect.scoped)
   )
 

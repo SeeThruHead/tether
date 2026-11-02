@@ -22,7 +22,7 @@ export class Sandbox extends Context.Service<
     readonly reused: { readonly image: boolean; readonly box: boolean }
     exec(command: string): Effect.Effect<ExecResult, SandboxError>
     upload(from: string, to: string): Effect.Effect<void, SandboxError>
-    attach(command: ReadonlyArray<string>): ReadonlyArray<string>
+    attach(command: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<string>, SandboxError>
     remove: Effect.Effect<void, SandboxError>
     seal: Effect.Effect<void, SandboxError>
     unseal: Effect.Effect<void, SandboxError>

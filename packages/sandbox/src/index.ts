@@ -1,4 +1,5 @@
 export {
+  cli,
   DockerRuntime,
   defaultEgress,
   dockerCli,
@@ -11,3 +12,5 @@ export { type ExecResult, Runtime, SandboxError, SandboxName } from "./Runtime.t
 export { Sandbox, warded } from "./Sandbox.ts"
 export * as Spec from "./Spec.ts"
 export { type Admission, EgressProxy } from "./EgressProxy.ts"
+export { Pve, type PveConfig, quote } from "./pve/Pve.ts"
+export { PveRuntime, buildScript, proxyLines, templateName } from "./pve/PveRuntime.ts"

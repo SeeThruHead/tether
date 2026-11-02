@@ -79,7 +79,7 @@ export const fakeBoxes = Layer.effect(
         }
       }),
       upload: () => Effect.void,
-      attach: (command: ReadonlyArray<string>) => ["docker", "exec", "-i", name, ...command],
+      attach: (command: ReadonlyArray<string>) => Effect.succeed(["docker", "exec", "-i", name, ...command]),
       remove: Effect.void,
       seal: Ref.update(recorded.boxes, (all) => [...all, `seal ${name}`]),
       unseal: Ref.update(recorded.boxes, (all) => [...all, `unseal ${name}`])

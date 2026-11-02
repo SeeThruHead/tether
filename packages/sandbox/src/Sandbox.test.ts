@@ -57,7 +57,7 @@ const fakeRuntime = Layer.effect(
           Ref.update(world.boxes, (boxes) => new Map([...boxes].filter(([key]) => key !== name)))
         ),
       upload: (name, from, to) => note(world, `upload ${from} ${name}:${to}`),
-      attach: (name, command) => ["attach", name, ...command],
+      attach: (name, command) => Effect.succeed(["attach", name, ...command]),
       rename: (from, to) => note(world, `rename ${from} ${to}`),
       seal: (name) => note(world, `seal ${name}`),
       unseal: (name) => note(world, `unseal ${name}`)
@@ -146,7 +146,7 @@ describe("Sandbox", () => {
         yield* found.seal
         yield* found.unseal
         yield* found.remove
-        return found.attach(["/usr/local/bin/pi-env"])
+        return yield* found.attach(["/usr/local/bin/pi-env"])
       }).pipe(Effect.provide(sandbox(false)))
 
       expect(command).toEqual(["attach", "box", "/usr/local/bin/pi-env"])

@@ -2,10 +2,10 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent } from "@tether/agent"
 import { ConsoleRpcs, Runs } from "@tether/api"
-import { Credentials, EgressProxy, makeDockerProvisioner } from "@tether/box"
-import { defaultEgress } from "@tether/sandbox"
+import { Credentials, EgressProxy, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
+import { SandboxError, defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
-import { Array, Config, Effect, Layer, Option, Redacted, Stream, String } from "effect"
+import { Array, Config, Effect, FileSystem, Layer, Option, Redacted, Stream, String } from "effect"
 import { Base64 } from "effect/encoding"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Otlp } from "effect/observability"
@@ -57,6 +57,16 @@ const settings = Config.all({
   timeZone: Config.String("TZ").pipe(Config.withDefault("America/Toronto")),
   advertise: Config.String("TETHER_WARD_GATE").pipe(Config.withDefault(defaultEgress.gate)),
   pool: Config.Number("TETHER_POOL").pipe(Config.withDefault(2)),
+  provisioner: Config.String("TETHER_PROVISIONER").pipe(Config.withDefault("docker")),
+  boxCpus: Config.Number("TETHER_BOX_CPUS").pipe(Config.withDefault(4)),
+  boxMemoryGiB: Config.Number("TETHER_BOX_MEMORY_GIB").pipe(Config.withDefault(8)),
+  pveApi: Config.String("TETHER_PVE_API").pipe(Config.withDefault("https://192.168.0.27:8006/api2/json")),
+  pveNode: Config.String("TETHER_PVE_NODE").pipe(Config.withDefault("pve1")),
+  pveTokenId: Config.String("TETHER_PVE_TOKEN_ID").pipe(Config.withDefault("tether@pve!tether")),
+  pveToken: Config.option(Config.Redacted("TETHER_PVE_TOKEN")),
+  pveBase: Config.Number("TETHER_PVE_BASE").pipe(Config.withDefault(9000)),
+  pveWard: Config.String("TETHER_PVE_WARD").pipe(Config.withDefault("192.168.0.29")),
+  pveSource: Config.String("TETHER_PVE_SOURCE").pipe(Config.withDefault("192.168.0.29")),
   watch: Config.String("TETHER_WATCH").pipe(Config.withDefault("sth/tether-playground,sth/acme-billing")),
   checkInSeconds: Config.Number("TETHER_CHECK_IN_SECONDS").pipe(Config.withDefault(86400)),
   checkIns: Config.Number("TETHER_CHECK_INS").pipe(Config.withDefault(3)),
@@ -93,6 +103,33 @@ const logDecisions = Layer.effectDiscard(
     )
   })
 )
+
+const pveProvisioner = Effect.fnUntraced(function* (config: Config.Success<typeof settings>) {
+  const fs = yield* FileSystem.FileSystem
+  const directory = `${config.home}/.config/tether`
+  const token = yield* Effect.fromOption(config.pveToken).pipe(
+    Effect.mapError(() => new SandboxError({ action: "start Proxmox boxes", detail: "TETHER_PVE_TOKEN is not set" }))
+  )
+
+  return makePveProvisioner({
+    api: config.pveApi,
+    node: config.pveNode,
+    tokenId: config.pveTokenId,
+    token,
+    ca: yield* fs.readFileString(`${directory}/pve-ca.pem`),
+    pool: "tether",
+    base: config.pveBase,
+    ward: { host: config.pveWard, port: config.wardPort },
+    source: config.pveSource,
+    ssh: {
+      binary: "ssh",
+      scp: "scp",
+      key: `${directory}/box-key`,
+      publicKey: String.trim(yield* fs.readFileString(`${directory}/box-key.pub`))
+    },
+    wait: { tries: 90, every: "2 seconds" }
+  })
+})
 
 const main = Layer.unwrap(
   Effect.gen(function* () {
@@ -150,20 +187,24 @@ const main = Layer.unwrap(
     const sql = database(config.database)
     const runs = RunsRepo.layer.pipe(Layer.provide(sql), Layer.orDie)
 
-    const boxes = Boxes.layer({ pool: config.pool }).pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(
-          ward,
-          EgressProxy.ward.pipe(Layer.provide(ward)),
-          credentials,
+    const provisioner = yield* config.provisioner === "pve"
+      ? pveProvisioner(config)
+      : Effect.succeed(
           makeDockerProvisioner("docker", {
             ...defaultEgress,
             gate: config.advertise,
             ward: { host: "host.docker.internal", port: config.wardPort }
-          }),
-          agent
+          })
         )
-      )
+
+    const boxes = Boxes.layer({
+      pool: config.pool,
+      limit: { cpus: config.boxCpus, memoryGiB: config.boxMemoryGiB }
+    }).pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(ward, EgressProxy.ward.pipe(Layer.provide(ward)), credentials, provisioner, agent)
+      ),
+      Layer.provide(http)
     )
 
     const workflows = Layer.mergeAll(
