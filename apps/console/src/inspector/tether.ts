@@ -1,7 +1,7 @@
-import type { EventView, RunDetail, StepView } from "@tether/api"
+import type { AttemptView, EventView, RunDetail, StepView } from "@tether/api"
 import { String } from "effect"
 import { stateOf, stepStatus, transcriptOf, type Turn } from "../lib/view.ts"
-import type { Execution, Group, Outage, Point } from "./model.ts"
+import type { Execution, Group, Outage, Point, Try } from "./model.ts"
 
 const isAgent = String.startsWith("agent")
 
@@ -19,6 +19,7 @@ const turnGroups = (step: StepView, turns: ReadonlyArray<Turn>): ReadonlyArray<G
           end: turn.at + Math.max(turn.ms, 1),
           status: result?.failed === true ? "failed" : "done",
           attempts: 1,
+          tries: [],
           detail: turn.text,
           children: []
         }
@@ -43,13 +44,19 @@ const turnGroups = (step: StepView, turns: ReadonlyArray<Turn>): ReadonlyArray<G
         end: turn.at + Math.max(turn.ms, 1),
         status: "done",
         attempts: 1,
+        tries: [],
         detail: said?.text ?? turn.text,
         children: []
       }
     ]
   })
 
-const stepGroup = (step: StepView): Group => ({
+const triesOf = (step: StepView, attempts: ReadonlyArray<AttemptView>): ReadonlyArray<Try> =>
+  attempts
+    .filter((attempt) => attempt.step === step.name)
+    .map((attempt) => ({ n: attempt.n, start: attempt.startedAt, end: attempt.endedAt, status: attempt.status }))
+
+const stepGroup = (step: StepView, attempts: ReadonlyArray<AttemptView>): Group => ({
   id: `step ${step.name}`,
   kind: isAgent(step.name) ? "agent" : "activity",
   name: step.name,
@@ -57,6 +64,7 @@ const stepGroup = (step: StepView): Group => ({
   end: step.status === "running" ? null : step.startedAt + step.ms,
   status: stepStatus(step),
   attempts: step.attempts,
+  tries: triesOf(step, attempts),
   detail: step.detail,
   children: isAgent(step.name) ? turnGroups(step, transcriptOf(step)) : []
 })
@@ -76,6 +84,7 @@ const waitGroups = (events: ReadonlyArray<EventView>): ReadonlyArray<Group> =>
         end: closer?.at ?? null,
         status: closer === undefined ? "waiting" : "done",
         attempts: 1,
+        tries: [],
         detail: event.detail,
         children: []
       }
@@ -112,7 +121,9 @@ export const fromRun = (detail: RunDetail): Execution => ({
   status: stateOf(detail.run),
   start: detail.run.startedAt,
   end: detail.run.endedAt,
-  groups: [...detail.steps.map(stepGroup), ...waitGroups(detail.events)].toSorted((a, b) => a.start - b.start),
+  groups: [...detail.steps.map((step) => stepGroup(step, detail.attempts)), ...waitGroups(detail.events)].toSorted(
+    (a, b) => a.start - b.start
+  ),
   points: points(detail.events),
   outages: outages(detail.events)
 })

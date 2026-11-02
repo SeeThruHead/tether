@@ -48,6 +48,7 @@ const group = (overrides: Partial<Group> & { readonly id: string }): Group => ({
   end: 10,
   status: "done",
   attempts: 1,
+  tries: [],
   detail: "",
   children: [],
   ...overrides
@@ -250,5 +251,37 @@ describe("laying an execution out on a timeline", () => {
 
   it("lays out a failed run from the sample", () => {
     expect(layout(fromRun(failed), options).run.status).toBe("failed")
+  })
+
+  it("draws each attempt of a retried step as its own segment, with the wait between them, and a lone attempt as one bar", () => {
+    const rows = layout(fromRun(failed), { ...options, now: failed.run.endedAt ?? 0 }).rows
+    const segments = (key: string) => rows.find((row) => row.key === key)?.segments?.map((segment) => segment.kind)
+
+    expect(segments("step open box")).toEqual(["failed", "gap", "done"])
+    expect(segments("step agent")).toEqual(["interrupted", "failed"])
+    expect(segments("step read issue")).toEqual([])
+
+    const live = layout(
+      execution({
+        end: null,
+        groups: [
+          group({
+            id: "g",
+            start: 0,
+            end: null,
+            status: "running",
+            tries: [
+              { n: 1, start: 0, end: 10, status: "failed" },
+              { n: 2, start: 20, end: null, status: "running" }
+            ]
+          })
+        ]
+      }),
+      { ...options, now: 100 }
+    ).rows[0]?.segments
+
+    expect(live?.map((segment) => segment.kind)).toEqual(["failed", "gap", "running"])
+    expect(live?.at(-1)?.left).toBeCloseTo(0.2)
+    expect(live?.at(-1)?.width).toBeCloseTo(0.8)
   })
 })

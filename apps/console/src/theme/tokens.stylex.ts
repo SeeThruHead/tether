@@ -25,6 +25,7 @@ export const colors = stylex.defineVars({
   failedSoft: "#FBE7E4",
   accepted: "#5F6B0C",
   acceptedSoft: "#EEF2D6",
+  interrupted: "#6D28D9",
   agent: "#2563EB",
   step: "#4A5563",
   code: "#FAF8F5",

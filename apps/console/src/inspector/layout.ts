@@ -1,6 +1,14 @@
 import { Array as Arr, Option } from "effect"
 import type { Html } from "foldkit/html"
-import type { GanttBand, GanttLine, GanttPoint, GanttProps, GanttRow, GanttStatus } from "../components/data/Gantt.ts"
+import type {
+  GanttBand,
+  GanttLine,
+  GanttPoint,
+  GanttProps,
+  GanttRow,
+  GanttSegment,
+  GanttStatus
+} from "../components/data/Gantt.ts"
 import { clock, duration } from "../lib/view.ts"
 import type { Execution, Group } from "./model.ts"
 
@@ -147,10 +155,11 @@ export const layout = <M>(execution: Execution, options: LayoutOptions<M>): Gant
       width,
       label: group.name,
       note: note(group, end),
-      retries: group.attempts,
+      retries: Math.max(group.attempts, group.tries.length),
       labelLeft: left + width > 0.78,
       labelInside: left + width > 0.78 && left < 0.3,
       title: `${group.name} · ${group.detail}`,
+      segments: attemptSegments(group),
       onSelect: options.onSelect(group.id),
       ...(group.children.length === 0
         ? {}
@@ -160,6 +169,35 @@ export const layout = <M>(execution: Execution, options: LayoutOptions<M>): Gant
         : {})
     }
   }
+
+  const attemptSegments = (group: Group): ReadonlyArray<GanttSegment> =>
+    group.tries.length < 2
+      ? []
+      : group.tries.flatMap((attempt, index) => {
+          const left = x(attempt.start)
+          const next = group.tries[index + 1]
+          const finish = attempt.end ?? next?.start ?? end
+          return [
+            {
+              key: `${group.id} try ${attempt.n}`,
+              left,
+              width: Math.max(0.003, x(finish) - left),
+              kind: attempt.status,
+              title: `attempt ${attempt.n}: ${attempt.status}, ${duration(finish - attempt.start)}`
+            },
+            ...(next === undefined || attempt.end === null
+              ? []
+              : [
+                  {
+                    key: `${group.id} wait ${attempt.n}`,
+                    left: x(attempt.end),
+                    width: Math.max(0.002, x(next.start) - x(attempt.end)),
+                    kind: "gap" as const,
+                    title: `waited ${duration(next.start - attempt.end)} before attempt ${next.n}`
+                  }
+                ])
+          ]
+        })
 
   const withDetail = (row: GanttRow<M>, group: Group): GanttRow<M> => ({ ...row, detail: options.detail(group) })
 

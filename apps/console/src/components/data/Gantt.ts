@@ -7,6 +7,14 @@ export type GanttTone = "activity" | "agent" | "model" | "tool" | "wait" | "chil
 
 export type GanttStatus = "running" | "done" | "accepted" | "failed" | "waiting"
 
+export type GanttSegment = {
+  readonly key: string
+  readonly left: number
+  readonly width: number
+  readonly kind: "done" | "accepted" | "failed" | "interrupted" | "running" | "gap"
+  readonly title: string
+}
+
 export type GanttRow<M> = {
   readonly key: string
   readonly depth: number
@@ -23,6 +31,7 @@ export type GanttRow<M> = {
   readonly onSelect: M
   readonly toggle?: { readonly expanded: boolean; readonly count: number; readonly onToggle: M }
   readonly detail?: ReadonlyArray<Html>
+  readonly segments?: ReadonlyArray<GanttSegment>
 }
 
 export type GanttLine = { readonly key: string; readonly left: number; readonly label: string }
@@ -260,6 +269,12 @@ const styles = stylex.create({
   thin: { height: "8px", opacity: 0.9 },
   failed: { backgroundColor: colors.failed },
   accepted: { backgroundColor: colors.accepted },
+  interrupted: { backgroundColor: colors.interrupted },
+  gap: {
+    height: "4px",
+    backgroundColor: "transparent",
+    backgroundImage: `repeating-linear-gradient(90deg, ${colors.waiting} 0 4px, transparent 4px 7px)`
+  },
   retried: { backgroundImage: "linear-gradient(90deg, rgba(210, 69, 58, 0.9) 0%, var(--tone) 45%)" },
   running: {
     backgroundImage:
@@ -340,6 +355,27 @@ const barStyles = <M>(row: GanttRow<M>) => {
   return [row.retries > 1 && styles.retried, row.depth > 0 && styles.thin]
 }
 
+const segmentStyles = (segment: GanttSegment) => {
+  if (segment.kind === "gap") return [styles.gap]
+  if (segment.kind === "running") return [styles.running]
+  if (segment.kind === "done") return []
+  return [styles[segment.kind]]
+}
+
+const Segment = <M>(h: HtmlBuilder<M>, segment: GanttSegment): Html =>
+  h.div(
+    [
+      ...sxv(h, { "--left": pct(segment.left), "--width": pct(segment.width) }, styles.bar, ...segmentStyles(segment)),
+      h.Title(segment.title)
+    ],
+    []
+  )
+
+const Bars = <M>(h: HtmlBuilder<M>, row: GanttRow<M>): ReadonlyArray<Html> =>
+  row.segments === undefined || row.segments.length === 0
+    ? [h.div(sxv(h, { "--left": pct(row.left), "--width": pct(row.width) }, styles.bar, ...barStyles(row)), [])]
+    : row.segments.map((segment) => Segment(h, segment))
+
 const Toggle = <M>(h: HtmlBuilder<M>, toggle: NonNullable<GanttRow<M>["toggle"]>): ReadonlyArray<Html> => [
   h.button(
     [
@@ -376,12 +412,7 @@ const Row = <M>(h: HtmlBuilder<M>, row: GanttRow<M>): ReadonlyArray<Html> => [
       h.Title(row.title),
       h.OnClick(row.onSelect)
     ],
-    [
-      Gutter(h, row),
-      h.div(sx(h, styles.plot), [
-        h.div(sxv(h, { "--left": pct(row.left), "--width": pct(row.width) }, styles.bar, ...barStyles(row)), [])
-      ])
-    ]
+    [Gutter(h, row), h.div(sx(h, styles.plot), Bars(h, row))]
   ),
   ...(row.detail === undefined ? [] : [h.div(sxv(h, { "--depth": String(row.depth) }, styles.detail), row.detail)])
 ]
