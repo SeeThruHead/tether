@@ -1,15 +1,9 @@
 import type { EventView, RunDetail, StepView } from "@tether/api"
 import { String } from "effect"
-import { stateOf, transcriptOf, type Turn } from "../lib/view.ts"
+import { stateOf, stepStatus, transcriptOf, type Turn } from "../lib/view.ts"
 import type { Execution, Group, Outage, Point } from "./model.ts"
 
 const isAgent = String.startsWith("agent")
-
-const status = (step: StepView): Group["status"] => {
-  if (step.status === "running") return "running"
-  if (step.status === "failed") return "failed"
-  return "done"
-}
 
 const turnGroups = (step: StepView, turns: ReadonlyArray<Turn>): ReadonlyArray<Group> =>
   turns.flatMap((turn, index): ReadonlyArray<Group> => {
@@ -61,7 +55,7 @@ const stepGroup = (step: StepView): Group => ({
   name: step.name,
   start: step.startedAt,
   end: step.status === "running" ? null : step.startedAt + step.ms,
-  status: status(step),
+  status: stepStatus(step),
   attempts: step.attempts,
   detail: step.detail,
   children: isAgent(step.name) ? turnGroups(step, transcriptOf(step)) : []

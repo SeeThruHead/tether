@@ -82,6 +82,15 @@ export const transcriptOf = (step: StepView): ReadonlyArray<Turn> => {
 
 export const stdoutOf = (step: StepView): string => text(field(json(step.output), "stdout"))
 
+export type StepStatus = "running" | "done" | "accepted" | "failed"
+
+export const stepStatus = (step: StepView): StepStatus => {
+  if (step.status === "running") return "running"
+  if (step.status === "failed") return "failed"
+  if (step.status === "accepted") return "accepted"
+  return "done"
+}
+
 export const costOf = (step: StepView): number | null => {
   const cost = field(agentOutput(step), "cost")
   return Predicate.isNumber(cost) ? cost : null

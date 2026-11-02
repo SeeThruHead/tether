@@ -89,7 +89,8 @@ pre-push runs the affected tests.
 - `apps/server`: the orchestrator. `tools/server.ts` wires it; `src/JournalRepo.ts` is the Postgres-backed workflow
   engine (Effect cluster's SingleRunner); `src/Boxes.ts` opens boxes, keeping a warm pool of two that a run renames
   and re-admits under its own policy; `src/Steps.ts` turns commands, agent calls and API calls into journaled
-  activities that record their time; `src/workflows/` holds Inspect, Ask, Label, Reply, Triage, Thread, Change and
+  activities that record their time (a command a workflow lets fail records its step as `accepted` when it exits
+  non-zero, which the console shows as "failed, run carried on", never as done); `src/workflows/` holds Inspect, Ask, Label, Reply, Triage, Thread, Change and
   Review; `src/Watch.ts` polls Gitea for open pull requests and tells a Change or Review run about comments, merges
   and closes on its PR; `src/Nightly.ts` starts a Review of each repo in `TETHER_REVIEW_REPOS` on `TETHER_REVIEW_CRON`
   (skipping a repo whose last review is still going); `src/Hooks.ts` takes Gitea webhooks; `src/chat/` is the Slack

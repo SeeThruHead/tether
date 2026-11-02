@@ -5,7 +5,7 @@ import { colors, shape } from "../../theme/tokens.stylex.ts"
 
 export type GanttTone = "activity" | "agent" | "model" | "tool" | "wait" | "child"
 
-export type GanttStatus = "running" | "done" | "failed" | "waiting"
+export type GanttStatus = "running" | "done" | "accepted" | "failed" | "waiting"
 
 export type GanttRow<M> = {
   readonly key: string
@@ -259,6 +259,7 @@ const styles = stylex.create({
   },
   thin: { height: "8px", opacity: 0.9 },
   failed: { backgroundColor: colors.failed },
+  accepted: { backgroundColor: colors.accepted },
   retried: { backgroundImage: "linear-gradient(90deg, rgba(210, 69, 58, 0.9) 0%, var(--tone) 45%)" },
   running: {
     backgroundImage:
@@ -334,6 +335,7 @@ const pct = (fraction: number) => `${(fraction * 100).toFixed(3)}%`
 const barStyles = <M>(row: GanttRow<M>) => {
   if (row.tone === "wait") return [styles.dashed, row.status === "waiting" && styles.pending]
   if (row.status === "failed") return [styles.failed]
+  if (row.status === "accepted") return [styles.accepted]
   if (row.status === "running") return [styles.running]
   return [row.retries > 1 && styles.retried, row.depth > 0 && styles.thin]
 }

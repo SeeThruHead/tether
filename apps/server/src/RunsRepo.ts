@@ -80,7 +80,7 @@ export class RunsRepo extends Context.Service<
     step(step: {
       readonly runId: string
       readonly name: string
-      readonly status: "running" | "done" | "failed"
+      readonly status: "running" | "done" | "accepted" | "failed"
       readonly ms: number
       readonly detail: string
       readonly output: unknown

@@ -690,7 +690,7 @@ describe("tether against the fake world", () => {
         const quietRun = yield* finished(harness, runIdIn(quiet.tether))
         const silentRun = yield* finished(harness, runIdIn(silent.tether))
         const blankRun = yield* finished(harness, runIdIn(blank.tether))
-        yield* finished(harness, runIdIn(failing.tether))
+        const failingRun = yield* finished(harness, runIdIn(failing.tether))
         const failingIssue = (yield* harness.world("GET", `/jira/rest/api/3/issue/${failing.key}`)).json
         const issue = (yield* harness.world("GET", `/jira/rest/api/3/issue/${quiet.key}`)).json
 
@@ -702,6 +702,7 @@ describe("tether against the fake world", () => {
         expect(blankRun.run.status).toBe("done")
         expect(failingIssue.fields.comment.comments.at(-1).body).toContain("tests fail with it")
         expect(failingIssue.fields.labels).not.toContain("fix-ready")
+        expect(failingRun.steps.find((step) => step.name === "run the tests on the patch")?.status).toBe("accepted")
       }).pipe(Effect.scoped)
   )
 

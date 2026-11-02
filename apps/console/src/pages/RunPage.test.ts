@@ -4,7 +4,7 @@ import { Message } from "../app/messages.ts"
 import { update } from "../app/update.ts"
 import { view } from "../app/view.ts"
 import { missingRunPage, runPage, waitingOneStepOn } from "../sample/pages.ts"
-import { crashed, waiting } from "../sample/sample.ts"
+import { crashed, failed, waiting } from "../sample/sample.ts"
 
 const app = { update, view }
 
@@ -20,6 +20,15 @@ describe("run page", () => {
       expect(tab("History")).toHaveAttr("aria-selected", "true"),
       expect(role("table", { name: "Run history" })).toExist(),
       expect(role("figure", { name: "Run timeline" })).toBeAbsent()
+    ))
+
+  it("a command that failed but the run carried past says so, in its steps and its history", () =>
+    scene(
+      app,
+      given(runPage(failed, "steps")),
+      expect(role("list")).toContainText("failed, run carried on"),
+      click(tab("History")),
+      expect(role("table", { name: "Run history" })).toContainText("step failed, carried on")
     ))
 
   it("the history narrows to one kind of event", () =>

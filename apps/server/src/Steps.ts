@@ -20,9 +20,13 @@ const outOfTokensWaits = Metric.counter("tether_out_of_tokens_waits", {
   description: "Times an agent step ran out of model tokens and waited for the limit to reset"
 })
 
+type StepStatus = "running" | "done" | "accepted" | "failed"
+
+type Finished = "done" | "accepted"
+
 const recordStep = (step: {
   readonly name: string
-  readonly status: "running" | "done" | "failed"
+  readonly status: StepStatus
   readonly ms: number
   readonly detail: string
   readonly output: unknown
@@ -114,7 +118,8 @@ export const note = Effect.fnUntraced(function* (kind: string, detail: string, o
 const timed = <S extends Schema.Top, R>(
   name: string,
   effect: Effect.Effect<S["Type"], { readonly message: string }, R>,
-  detail: (value: S["Type"]) => string
+  detail: (value: S["Type"]) => string,
+  outcome: (value: S["Type"]) => Finished
 ) =>
   Effect.gen(function* () {
     const started = yield* Clock.currentTimeMillis
@@ -137,7 +142,7 @@ const timed = <S extends Schema.Top, R>(
     yield* stepDuration.pipe(Metric.withAttributes({ step: name }), Metric.update(ended - started))
     yield* recordStep({
       name,
-      status: "done",
+      status: outcome(value),
       ms: ended - started,
       detail: detail(value),
       output: value,
@@ -147,17 +152,20 @@ const timed = <S extends Schema.Top, R>(
     return { value, step: { name, ms: ended - started, detail: detail(value) } }
   }).pipe(Effect.withSpan(`step ${name}`))
 
+const succeeded = (): Finished => "done"
+
 export const step = <S extends Schema.Top, R>(
   name: string,
   success: S,
   effect: Effect.Effect<S["Type"], { readonly message: string }, R>,
-  detail: (value: S["Type"]) => string
+  detail: (value: S["Type"]) => string,
+  outcome: (value: S["Type"]) => Finished = succeeded
 ) =>
   Activity.make({
     name,
     success: Schema.Struct({ value: success, step: Step }),
     error: RunFailed,
-    execute: timed<S, R>(name, effect, detail)
+    execute: timed<S, R>(name, effect, detail, outcome)
   })
 
 const lastLine = (text: string): string => Array.lastNonEmpty(String.split("\n")(String.trim(text)))
@@ -185,7 +193,8 @@ export const run = (box: string, title: string, command: string, mayFail = false
 
       return yield* Effect.fail({ message: `exit ${result.exitCode}: ${String.trim(result.stderr)}` })
     }),
-    (result) => `exit ${result.exitCode}: ${lastLine(result.stdout)}`
+    (result) => `exit ${result.exitCode}: ${lastLine(result.stdout)}`,
+    (result) => (result.exitCode === 0 ? "done" : "accepted")
   )
 
 export const sealBox = (box: string, label: string) =>

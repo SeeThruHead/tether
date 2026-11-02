@@ -6,7 +6,7 @@ import { colors, shape } from "../../theme/tokens.stylex.ts"
 export type StepItem = {
   readonly key: string
   readonly name: string
-  readonly status: "running" | "done" | "failed"
+  readonly status: "running" | "done" | "accepted" | "failed"
   readonly detail: string
   readonly took: string
   readonly badges: ReadonlyArray<Html>
@@ -27,6 +27,7 @@ const styles = stylex.create({
   done: { borderLeftColor: colors.done },
   running: { borderLeftColor: colors.running },
   failed: { borderLeftColor: colors.failed },
+  accepted: { borderLeftColor: colors.accepted },
   summary: { display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" },
   name: { fontWeight: 650 },
   detail: {

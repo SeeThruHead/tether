@@ -1,4 +1,4 @@
-import type { RunDetail, RunSummary } from "@tether/api"
+import type { RunDetail, RunSummary, StepView } from "@tether/api"
 import type { Filter } from "../app/model.ts"
 import { duration, runEnd, stateOf } from "../lib/view.ts"
 
@@ -29,6 +29,9 @@ export const nowOrResult = (run: RunSummary): string => {
 
 export const took = (run: RunSummary, now: number): string => duration(runEnd(run, now) - run.startedAt)
 
+const finishedKind = (step: StepView): string =>
+  step.status === "accepted" ? "step failed, carried on" : `step ${step.status}`
+
 export type HistoryRow = { readonly at: number; readonly kind: string; readonly detail: string }
 
 export const history = (detail: RunDetail, newestFirst: boolean): ReadonlyArray<HistoryRow> =>
@@ -38,14 +41,14 @@ export const history = (detail: RunDetail, newestFirst: boolean): ReadonlyArray<
       { at: step.startedAt, kind: "step started", detail: step.name },
       ...(step.status === "running"
         ? []
-        : [{ at: step.startedAt + step.ms, kind: `step ${step.status}`, detail: `${step.name}: ${step.detail}` }])
+        : [{ at: step.startedAt + step.ms, kind: finishedKind(step), detail: `${step.name}: ${step.detail}` }])
     ])
   ].toSorted((a, b) => (newestFirst ? b.at - a.at : a.at - b.at))
 
 export const historyTone = (kind: string): "neutral" | "alarm" | "ok" | "warn" | "signal" | "quiet" => {
   if (["crash drill", "resumed", "failed", "step failed"].includes(kind)) return "alarm"
   if (["step done", "finished"].includes(kind)) return "ok"
-  if (["waiting", "woke"].includes(kind)) return "warn"
+  if (["waiting", "woke", "step failed, carried on"].includes(kind)) return "warn"
   if (kind === "message") return "signal"
   if (kind === "step started") return "quiet"
   return "neutral"
@@ -54,6 +57,7 @@ export const historyTone = (kind: string): "neutral" | "alarm" | "ok" | "warn" |
 export const historyTint = (kind: string): string | undefined => {
   if (["crash drill", "resumed", "failed", "step failed"].includes(kind)) return "#FDECEC"
   if (kind === "waiting") return "#FFF9E8"
+  if (kind === "step failed, carried on") return "#EEF2D6"
   if (kind === "message") return "#EEF8EE"
   return undefined
 }

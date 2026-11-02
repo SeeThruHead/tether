@@ -33,6 +33,7 @@ import {
   relations,
   runEnd,
   stateOf,
+  stepStatus,
   stdoutOf,
   transcriptOf,
   type Turn
@@ -59,10 +60,11 @@ const stepsView = (detail: RunDetail, end: number, h: HtmlBuilder<Message>): Htm
       return {
         key: step.name,
         name: step.name,
-        status: step.status === "running" ? "running" : step.status === "failed" ? "failed" : "done",
+        status: stepStatus(step),
         detail: step.detail,
         took: step.status === "running" ? duration(end - step.startedAt) : duration(step.ms),
         badges: [
+          ...(stepStatus(step) === "accepted" ? [Badge(h, { text: "failed, run carried on", tone: "warn" })] : []),
           ...(step.attempts > 1 ? [Badge(h, { text: `ran ${step.attempts}× (interrupted)`, tone: "alarm" })] : []),
           ...(cost === null ? [] : [Badge(h, { text: `$${cost.toFixed(4)}` })])
         ],

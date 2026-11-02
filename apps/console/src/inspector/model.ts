@@ -1,6 +1,6 @@
 export type GroupKind = "activity" | "agent" | "model" | "tool" | "timer" | "wait" | "child"
 
-export type GroupStatus = "running" | "done" | "failed" | "waiting"
+export type GroupStatus = "running" | "done" | "accepted" | "failed" | "waiting"
 
 export type Group = {
   readonly id: string

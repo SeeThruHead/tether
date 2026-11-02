@@ -215,6 +215,11 @@ export const failed: RunDetail = {
   steps: [
     step("read issue", f0, 12),
     step("open box", f0 + 100, 1400, { detail: "tether-43fceb151da2 taken warm from the pool" }),
+    step("run the tests", f0 + 1500, 90, {
+      status: "accepted",
+      detail: "exit 1: 1 fail",
+      output: JSON.stringify({ exitCode: 1, stdout: "1 fail", stderr: "" })
+    }),
     step("agent", f0 + 1600, 2400, {
       status: "failed",
       attempts: 2,
