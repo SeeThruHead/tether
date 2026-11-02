@@ -1,11 +1,11 @@
 import { describe, expect, it } from "@effect/vitest"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent } from "@tether/agent"
-import { Credentials, Limits } from "@tether/box"
+import { Credentials, EgressProxy, Limits } from "@tether/box"
 import { Runtime, SandboxError } from "@tether/sandbox"
 import { Git, Policy, Token, Ward, WardError } from "@tether/ward"
 import { Effect, Layer, Option, Redacted, Ref, Schema, Stream, String } from "effect"
-import { Boxes, runBox, runPolicy, secrets } from "./Boxes.ts"
+import { Boxes, inRun, runEgress, secrets } from "./Boxes.ts"
 
 type Start = Parameters<Runtime["Service"]["start"]>[0]
 
@@ -103,7 +103,16 @@ const machine = Effect.fnUntraced(function* (options: {
     calls,
     layer: (pool: number) =>
       Boxes.layer({ pool }).pipe(
-        Layer.provide(Layer.mergeAll(runtime, ward, agent, credentials, limits, BunCrypto.layer))
+        Layer.provide(
+          Layer.mergeAll(
+            runtime,
+            EgressProxy.ward.pipe(Layer.provide(ward)),
+            agent,
+            credentials,
+            limits,
+            BunCrypto.layer
+          )
+        )
       )
   }
 })
@@ -133,7 +142,11 @@ describe("Boxes", () => {
       expect(all).toContain("admit tether-pool-0 ")
       expect(all).toContain("admit tether-run-1 api.github.com github.com gitea.sthloc.vip")
       expect(all).toContain("limit tether-run-1 4/8")
-      expect(runBox.grants.map((grant) => grant.secret)).toEqual(["github-api", "github-git", "gitea"])
+      expect(inRun.environment.egress.injections.map((injection) => injection.secret)).toEqual([
+        "github-api",
+        "github-git",
+        "gitea"
+      ])
     }).pipe(Effect.scoped)
   )
 
@@ -172,8 +185,8 @@ describe("Boxes", () => {
   )
 
   it("lets a run push only to its own branch and tells it how when it does not", () => {
-    const own = Policy.decide(runPolicy, pushTo(Git.branch("tether/run")), { branch: "tether/run" })
-    const main = Policy.decide(runPolicy, pushTo(Git.branch("main")), { branch: "tether/run" })
+    const own = Policy.decide(runEgress.policy, pushTo(Git.branch("tether/run")), { branch: "tether/run" })
+    const main = Policy.decide(runEgress.policy, pushTo(Git.branch("main")), { branch: "tether/run" })
 
     expect(own._tag).toBe("Allow")
     expect(main._tag === "Deny" ? main.message.instead : "").toContain("git push origin HEAD:tether/run")
@@ -202,7 +215,7 @@ describe("Boxes", () => {
         }).pipe(Effect.provide(layer(0)))
       )
 
-      expect(error.message).toContain("open tether-run-5")
+      expect(error.message).toContain("admit tether-run-5 to the egress proxy")
     }).pipe(Effect.scoped)
   )
 })

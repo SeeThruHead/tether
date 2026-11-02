@@ -1,3 +1,20 @@
 export * as Box from "./Box.ts"
-export { Credentials, Limits, ReadOnlyPaths, SecretName } from "./Box.ts"
-export { DockerProvisioner, makeDockerLimits, makeDockerProvisioner } from "./docker/DockerProvisioner.ts"
+export * as Egress from "./Egress.ts"
+export * as Environment from "./Environment.ts"
+export {
+  Credentials,
+  EgressProxy,
+  type Limit,
+  Limits,
+  type Need,
+  ReadOnlyPaths,
+  type SecretFile,
+  SecretFiles,
+  SecretName
+} from "./Needs.ts"
+export {
+  DockerProvisioner,
+  makeDockerLimits,
+  makeDockerProvisioner,
+  makeDockerSecretFiles
+} from "./docker/DockerProvisioner.ts"

@@ -1,7 +1,8 @@
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { describe, expect, it } from "@effect/vitest"
-import { Policy, type Token, Ward } from "@tether/ward"
+import { Policy, type Token, Ward, WardError } from "@tether/ward"
 import { Context, Effect, Layer, Option, Ref, Stream } from "effect"
+import { EgressProxy } from "./EgressProxy.ts"
 import { Runtime, SandboxName } from "./Runtime.ts"
 import { Sandbox, warded } from "./Sandbox.ts"
 import * as Spec from "./Spec.ts"
@@ -64,14 +65,18 @@ const fakeRuntime = Layer.effect(
   })
 )
 
-const fakeWard = Layer.succeed(
-  Ward,
-  Ward.of({
-    authority: "CA",
-    decisions: Stream.empty,
-    admit: (admission) => Effect.succeed(`http://${admission.token}:ward@ward:1`)
-  })
-)
+const fakeWard = (down: boolean) =>
+  Layer.succeed(
+    Ward,
+    Ward.of({
+      authority: "CA",
+      decisions: Stream.empty,
+      admit: (admission) =>
+        down
+          ? Effect.fail(new WardError({ box: admission.box, cause: "no certificates" }))
+          : Effect.succeed(`http://${admission.token}:ward@ward:1`)
+    })
+  )
 
 const sandbox = (fresh: boolean, spec = Spec.from("debian:13-slim")) =>
   Sandbox.layer({
@@ -89,7 +94,11 @@ const open = (fresh: boolean, spec?: Spec.Spec) =>
     return { reused: found.reused, ran: yield* found.exec("echo hi") }
   }).pipe(Effect.provide(sandbox(fresh, spec)))
 
-const testLayer = Layer.mergeAll(fakeRuntime, fakeWard, BunCrypto.layer).pipe(Layer.provideMerge(World.layer))
+const testLayer = Layer.mergeAll(
+  fakeRuntime,
+  EgressProxy.ward.pipe(Layer.provide(fakeWard(false))),
+  BunCrypto.layer
+).pipe(Layer.provideMerge(World.layer))
 
 describe("Sandbox", () => {
   it.effect("builds the image and starts the box the first time, then reuses both", () =>
@@ -158,6 +167,16 @@ describe("Sandbox", () => {
       expect(fresh.reused).toEqual({ image: true, box: false })
       expect((yield* Ref.get((yield* World).calls))[1]).toBe("remove box")
     }).pipe(Effect.provide(testLayer))
+  )
+
+  it.effect("reports a box the egress proxy will not admit as a SandboxError", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        open(false).pipe(Effect.provide(EgressProxy.ward.pipe(Layer.provide(fakeWard(true)))))
+      )
+
+      expect(error.message).toBe("could not admit box to the egress proxy: the ward could not admit box")
+    }).pipe(Effect.provide(Layer.mergeAll(fakeRuntime, BunCrypto.layer).pipe(Layer.provideMerge(World.layer))))
   )
 
   it("adds the ward's certificate to an image and trusts it", () => {

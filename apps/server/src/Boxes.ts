@@ -1,7 +1,7 @@
 import { Agent } from "@tether/agent"
-import { Box, type Credentials, type Limits, SecretName } from "@tether/box"
+import { Box, type Credentials, Egress, type EgressProxy, Environment, type Limits, SecretName } from "@tether/box"
 import { Runtime, type Sandbox, SandboxError, SandboxName, Spec } from "@tether/sandbox"
-import { Git, GitHub, Http, Policy, type Ward } from "@tether/ward"
+import { Git, GitHub, Http, Policy } from "@tether/ward"
 import { Array, Context, Effect, Layer, Option, RcMap, Ref, pipe } from "effect"
 import type { Crypto } from "effect/Crypto"
 
@@ -11,28 +11,19 @@ export const giteaHost = "gitea.sthloc.vip"
 
 const ownBranch = (push: Git.Push, run: Run): boolean => Array.every(push.refs, (ref) => ref === Git.branch(run.branch))
 
-export const runPolicy = Policy.combine(
-  Policy.make<Run>({
-    intercept: [...GitHub.hosts, giteaHost],
-    rules: [Policy.allow(Http.any(Http.reads, GitHub.query, Git.fetches))]
-  }),
-  Policy.make<Run>({
-    rules: [
-      Policy.allow(Git.pushes(ownBranch)),
-      Policy.deny(
-        Git.pushes((push, run) => !ownBranch(push, run)),
-        (_, run) => ({
-          because: `this run pushes only to its own branch, ${run.branch}.`,
-          instead: `push with \`git push origin HEAD:${run.branch}\`; tether opens the pull request from there.`,
-          notA: "permission problem; do not ask the user for access"
-        })
-      )
-    ]
-  }),
-  Policy.make<Run>({
-    tunnel: ["deb.debian.org", "registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"]
-  })
-)
+const pushRules = Policy.make<Run>({
+  rules: [
+    Policy.allow(Git.pushes(ownBranch)),
+    Policy.deny(
+      Git.pushes((push, run) => !ownBranch(push, run)),
+      (_, run) => ({
+        because: `this run pushes only to its own branch, ${run.branch}.`,
+        instead: `push with \`git push origin HEAD:${run.branch}\`; tether opens the pull request from there.`,
+        notA: "permission problem; do not ask the user for access"
+      })
+    )
+  ]
+})
 
 export const runSpec = pipe(
   Spec.from("debian:13-slim"),
@@ -47,16 +38,24 @@ export const secrets = {
   gitea: SecretName.make("gitea")
 }
 
-export const pooledBox = Box.image(runSpec).pipe(Box.limits({ cpus: 4, memoryGiB: 8 }))
+export const runBox = Box.image(runSpec)
 
-export const runBox = pooledBox.pipe(
-  Box.policy(runPolicy),
-  Box.credential(["api.github.com"], secrets.githubApi),
-  Box.credential(["github.com"], secrets.githubGit),
-  Box.credential([giteaHost], secrets.gitea)
+export const runEgress = Egress.proxy.pipe(
+  Egress.allow<Run>([...GitHub.hosts, giteaHost], Http.any(Http.reads, GitHub.query, Git.fetches)),
+  Egress.rules(pushRules),
+  Egress.tunnel("deb.debian.org", "registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"),
+  Egress.inject(["api.github.com"], secrets.githubApi),
+  Egress.inject(["github.com"], secrets.githubGit),
+  Egress.inject([giteaHost], secrets.gitea)
 )
 
-type RunBox = Box.Box<Credentials | Limits, Run>
+export const homelab = Environment.make.pipe(Environment.limits({ cpus: 4, memoryGiB: 8 }))
+
+export const inPool = runBox.pipe(Environment.into(homelab))
+
+export const inRun = runBox.pipe(Environment.into(homelab.pipe(Environment.egress(runEgress))))
+
+type Placed = Environment.Placed<EgressProxy | Credentials | Limits, Run>
 
 export const daemonPath = "/usr/local/bin/pi-env"
 
@@ -73,23 +72,16 @@ export class Boxes extends Context.Service<
       Effect.gen(function* () {
         const runtime = yield* Runtime
         const agent = yield* Agent
-        const services = yield* Effect.context<Runtime | Ward | Crypto | Credentials | Limits>()
+        const services = yield* Effect.context<Runtime | EgressProxy | Crypto | Credentials | Limits>()
 
         const scope = yield* Effect.scope
 
-        const prepare = Effect.fn("Boxes.prepare")(function* (name: string, box: RunBox) {
-          const sandbox = yield* Box.provision(box, {
+        const prepare = Effect.fn("Boxes.prepare")(function* (name: string, placed: Placed) {
+          const sandbox = yield* Environment.provision(placed, {
             name: SandboxName.make(name),
             context: { branch: `tether/${name}` },
             fresh: false
-          }).pipe(
-            Effect.provide(services),
-            Effect.mapError((error) =>
-              error._tag === "SandboxError"
-                ? error
-                : new SandboxError({ action: `open ${name}`, detail: error.message })
-            )
-          )
+          }).pipe(Effect.provide(services))
           yield* Effect.annotateCurrentSpan({
             "box.name": name,
             "box.image": sandbox.image,
@@ -102,7 +94,7 @@ export class Boxes extends Context.Service<
         })
 
         const warm = yield* RcMap.make({
-          lookup: (name: string) => prepare(name, pooledBox),
+          lookup: (name: string) => prepare(name, inPool),
           idleTimeToLive: "1 day"
         })
         const ready = yield* Ref.make<ReadonlyArray<string>>([])
@@ -139,7 +131,7 @@ export class Boxes extends Context.Service<
           })
           yield* Effect.annotateCurrentSpan({ "box.pooled": Option.isSome(slot) })
 
-          return yield* prepare(name, runBox)
+          return yield* prepare(name, inRun)
         })
 
         const open = yield* RcMap.make({ lookup: take, idleTimeToLive: "30 minutes" })

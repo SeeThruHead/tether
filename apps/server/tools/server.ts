@@ -2,7 +2,7 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent } from "@tether/agent"
 import { ConsoleRpcs, Runs } from "@tether/api"
-import { Credentials, makeDockerProvisioner } from "@tether/box"
+import { Credentials, EgressProxy, makeDockerProvisioner } from "@tether/box"
 import { defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
 import { Array, Config, Effect, Layer, Option, Redacted, Stream, String } from "effect"
@@ -154,6 +154,7 @@ const main = Layer.unwrap(
       Layer.provideMerge(
         Layer.mergeAll(
           ward,
+          EgressProxy.ward.pipe(Layer.provide(ward)),
           credentials,
           makeDockerProvisioner("docker", {
             ...defaultEgress,

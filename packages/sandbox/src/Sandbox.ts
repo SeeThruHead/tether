@@ -1,6 +1,7 @@
-import { type Credential, Policy, Token, Ward } from "@tether/ward"
+import { type Credential, type Policy, Token } from "@tether/ward"
 import { Context, Effect, Layer, Option, Schema, pipe } from "effect"
 import { Crypto } from "effect/Crypto"
+import { EgressProxy } from "./EgressProxy.ts"
 import { type ExecResult, Runtime, type SandboxError, type SandboxName } from "./Runtime.ts"
 import * as Spec from "./Spec.ts"
 
@@ -36,19 +37,19 @@ export class Sandbox extends Context.Service<
     readonly fresh: boolean
   }) {
     const runtime = yield* Runtime
-    const ward = yield* Ward
+    const egress = yield* EgressProxy
     const crypto = yield* Crypto
 
     yield* options.fresh ? runtime.remove(options.name) : Effect.void
-    const spec = warded(options.spec, ward.authority)
-    const image = `tether-sandbox:${yield* Spec.hash(spec)}`
+    const spec = warded(options.spec, egress.authority)
+    const image = `tether-sandbox:${yield* Effect.orDie(Spec.hash(spec))}`
     const { built } = yield* runtime.image(spec, image)
     const found = Option.filter(yield* runtime.find(options.name), (box) => box.image === image)
     const token = yield* Option.match(found, {
-      onNone: () => Effect.flatMap(crypto.randomUUIDv4(), Schema.decodeEffect(Token)),
+      onNone: () => Effect.orDie(Effect.flatMap(crypto.randomUUIDv4(), Schema.decodeEffect(Token))),
       onSome: (box) => Effect.succeed(box.token)
     })
-    const proxy = yield* ward.admit({
+    const proxy = yield* egress.admit({
       box: options.name,
       token,
       policy: options.policy,

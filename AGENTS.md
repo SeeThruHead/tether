@@ -56,12 +56,20 @@ pre-push runs the affected tests.
   `Sandbox.make` and `Sandbox.layer` (finds or builds the image named by the spec's hash, admits the box to the ward,
   finds or starts the box by name), and `Runtime` with its Docker implementation (`attach` gives the argv that talks
   to a process in the box over stdio).
-- `packages/box`: a box as a value. `Box.image(spec)` piped through combinators (`install`, `setup`, `policy`, `allow`,
-  `tunnel`, `credential`, `limits`, `readOnly`) gives a `Box<R, C>`: the image, the ward's policy, the credentials the
-  ward adds for it, its CPU and memory, and paths it may not write. Each facet that needs enforcing adds a service to
-  `R` (`Credentials`, `Limits`, `ReadOnlyPaths`), so `Box.provision` with a provisioner that does not provide one does
-  not compile; a box built any other way is checked when it is provisioned and refused before it starts.
-  `DockerProvisioner` is the Docker runtime plus `docker update` limits; it does not enforce read-only paths yet.
+- `packages/box`: generic building blocks for running something in a box, which tether is one user of (a CI runner or
+  a task runner could be another). Three layers, each built with a pipe:
+  - `Box`: what is inside. `Box.image(spec)` with `install`, `setup`, `env`, `file`, `readOnly` (paths it may not
+    write) and `secret` (a secret written into the box as a file, for what a proxy cannot carry: database passwords,
+    SSH keys, signing keys; delivered at start, never part of the image).
+  - `Egress`: the proxy in front of it. `Egress.proxy` with `allow`, `tunnel`, `rules` (a ward `Policy`) and `inject`
+    (a secret the proxy adds to the box's calls to a host on the way out; the box never has it).
+  - `Environment`: where it runs. `Environment.make` with `egress` and `limits` (CPU and memory).
+  `box.pipe(Environment.into(environment))` places a box, and `Environment.provision` starts it. Every layer carries
+  what it needs from the provisioner in its type (`EgressProxy`, `Credentials`, `Limits`, `ReadOnlyPaths`,
+  `SecretFiles`), so a provisioner that cannot meet one does not compile; a placed box built any other way is checked
+  when it is provisioned and refused before it starts. `DockerProvisioner` is the Docker runtime, limits through
+  `docker update` and secret files written with `docker exec`; it does not enforce read-only paths yet.
+  `EgressProxy` lives in `packages/sandbox`; `EgressProxy.ward` is tether's ward behind it.
 - `packages/agent`: `Agent`, Pi Durable as an Effect service. Each agent step opens a Harness over JSONL storage keyed
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
@@ -112,9 +120,10 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
 - The ward is one process for every box, not a sidecar per box. A box is told who it is by the token in its
   `HTTPS_PROXY`; the token is a label on the container, so a box reattached after a restart, or renamed out of the
   pool, gets the same one.
-- Boxes hold no credentials. The ward adds them on the way out, and only the ones the box asked for with
-  `Box.credential`: each admission carries its own, so a pooled box or one that asked for none gets none. Boxes name
-  secrets (`SecretName`); the server's `Credentials` layer holds the values.
+- Boxes hold no credentials unless a box asks for one with `Box.secret`, and tether's own boxes do not. The ward adds
+  credentials on the way out, and only those the box's egress injects (`Egress.inject`): each admission carries its
+  own, so a pooled box or one whose egress injects none gets none. Boxes and egresses name secrets (`SecretName`); the
+  server's `Credentials` layer holds the values.
 - A box cannot skip the ward. Boxes live on an internal Docker network (`tether-boxes`) with no route out; the only
   other thing on it is the gate (`tether-gate`, socat), which forwards the ward's port and nothing else to the ward on
   the host. Boxes have no DNS for the outside world; they name hosts in their CONNECT and the ward resolves them. A box
