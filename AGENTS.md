@@ -108,7 +108,10 @@ pre-push runs the affected tests.
   socket to the server on 7700). In dev it shows Foldkit's DevTools panel (the DEV badge) and runs the DevTools MCP
   relay on loopback; `.mcp.json` starts `@foldkit/devtools-mcp`, whose `foldkit_*` tools read the Model and Message
   history of a console open in a browser tab and dispatch Messages. The clock's `Ticked` is kept out of history.
-  Production builds contain neither the panel nor the relay.
+  Production builds contain neither the panel nor the relay. `update` is pure: opening a run returns `PushRunUrl`.
+  Its tests are `foldkit/story` stories (`src/app/update.test.ts`) and the pages' are `foldkit/scene` scenes
+  (`src/pages/*.test.ts`) that find elements by role and name; both start from the named sample pages in
+  `src/sample/pages.ts`, which the Storybook stories share. Vitest swaps StyleX for `src/testing/stylex.ts`.
 - `apps/design`: the console's design system as a Docusaurus site (`bun run --cwd apps/design start`, port 3210). Its
   live examples are the console's Storybook stories, built by `bun run --cwd apps/console design:examples`.
 - `apps/demo`: the ward demo. `src/boxes.ts` and `src/policies.ts` show composing specs and policies;
