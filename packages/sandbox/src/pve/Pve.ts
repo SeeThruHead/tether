@@ -1,4 +1,4 @@
-import { Array, Context, Duration, Effect, Layer, Option, Redacted, Schedule, Schema, String } from "effect"
+import { Array, Context, Duration, Effect, Layer, Option, Redacted, Schedule, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { ChildProcessSpawner } from "effect/process"
 import { cli } from "../docker/DockerRuntime.ts"
@@ -38,7 +38,7 @@ const Interfaces = Schema.Struct({ result: Schema.Array(Interface) })
 
 export type Method = "GET" | "POST" | "PUT" | "DELETE"
 
-export const quote = (text: string): string => `'${String.replaceAll("'", "'\\''")(text)}'`
+export { quote } from "../Shell.ts"
 
 const sshOptions = (key: string): ReadonlyArray<string> => [
   "-i",

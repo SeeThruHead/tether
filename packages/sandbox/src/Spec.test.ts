@@ -43,10 +43,9 @@ describe("Spec", () => {
   it("writes a Dockerfile that installs, copies, runs setup, then sets env", () => {
     expect(dockerfile(pipe(base, Spec.file("/etc/x", "hello"), Spec.setup("echo hi"), Spec.env("A", "a b")))).toBe(
       [
-        "# syntax=docker/dockerfile:1",
         "FROM debian:13-slim",
         "RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl git && rm -rf /var/lib/apt/lists/*",
-        'COPY <<"TETHER_FILE" /etc/x\nhello\nTETHER_FILE',
+        `RUN mkdir -p "$(dirname '/etc/x')" && echo aGVsbG8= | base64 -d > '/etc/x'`,
         "RUN echo hi",
         'ENV A="a b"',
         "WORKDIR /work",

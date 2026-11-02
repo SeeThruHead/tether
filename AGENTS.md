@@ -147,6 +147,11 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   `packages/agent/src/Web.ts`.
 - Denials are instructions: each says why, what to do instead and what it is not ("not a permission problem"), because
   the agent reads the error at the moment it matters.
+- tether never needs the raw Docker socket. In the homelab it talks to Docker through a socket proxy that allows only
+  containers, exec, images, networks, build, start, ping and version, and runs as a non-root user. Images are built
+  with Docker's classic builder (`DOCKER_BUILDKIT=0`, files written with `RUN` and base64, no heredocs), because
+  BuildKit's `/grpc` stream does not pass through the proxy and buildx would fall back to a privileged builder
+  container.
 - Images are named by the hash of their spec. The same spec on replay finds its image; a tweak builds a new one.
 - A run's idempotency key is its request id (`repo#pr@sha` for labelling, the Slack event or Discord message for
   replies), so a retried trigger joins the run already going instead of starting another.

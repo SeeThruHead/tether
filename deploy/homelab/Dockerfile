@@ -12,5 +12,6 @@ RUN bun install --frozen-lockfile --filter '@tether/server' --filter '@tether/co
   && bun run --cwd apps/console build
 ARG REVISION=dev
 ENV TETHER_REVISION=$REVISION HOME=/data
+USER bun
 WORKDIR /app/apps/server
 CMD ["bun", "tools/server.ts"]

@@ -1,8 +1,10 @@
 import { Array, Effect, Layer, Option, Record, Schema, Stream, String } from "effect"
+import { Base64 } from "effect/encoding"
 import type * as PlatformError from "effect/PlatformError"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Token } from "@tether/ward"
 import { type ExecResult, Runtime, SandboxError, type SandboxName } from "../Runtime.ts"
+import { quote } from "../Shell.ts"
 import type { Spec } from "../Spec.ts"
 
 const encoder = new TextEncoder()
@@ -15,7 +17,11 @@ const installs = (spec: Spec): ReadonlyArray<string> =>
     : []
 
 const copies = (spec: Spec): ReadonlyArray<string> =>
-  Array.map(Record.toEntries(spec.files), ([path, content]) => `COPY <<"TETHER_FILE" ${path}\n${content}\nTETHER_FILE`)
+  Array.map(
+    Record.toEntries(spec.files),
+    ([path, content]) =>
+      `RUN mkdir -p "$(dirname ${quote(path)})" && echo ${Base64.encode(content)} | base64 -d > ${quote(path)}`
+  )
 
 const envs = (spec: Spec): ReadonlyArray<string> =>
   Array.map(Record.toEntries(spec.env), ([name, value]) => `ENV ${name}=${JSON.stringify(value)}`)
@@ -23,7 +29,6 @@ const envs = (spec: Spec): ReadonlyArray<string> =>
 export const dockerfile = (spec: Spec): string =>
   Array.join(
     [
-      "# syntax=docker/dockerfile:1",
       `FROM ${spec.from}`,
       ...installs(spec),
       ...copies(spec),
@@ -77,7 +82,7 @@ const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>)
 const attachWith = (binary: string) => (name: SandboxName, command: ReadonlyArray<string>) =>
   Effect.succeed([binary, "exec", "-i", name, ...command])
 
-export const cli = Effect.fnUntraced(function* (binary: string) {
+export const cli = Effect.fnUntraced(function* (binary: string, env: Readonly<Record<string, string>> = {}) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
   return Effect.fnUntraced(
@@ -87,8 +92,8 @@ export const cli = Effect.fnUntraced(function* (binary: string) {
           binary,
           args,
           Option.match(stdin, {
-            onNone: () => ({}),
-            onSome: (text) => ({ stdin: Stream.make(encoder.encode(text)) })
+            onNone: () => ({ env, extendEnv: true }),
+            onSome: (text) => ({ env, extendEnv: true, stdin: Stream.make(encoder.encode(text)) })
           })
         )
       )
@@ -119,6 +124,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
     Runtime,
     Effect.gen(function* () {
       const docker = yield* cli(binary)
+      const classic = yield* cli(binary, { DOCKER_BUILDKIT: "0" })
 
       const ensureNetwork = Effect.fn("DockerRuntime.ensureNetwork")(function* () {
         const found = yield* docker(["network", "inspect", egress.network], Option.none())
@@ -160,7 +166,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
 
       const ensureGate = Effect.fn("DockerRuntime.ensureGate")(function* () {
         const found = yield* docker(
-          ["inspect", "-f", '{{index .Config.Labels "tether.gate"}}|{{.State.Running}}', egress.gate],
+          ["container", "inspect", "-f", '{{index .Config.Labels "tether.gate"}}|{{.State.Running}}', egress.gate],
           Option.none()
         )
         if (found.exitCode === 0 && String.trim(found.stdout) === `${gateTarget(egress)}|true`) return
@@ -174,14 +180,14 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
         const found = yield* docker(["image", "inspect", tag], Option.none())
         if (found.exitCode === 0) return { built: false }
 
-        const built = yield* docker(["build", "-t", tag, "-"], Option.some(dockerfile(spec)))
+        const built = yield* classic(["build", "-q", "-t", tag, "-"], Option.some(dockerfile(spec)))
         yield* succeed(`build image ${tag}`, built)
 
         return { built: true }
       })
 
       const find = Effect.fn("DockerRuntime.find")(function* (name: SandboxName) {
-        const result = yield* docker(["inspect", "-f", inspectFormat, name], Option.none())
+        const result = yield* docker(["container", "inspect", "-f", inspectFormat, name], Option.none())
 
         return result.exitCode === 0 ? parseFound(result.stdout, egress.network) : Option.none()
       })
