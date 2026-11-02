@@ -115,88 +115,91 @@ const step = (name: string, start: number, ms: number, overrides: Partial<StepVi
 
 const transcript = (start: number, ms: number) =>
   JSON.stringify({
-    text: "Reproduced with a failing test; total() now sums integer cents.",
-    cost: 0.0159,
-    transcript: [
-      {
-        role: "user",
-        text: "SHOP-504103: Mid-month upgrade in February charged the wrong amount",
-        tool: "",
-        failed: false,
-        at: start,
-        ms: 0
-      },
-      { role: "model turn", text: "", tool: "", failed: false, at: start + ms * 0.02, ms: ms * 0.12 },
-      {
-        role: "tool call",
-        text: '{\n  "path": "/work/repo/src/proration.ts"\n}',
-        tool: "read",
-        failed: false,
-        at: start + ms * 0.14,
-        ms: ms * 0.02
-      },
-      {
-        role: "tool result",
-        text: "export const DAYS_IN_PERIOD = 30",
-        tool: "read",
-        failed: false,
-        at: start + ms * 0.16,
-        ms: 0
-      },
-      { role: "model turn", text: "", tool: "", failed: false, at: start + ms * 0.17, ms: ms * 0.15 },
-      {
-        role: "tool call",
-        text: '{\n  "path": "/work/repo/test/billing.test.ts"\n}',
-        tool: "edit",
-        failed: false,
-        at: start + ms * 0.32,
-        ms: ms * 0.02
-      },
-      { role: "tool result", text: "edited", tool: "edit", failed: false, at: start + ms * 0.34, ms: 0 },
-      {
-        role: "tool call",
-        text: '{\n  "command": "cd /work/repo && bun test"\n}',
-        tool: "bash",
-        failed: false,
-        at: start + ms * 0.35,
-        ms: ms * 0.08
-      },
-      {
-        role: "tool result",
-        text: "1 fail: expected 4250, got 3967",
-        tool: "bash",
-        failed: true,
-        at: start + ms * 0.43,
-        ms: 0
-      },
-      { role: "model turn", text: "", tool: "", failed: false, at: start + ms * 0.44, ms: ms * 0.18 },
-      {
-        role: "tool call",
-        text: '{\n  "path": "/work/repo/src/proration.ts"\n}',
-        tool: "edit",
-        failed: false,
-        at: start + ms * 0.62,
-        ms: ms * 0.02
-      },
-      { role: "tool result", text: "edited", tool: "edit", failed: false, at: start + ms * 0.64, ms: 0 },
-      {
-        role: "tool call",
-        text: '{\n  "command": "cd /work/repo && bun test"\n}',
-        tool: "bash",
-        failed: false,
-        at: start + ms * 0.65,
-        ms: ms * 0.07
-      },
-      { role: "tool result", text: "13 pass", tool: "bash", failed: false, at: start + ms * 0.72, ms: 0 },
-      {
-        role: "assistant",
-        text: "The divisor is always 30; February has 28 days.",
-        tool: "",
-        failed: false,
-        at: start + ms * 0.73,
-        ms: ms * 0.25
-      }
-    ]
+    _tag: "answered",
+    answer: {
+      text: "Reproduced with a failing test; total() now sums integer cents.",
+      cost: 0.0159,
+      transcript: [
+        {
+          role: "user",
+          text: "SHOP-504103: Mid-month upgrade in February charged the wrong amount",
+          tool: "",
+          failed: false,
+          at: start,
+          ms: 0
+        },
+        { role: "model turn", text: "", tool: "", failed: false, at: start + ms * 0.02, ms: ms * 0.12 },
+        {
+          role: "tool call",
+          text: '{\n  "path": "/work/repo/src/proration.ts"\n}',
+          tool: "read",
+          failed: false,
+          at: start + ms * 0.14,
+          ms: ms * 0.02
+        },
+        {
+          role: "tool result",
+          text: "export const DAYS_IN_PERIOD = 30",
+          tool: "read",
+          failed: false,
+          at: start + ms * 0.16,
+          ms: 0
+        },
+        { role: "model turn", text: "", tool: "", failed: false, at: start + ms * 0.17, ms: ms * 0.15 },
+        {
+          role: "tool call",
+          text: '{\n  "path": "/work/repo/test/billing.test.ts"\n}',
+          tool: "edit",
+          failed: false,
+          at: start + ms * 0.32,
+          ms: ms * 0.02
+        },
+        { role: "tool result", text: "edited", tool: "edit", failed: false, at: start + ms * 0.34, ms: 0 },
+        {
+          role: "tool call",
+          text: '{\n  "command": "cd /work/repo && bun test"\n}',
+          tool: "bash",
+          failed: false,
+          at: start + ms * 0.35,
+          ms: ms * 0.08
+        },
+        {
+          role: "tool result",
+          text: "1 fail: expected 4250, got 3967",
+          tool: "bash",
+          failed: true,
+          at: start + ms * 0.43,
+          ms: 0
+        },
+        { role: "model turn", text: "", tool: "", failed: false, at: start + ms * 0.44, ms: ms * 0.18 },
+        {
+          role: "tool call",
+          text: '{\n  "path": "/work/repo/src/proration.ts"\n}',
+          tool: "edit",
+          failed: false,
+          at: start + ms * 0.62,
+          ms: ms * 0.02
+        },
+        { role: "tool result", text: "edited", tool: "edit", failed: false, at: start + ms * 0.64, ms: 0 },
+        {
+          role: "tool call",
+          text: '{\n  "command": "cd /work/repo && bun test"\n}',
+          tool: "bash",
+          failed: false,
+          at: start + ms * 0.65,
+          ms: ms * 0.07
+        },
+        { role: "tool result", text: "13 pass", tool: "bash", failed: false, at: start + ms * 0.72, ms: 0 },
+        {
+          role: "assistant",
+          text: "The divisor is always 30; February has 28 days.",
+          tool: "",
+          failed: false,
+          at: start + ms * 0.73,
+          ms: ms * 0.25
+        }
+      ]
+    }
   })
 
 const t0 = now - minutes(41)

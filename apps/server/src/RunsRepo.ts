@@ -58,7 +58,7 @@ const failure = (action: string) => (error: { readonly message: string }) =>
 const runColumns = `r.id, r.workflow, r.trigger, r.status, r.input::text as input, r.output::text as output, r.error, r.trace_id,
   r.started_at, r.ended_at,
   (select count(*)::int from tether_steps s where s.run_id = r.id) as steps,
-  (select sum((s.output->>'cost')::float) from tether_steps s where s.run_id = r.id and s.name like 'agent%') as cost,
+  (select sum(coalesce(s.output->'answer'->>'cost', s.output->>'cost')::float) from tether_steps s where s.run_id = r.id and s.name like 'agent%') as cost,
   (select count(*)::int from tether_events e where e.run_id = r.id and e.kind = 'resumed') as resumes,
   (select e.kind || ': ' || e.detail from tether_events e where e.run_id = r.id order by e.at desc, e.id desc limit 1) as latest`
 

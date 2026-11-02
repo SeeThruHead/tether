@@ -106,6 +106,36 @@ const withRepo = <A, E>(effect: Effect.Effect<A, E, RunsRepo | WorkflowEngine.Wo
   )
 
 describe("the run log", () => {
+  it.effect("adds up model spend from agent steps, whose cost sits under answer", () =>
+    Effect.gen(function* () {
+      const id = `spend-${yield* Random.nextIntBetween(0, 1_000_000_000)}`
+      const agentStep = (name: string, output: unknown) => ({
+        runId: id,
+        name,
+        status: "done" as const,
+        ms: 10,
+        detail: "",
+        output,
+        traceId: "",
+        spanId: "",
+        startedAt: 0
+      })
+      const found = yield* withRepo(
+        Effect.gen(function* () {
+          const repo = yield* RunsRepo
+          yield* repo.start({ id, workflow: "Review", trigger: "cli", input: { requestId: id }, traceId: "" })
+          yield* repo.step(agentStep("agent 1", { _tag: "answered", answer: { cost: 1.25, turns: 3 } }))
+          yield* repo.step(agentStep("agent 1 after wait 1", { _tag: "answered", answer: { cost: 0.5, turns: 1 } }))
+          yield* repo.step(agentStep("agent 2", { _tag: "outOfTokens", detail: "limit", retryInMs: 10 }))
+          yield* repo.step(agentStep("install", { cost: 99 }))
+          return yield* repo.find(id)
+        })
+      )
+
+      expect(Option.map(found, ({ run }) => run.cost)).toEqual(Option.some(1.75))
+    })
+  )
+
   it.effect("refuses a query it cannot run, says whether a run is still open, and drops a repeated message", () =>
     Effect.gen(function* () {
       const id = `units-${yield* Random.nextIntBetween(0, 1_000_000_000)}`

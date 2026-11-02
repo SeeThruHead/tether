@@ -61,8 +61,13 @@ const text = (value: unknown): string => (Predicate.isString(value) ? value : ""
 
 const number = (value: unknown): number => (Predicate.isNumber(value) ? value : 0)
 
+const agentOutput = (step: StepView): unknown => {
+  const output = json(step.output)
+  return field(output, "_tag") === "answered" ? field(output, "answer") : output
+}
+
 export const transcriptOf = (step: StepView): ReadonlyArray<Turn> => {
-  const turns = field(json(step.output), "transcript")
+  const turns = field(agentOutput(step), "transcript")
   return Array.isArray(turns)
     ? turns.map((turn) => ({
         role: text(field(turn, "role")),
@@ -78,7 +83,7 @@ export const transcriptOf = (step: StepView): ReadonlyArray<Turn> => {
 export const stdoutOf = (step: StepView): string => text(field(json(step.output), "stdout"))
 
 export const costOf = (step: StepView): number | null => {
-  const cost = field(json(step.output), "cost")
+  const cost = field(agentOutput(step), "cost")
   return Predicate.isNumber(cost) ? cost : null
 }
 
