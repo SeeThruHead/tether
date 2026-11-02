@@ -1,0 +1,42 @@
+---
+title: Attempts
+sidebar_position: 2
+---
+
+# Attempts
+
+The attempt is the unit this whole system is built on. Every time a step's body runs, that's an attempt, and it's kept.
+
+## The record
+
+| Field | Meaning |
+| --- | --- |
+| `n` | 1, 2, 3… within the step |
+| `reason` | `first`, `retry` (the policy tried again), `restart` (the process died and the engine re-ran it), `after wait` (resumed after a durable clock, such as running out of tokens) |
+| `scheduledAt` | When it was due. The time before `startedAt` is queued time |
+| `startedAt`, `endedAt` | When it actually ran |
+| `boot` | Which server process ran it |
+| `outcome` | `success` with output; `accepted` with output and a note; `failure` with a full [failure](#failures); `interrupted` with who stopped it; or `pending` |
+| `nextRetryAt` | Set when it failed and another attempt is scheduled; the countdown reads from it |
+| `heartbeat` | Last sign of life from a long attempt, with what it said ("row 24,400 of 40,000") |
+
+## Failures
+
+A failure keeps Effect's full picture, not just its message:
+
+| Field | From Effect |
+| --- | --- |
+| `tag` | The error's `_tag` (`ForgeError`, `RateLimited`) or the defect's class (`TypeError`) |
+| `kind` | `failure` (typed, in the error channel), `defect` (`Effect.die`, a bug), `interrupt` |
+| `retryable` | What the step's policy decided |
+| `message`, `detail` | The message, plus structured fields (status, body, exit code, stderr) |
+| `cause` | The next failure in the `Cause` chain |
+| `stack` | The stack trace, collapsed by default |
+
+## Where Temporal stops and this keeps going
+
+Temporal records one Scheduled, one Started (with the final attempt number) and one Completed per activity, and holds only the last failure while it's pending. This model keeps every attempt. Storage is one row per attempt, with the output and failure as JSON, so a step that retried five times costs five rows.
+
+## For tether specifically
+
+Today `tether_steps` is keyed by `(run_id, name)`, and every attempt overwrites the one before. Adopting this model means adding a `tether_attempts` table and having `step()` save its input. The Effect journal can't stand in: its activity messages hold `{name, attempt}` and a result, with no input and no timestamps.

@@ -1,0 +1,20 @@
+---
+title: Run page
+sidebar_position: 1
+---
+
+# Run page
+
+From top to bottom:
+
+1. **Back link and breadcrumb**: runs, then this run's workflow.
+2. **[Run header](/components/run-header)**: status, title, actions, current details, facts, input and result.
+3. **[Stuck banner](/components/banners-and-actions)**, when one applies.
+4. **Pending cards**, one per step that's retrying or long-running.
+5. **[Timeline](/components/timeline)**, with the drawer opening under the selected lane.
+6. **[History](/components/history)**: Events, By step, JSON.
+7. **[Relationships](/components/relationships)**, when the run has a parent or children.
+
+The [overview](/) shows 2, 5 and 6 together on the Review run.
+
+Temporal spreads the same information over eleven tabs: Workers, Pending Activities, Call Stack, Queries, Metadata, Search Attributes and Memo among them. Here, pending work goes at the top, because it's what someone opening a live run came to see. Everything else is attached to the step it belongs to.

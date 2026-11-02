@@ -1,0 +1,26 @@
+---
+title: Stuck runs
+sidebar_position: 2
+---
+
+# Stuck runs
+
+Every way an Effect run stops moving, how the UI recognises it, and what the banner says. A banner is shown only when the state has lasted long enough to matter.
+
+| State | Recognised by | Banner | Actions |
+| --- | --- | --- | --- |
+| No process holds it | The run's boot stopped heartbeating and no newer boot has claimed it | "No process holds this run" | Server logs |
+| Retrying | The latest attempt failed, with `nextRetryAt` set | "*step* is retrying: attempt N of M in T" | Retry now, Pause retries |
+| Retries exhausted | The last attempt failed and no more are allowed | "*step* failed after N attempts" | Retry from this step |
+| Queued too long | A step scheduled with no `startedAt`, past a threshold | "*step* has waited T for a process" | — |
+| Durable wait | A clock is set | Calm: "Waiting until T for *summary*" | — |
+| Deferred unanswered | A deferred has been awaited longer than expected | "Waiting T for *summary*" | Send a message |
+| Out of tokens (Pi Durable) | An agent attempt failed with `OutOfTokens` and a clock is set | "Out of model tokens until T" | — |
+| Defect loop | The same defect on two or more attempts in a row | "The same bug on every attempt: *tag*" | Pause retries |
+| Interrupt pending | Interrupt requested, but steps haven't stopped | "Interrupt requested by *who*" | — |
+| Suspended | Status suspended | "Suspended since T" | Resume |
+
+Temporal's equivalents are "No workers polling", "Workflow Worker Unhandled Failure" and "Bad Search Attributes". tether adds its own on top:
+- the box won't start;
+- the ward has refused the same call three times;
+- a review has had no comment within its check-in window.

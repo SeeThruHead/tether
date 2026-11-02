@@ -1,0 +1,36 @@
+---
+title: Retries
+sidebar_position: 1
+---
+
+import { Specimen } from "@site/src/components/Basics"
+import { Timeline } from "@site/src/components/Timeline"
+import { PendingCard } from "@site/src/components/Attempts"
+import { pendingRetry, pendingNow } from "@site/src/data/fixtures"
+
+# Retries
+
+A retry is the most common thing a workflow does that a person wants to understand. Three questions, three places:
+
+| Question | Where it's answered |
+| --- | --- |
+| Is it retrying right now, and when is the next attempt? | Status Retrying; the pending card's countdown; the banner |
+| What went wrong each time? | The attempt list; the failure chain on the pending card |
+| How much time did retries cost? | The dashed gaps on the timeline; the step's duration column |
+
+<Specimen label="Still retrying: four attempts, four different failures, the next one due">
+  <Timeline groups={[pendingRetry]} range={{ start: pendingRetry.start, end: pendingNow + 8000 }} now={pendingNow} selected="charge" />
+  <div style={{ height: 12 }} />
+  <PendingCard group={pendingRetry} now={pendingNow} />
+</Specimen>
+
+## Recoverable and not
+
+The fake world used in the study sorted every fault one way or the other. A step's policy should make the same split, and the UI shows what the policy decided on every failure (the "retryable" chip).
+
+| Retry | Don't retry |
+| --- | --- |
+| Timeouts, reset or refused connections, DNS failures | 400, 401, 403, 404, 409, 422 |
+| 500, 502, 503, 504 | Invalid input, a declined card |
+| 429, waiting as long as `Retry-After` asks | A step that changes the world without an idempotency key |
+| A defect, a few times, in case it was transient | |

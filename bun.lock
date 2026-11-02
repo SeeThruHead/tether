@@ -131,6 +131,23 @@
         "vitest": "5.0.5",
       },
     },
+    "apps/workflow-design": {
+      "name": "@tether/workflow-design",
+      "dependencies": {
+        "@docusaurus/core": "3.10.2",
+        "@docusaurus/preset-classic": "3.10.2",
+        "@mdx-js/react": "3.1.1",
+        "clsx": "2.1.1",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+      },
+      "devDependencies": {
+        "@docusaurus/module-type-aliases": "3.10.2",
+        "@docusaurus/tsconfig": "3.10.2",
+        "@docusaurus/types": "3.10.2",
+        "typescript": "7.0.2",
+      },
+    },
     "apps/world": {
       "name": "@tether/world",
       "dependencies": {
@@ -1329,6 +1346,8 @@
     "@tether/server": ["@tether/server@workspace:apps/server"],
 
     "@tether/ward": ["@tether/ward@workspace:packages/ward"],
+
+    "@tether/workflow-design": ["@tether/workflow-design@workspace:apps/workflow-design"],
 
     "@tether/world": ["@tether/world@workspace:apps/world"],
 

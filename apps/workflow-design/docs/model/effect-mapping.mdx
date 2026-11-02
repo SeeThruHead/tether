@@ -1,0 +1,26 @@
+---
+title: Effect, mapped
+sidebar_position: 3
+---
+
+# Effect, mapped
+
+Every building block of `effect/workflow`, what the engine records for it, and how it looks.
+
+| Effect | Recorded as | Looks like |
+| --- | --- | --- |
+| `Activity.make` | A group of kind `activity`, with its input and policy | ▸ lane, one segment per attempt |
+| A typed failure (`Effect.fail`) | Attempt outcome `failure`, `kind: failure` | Red segment; failure panel with tag and cause |
+| A defect (`Effect.die`) | Attempt outcome `failure`, `kind: defect` | Red segment; "defect (a bug)" chip and the stack open by default |
+| `Activity.retry`, `CurrentAttempt` | A new attempt with `reason: retry`, and `nextRetryAt` on the one before | Dashed orange gap between segments, attempt numbers, the pending card while waiting |
+| An activity re-run after its process died | A new attempt with `reason: restart` on a new boot | Purple interrupted segment, a red "no process" band, then the next attempt |
+| `DurableClock.sleep` | A group of kind `clock` | ◷ amber lane, labelled with what it waits for |
+| `DurableDeferred` and its token | A group of kind `deferred`; completing it adds an event | ◇ amber striped lane until answered, and a marker when it is |
+| `DurableDeferred.raceAll` with a clock | Both groups, and the winner noted on the parent | Two lanes; the loser ends with "lost the race" |
+| `Activity.raceAll` | One group per contender; the losers' outcome is `interrupted` by "lost the race" | Losers in purple, never red |
+| `Workflow.withCompensation` | A group of kind `compensation`, with `compensates` | ↺ teal lane, drawn after the failure, linked to the step it undoes |
+| `engine.interrupt` | Event "interrupt requested", then attempts ending `interrupted` | Purple; run status Interrupted; compensations follow |
+| `Workflow.suspend` / `resume` | Status `suspended` and events for both | Slate band across the timeline while suspended |
+| `DurableQueue` | A group of kind `queue` per item | ☰ lanes; queued time dotted until a worker takes the item |
+| A child workflow | A group of kind `child`, linked by id | ⧉ lane; the relationships tree |
+| Server restart, journal replay | A new entry in `boots`; a "resumed" event | Red band across every lane for the gap; later attempts show the new boot |

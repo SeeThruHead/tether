@@ -1,0 +1,58 @@
+---
+title: Principles
+sidebar_position: 1
+---
+
+# Principles
+
+Seven rules. Each comes from something Temporal's UI does well, or something it gets wrong.
+
+## 1. Every attempt is visible, forever
+
+Temporal keeps only an activity's last failure. Once it succeeds, the attempts that failed before it are gone, and history says "Attempt 4" with no word on what attempts 1 to 3 hit.
+
+![After success Temporal shows only the final attempt](/img/temporal/attempts-lost.png)
+
+Here, every attempt is a record with its own start, end, process, outcome and error, kept after the step succeeds. A step that passed on its fourth try shows three failures and why each happened. This is the one place this system is designed to beat Temporal, not just match it.
+
+## 2. A stuck run says why, in words, at the top
+
+Temporal's best feature is the banner that turns a silent "Running" into "No workers polling the payments queue", with a link to what to do.
+
+![Temporal's no-worker banner](/img/temporal/no-worker.png)
+
+Every way an Effect run can stall gets a banner: no process holds it, a step is retrying, it's out of tokens, the box won't start, the ward keeps refusing a call, a deferred has had no answer for longer than expected. See [stuck runs](/patterns/stuck-runs).
+
+## 3. Waiting, queued, running and retrying look different
+
+Temporal draws time spent waiting for a worker dark and time spent running bright, so a backed-up queue is obvious. It also puts a red-to-green gradient across an activity that retried.
+
+![Queued time in dark, running time in bright](/img/temporal/queued-vs-running.png)
+
+This system splits a step's life into those states and draws each its own way, always with a shape or pattern alongside the colour: queued is dotted, running is solid, waiting to retry is a dashed gap, and pending is striped. See [timeline](/components/timeline).
+
+## 4. One click from a bar to everything about it
+
+Clicking a lane in Temporal opens every event in the group with all its fields and payloads. Nothing here is a one-line summary that can't be opened. A lane opens:
+- its input;
+- its retry policy;
+- each attempt, with its output or its full failure (tag, message, kind, cause chain, stack);
+- the waits between attempts.
+
+## 5. Name things the way Effect names them
+
+Temporal can't tell a compensation from any other activity, or a race's losers from steps that failed. Effect knows: `withCompensation`, `raceAll`, an interrupt, a defect as opposed to a typed failure. Each gets its own glyph, colour and words.
+
+## 6. A failure the workflow accepted is not a success
+
+tether's console today shows `typecheck: exit 1` as a green "done", because the workflow chose to carry on. That's wrong in a way Temporal never is. "Done, with failure" is its own status, in amber.
+
+## 7. Dense, but never cramped
+
+This is a tool for people debugging, often under pressure. Monospace is for ids, times and payloads, and proportional type is for words. Rows are 26px. Two themes are first-class, and every pair of colours passes AA contrast in both. Temporal is dense too, but it often spends that density on raw protobuf field names (`TASK_QUEUE_KIND_NORMAL`). Here every field has a plain label.
+
+## What we leave out
+
+- Temporal's raw event vocabulary (Workflow Task Scheduled, Started, Completed) is engine plumbing. It goes in the JSON view, not the main history.
+- Rotated axis labels, and timestamps on every row in full. Times show as clock time, with the date once in the header.
+- A tab per concept: Temporal has eleven. Here there are three views (timeline, events, by step), and everything else hangs off the thing it belongs to.

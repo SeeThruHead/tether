@@ -1,0 +1,26 @@
+---
+title: History
+sidebar_position: 6
+---
+
+import { Specimen } from "@site/src/components/Basics"
+import { History } from "@site/src/components/Run"
+import { review, now } from "@site/src/data/fixtures"
+
+# History
+
+The run as numbered events, in three views:
+- **Events**: one row per event, with the step and its single most useful field inline. Opening a row shows every field, and the number links to the event.
+- **By step**: one row per step.
+- **JSON**: the journal.
+
+<Specimen label="Click a row to open it; switch views with the tabs">
+  <History run={review} now={now} />
+</Specimen>
+
+## Rules
+
+- Failed attempts, server restarts and interrupts get a red tint. Accepted failures are amber; waits, amber text.
+- The inline field is chosen per event kind: a failure shows its tag and message; a success, its result; an attempt start, its number, reason and process.
+- Event numbers are permanent. A link to `#event-12` always reaches the same event.
+- The engine's own bookkeeping (task scheduling, replays) isn't in Events. It can be seen in JSON.

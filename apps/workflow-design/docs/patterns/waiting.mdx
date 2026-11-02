@@ -1,0 +1,14 @@
+---
+title: Durable waits
+sidebar_position: 4
+---
+
+# Durable waits
+
+Clocks and deferreds are the calm states: the run is parked on purpose, costs nothing, and will carry on by itself. They must never look like a problem.
+
+- **A clock** (`DurableClock.sleep`) is an amber ◷ lane labelled with its summary ("Out of tokens, resume when the limit resets"), with the time it fires. While waiting, the run is **Waiting** and the banner counts down calmly.
+- **A deferred** (`DurableDeferred`) is an amber ◇ lane, striped until it's answered. When something completes it (a message, a webhook, a token), an event records who and what, and the lane ends with a marker.
+- **A race between a deferred and a clock** ("wait for review, or give up after 24h") is two lanes. Whichever loses ends with "lost the race", in purple, not red.
+
+The current-details strip carries the human version of the wait: "Waiting for a comment, a merge or a close on PR #41. 3 check-ins left, next in 22h."
