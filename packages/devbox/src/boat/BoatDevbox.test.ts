@@ -1,7 +1,7 @@
-import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { Duration, Effect, Fiber, Layer, Option, Ref, String as Str } from "effect"
-import { TestClock, TestCrypto } from "effect/testing"
+import { SecureRandom } from "effect/crypto"
+import { TestClock } from "effect/testing"
 import { Devbox } from "../Devbox.ts"
 import { BoxId, BoxName, SshPublicKey } from "../Ids.ts"
 import { BoatApi } from "./BoatApi.ts"
@@ -13,7 +13,7 @@ const timings = { pollEvery: Duration.seconds(1), startWithin: Duration.seconds(
 
 const TestDevbox = makeBoatDevbox(timings).pipe(
   Layer.provide(BoatApi.layerNoDeps),
-  Layer.provide(TestCrypto.layer(1).pipe(Layer.provide(BunServices.layer))),
+  Layer.provide(SecureRandom.layerWebCrypto),
   Layer.provideMerge(simulatedBoat)
 )
 

@@ -1,4 +1,5 @@
-import { Crypto, Duration, Effect, Layer, Option, Schedule } from "effect"
+import { Duration, Effect, Layer, Option, Schedule } from "effect"
+import { SecureRandom } from "effect/crypto"
 import {
   type Box,
   BoxFailed,
@@ -91,9 +92,9 @@ export const makeBoatDevbox = (timings: BoatTimings) =>
     Devbox,
     Effect.gen(function* () {
       const api = yield* BoatApi
-      const crypto = yield* Crypto.Crypto
+      const random = yield* SecureRandom.SecureRandom
 
-      const idempotencyKey = crypto.randomUUIDv7().pipe(Effect.orDie)
+      const idempotencyKey = random.uuidV7()
 
       const get = Effect.fn("BoatDevbox.get")(function* (id: BoxId) {
         yield* Effect.annotateCurrentSpan({ "box.id": id })

@@ -100,6 +100,7 @@ Runtime.run(
       body: view(model, h)
     }),
     subscriptions,
+    devTools: { show: "Development", Message, excludeFromHistory: ["Ticked"] },
     container: document.getElementById("app"),
     resources: Protocol
   })

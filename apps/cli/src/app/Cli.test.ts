@@ -16,14 +16,15 @@ import {
   String as Str
 } from "effect"
 import { Command } from "effect/cli"
-import { ChildProcessSpawner } from "effect/process"
-import { TestClock, TestConsole, TestCrypto } from "effect/testing"
+import { SecureRandom } from "effect/crypto"
+import { ChildProcessSpawner, type CommandLine } from "effect/process"
+import { TestClock, TestConsole } from "effect/testing"
 import { Ssh } from "../features/ssh/Ssh.ts"
 import { causeMessage, describeBox, Failed, makeTether, version } from "./Cli.ts"
 
 const timings = { pollEvery: Duration.seconds(1), startWithin: Duration.seconds(30), stopWithin: Duration.seconds(30) }
 
-type Spawned = { readonly command: string; readonly args: ReadonlyArray<string> }
+type Spawned = { readonly command: string; readonly args: ReadonlyArray<CommandLine.Word> }
 
 const run = Effect.fnUntraced(function* (
   args: ReadonlyArray<string>,
@@ -41,10 +42,7 @@ const run = Effect.fnUntraced(function* (
   })
   const env = { XDG_STATE_HOME: state, HOME: path.join(state, "home"), ...options.env }
   const services = Layer.mergeAll(
-    makeBoatDevbox(timings).pipe(
-      Layer.provide(BoatApi.layerNoDeps),
-      Layer.provide(TestCrypto.layer(7).pipe(Layer.provide(BunServices.layer)))
-    ),
+    makeBoatDevbox(timings).pipe(Layer.provide(BoatApi.layerNoDeps), Layer.provide(SecureRandom.layerWebCrypto)),
     Ssh.layer.pipe(Layer.provide(spawner))
   ).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))))
 

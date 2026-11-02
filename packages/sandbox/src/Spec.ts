@@ -1,6 +1,5 @@
 import { Array, Effect, Order, Record, String } from "effect"
-import { Crypto } from "effect/Crypto"
-import { Hex } from "effect/encoding"
+import { Digest } from "effect/crypto"
 
 export type Spec = {
   readonly from: string
@@ -48,8 +47,8 @@ export const canonical = (spec: Spec): string =>
   JSON.stringify({ ...spec, env: entries(spec.env), files: entries(spec.files) })
 
 export const hash = Effect.fn("Spec.hash")(function* (spec: Spec) {
-  const crypto = yield* Crypto
-  const digest = yield* crypto.digest("SHA-256", new TextEncoder().encode(canonical(spec)))
+  const digest = yield* Digest.Digest
+  const hex = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(canonical(spec)))
 
-  return String.slice(0, 16)(Hex.encode(digest))
+  return String.slice(0, 16)(hex)
 })

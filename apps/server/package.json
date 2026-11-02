@@ -11,18 +11,18 @@
     "server": "bun tools/server.ts"
   },
   "dependencies": {
-    "@effect/platform-bun": "4.0.7",
-    "@effect/sql-pg": "4.0.7",
+    "@effect/platform-bun": "4.1.2",
+    "@effect/sql-pg": "4.1.2",
     "@tether/agent": "workspace:*",
     "@tether/api": "workspace:*",
     "@tether/box": "workspace:*",
     "@tether/sandbox": "workspace:*",
     "@tether/ward": "workspace:*",
-    "effect": "4.0.7"
+    "effect": "4.1.2"
   },
   "devDependencies": {
     "@effect/tsgo": "0.63.0",
-    "@effect/vitest": "4.0.7",
+    "@effect/vitest": "4.1.2",
     "@tether/lint": "workspace:*",
     "@tether/world": "workspace:*",
     "@types/bun": "1.4.4",

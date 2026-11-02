@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Option, Schema, String } from "effect"
-import { Crypto } from "effect/Crypto"
+import { SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 
 const encodeJson = (value: unknown) =>
@@ -110,7 +110,7 @@ export class RunsRepo extends Context.Service<
     RunsRepo,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const boot = yield* (yield* Crypto).randomUUIDv4()
+      const boot = yield* (yield* SecureRandom.SecureRandom).uuidV4()
 
       yield* sql`create table if not exists tether_runs (
         id text primary key,

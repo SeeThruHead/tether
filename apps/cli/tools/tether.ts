@@ -1,4 +1,5 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
+import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { BoatApi, BoatDevbox } from "@tether/devbox"
 import { Console, Effect, Layer } from "effect"
 import { CliError, Command } from "effect/cli"
@@ -14,7 +15,7 @@ BunRuntime.runMain(
   Command.run(makeTether(services), { version }).pipe(
     Effect.tapError(report),
     Effect.tapDefect((defect) => Console.error(defect)),
-    Effect.provide(BunServices.layer)
+    Effect.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layerSecureRandom))
   ),
   { disableErrorReporting: true }
 )

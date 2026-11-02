@@ -81,6 +81,14 @@ const testLayer = wardLayer.pipe(
 
 const bunInit = (proxy: string, ca: string): BunFetchRequestInit => ({ proxy, tls: { ca } })
 
+const asPropfind = (base: typeof globalThis.fetch): typeof globalThis.fetch =>
+  Object.assign(
+    (...[input, init]: Parameters<typeof globalThis.fetch>) => base(input, { ...init, method: "PROPFIND" }),
+    {
+      preconnect: base.preconnect
+    }
+  )
+
 const through = (proxy: string, ca: string) =>
   Effect.fnUntraced(
     function* (request: HttpClientRequest.HttpClientRequest) {
@@ -153,6 +161,32 @@ describe("Ward", () => {
       expect(call?.url).toBe("https://api.github.com/user")
       expect(call?.headers["authorization"]).toBe("token real")
       expect(call?.headers["proxy-authorization"]).toBeUndefined()
+    }).pipe(Effect.scoped, Effect.provide(testLayer))
+  )
+
+  it.live("refuses to forward an allowed call whose method is not an HTTP method it knows", () =>
+    Effect.gen(function* () {
+      const ward = yield* Ward
+      const proxy = yield* ward.admit({
+        box: "box-2",
+        token: token("odd"),
+        policy: Policy.make<undefined>({
+          intercept: ["api.github.com"],
+          tunnel: [],
+          rules: [Policy.allow(() => true)]
+        }),
+        context: undefined,
+        credentials: []
+      })
+      const response = yield* through(
+        proxy,
+        ward.authority
+      )(HttpClientRequest.get("https://api.github.com/files")).pipe(
+        Effect.provideService(FetchHttpClient.Fetch, asPropfind(yield* FetchHttpClient.Fetch))
+      )
+
+      expect([response.status, response.text]).toEqual([405, "ward: PROPFIND is not an HTTP method the ward forwards"])
+      expect(yield* Ref.get(yield* Calls)).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 

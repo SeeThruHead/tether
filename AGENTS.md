@@ -104,6 +104,11 @@ pre-push runs the affected tests.
   close ends it). The shared loop is `pullLoop` in `workflows/Change.ts`.
 - `deploy/homelab/Dockerfile` is the server image; `.gitea/workflows/server.yml` publishes it on a push to main and pins
   its digest in the homelab repo's `tether` stack on ubuntu-docker, which deploys it.
+- `apps/console`: the run console, a Foldkit app (`bun run --cwd apps/console dev`, port 5180, proxying its RPC
+  socket to the server on 7700). In dev it shows Foldkit's DevTools panel (the DEV badge) and runs the DevTools MCP
+  relay on loopback; `.mcp.json` starts `@foldkit/devtools-mcp`, whose `foldkit_*` tools read the Model and Message
+  history of a console open in a browser tab and dispatch Messages. The clock's `Ticked` is kept out of history.
+  Production builds contain neither the panel nor the relay.
 - `apps/design`: the console's design system as a Docusaurus site (`bun run --cwd apps/design start`, port 3210). Its
   live examples are the console's Storybook stories, built by `bun run --cwd apps/console design:examples`.
 - `apps/demo`: the ward demo. `src/boxes.ts` and `src/policies.ts` show composing specs and policies;

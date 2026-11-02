@@ -17,7 +17,7 @@ import {
   type Scope,
   Stream
 } from "effect"
-import { HttpBody, HttpClient, HttpClientRequest, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpBody, HttpClient, HttpClientRequest, HttpMethod, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 import type { NetAddress } from "effect/net"
 import { Socket } from "effect/socket"
@@ -97,10 +97,15 @@ export class Ward extends Context.Service<
 
         const record = (decision: Decision) => PubSub.publish(published, decision)
 
-        const forward = (request: HttpServerRequest.HttpServerRequest, call: Call, gate: Gate) =>
+        const forward = (
+          request: HttpServerRequest.HttpServerRequest,
+          method: HttpMethod.HttpMethod,
+          call: Call,
+          gate: Gate
+        ) =>
           client
             .execute(
-              HttpClientRequest.make(request.method)(`https://${call.host}${request.url}`, {
+              HttpClientRequest.make(method)(`https://${call.host}${request.url}`, {
                 headers: Exchange.outbound(request.headers, gate.credential(call.host)),
                 body:
                   call.body.length === 0
@@ -140,8 +145,11 @@ export class Ward extends Context.Service<
             return Exchange.denial(call, verdict.message)
           }
 
+          const method = request.method
+          if (!HttpMethod.isHttpMethod(method))
+            return HttpServerResponse.text(`ward: ${method} is not an HTTP method the ward forwards`, { status: 405 })
           yield* record({ box: gate.box, outcome: "allowed", target, message: Option.none() })
-          return yield* forward(request, call, gate)
+          return yield* forward(request, method, call, gate)
         })
 
         const relay = Effect.fnUntraced(function* (

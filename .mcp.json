@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "foldkit-devtools": {
+      "command": "node_modules/.bin/foldkit-devtools-mcp",
+      "args": []
+    }
+  }
+}

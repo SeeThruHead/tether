@@ -12,7 +12,7 @@ import {
 import { Runtime, type Sandbox, SandboxError, SandboxName, Spec } from "@tether/sandbox"
 import { Git, GitHub, Http, Policy } from "@tether/ward"
 import { Array, Context, Effect, Layer, Option, RcMap, Ref, pipe } from "effect"
-import type { Crypto } from "effect/Crypto"
+import type { Digest, SecureRandom } from "effect/crypto"
 
 export type Run = { readonly branch: string }
 
@@ -84,7 +84,9 @@ export class Boxes extends Context.Service<
       Effect.gen(function* () {
         const runtime = yield* Runtime
         const agent = yield* Agent
-        const services = yield* Effect.context<Runtime | EgressProxy | Crypto | Credentials | Limits>()
+        const services = yield* Effect.context<
+          Runtime | EgressProxy | Digest.Digest | SecureRandom.SecureRandom | Credentials | Limits
+        >()
 
         const scope = yield* Effect.scope
         const { inPool, inRun } = placements(options.limit)

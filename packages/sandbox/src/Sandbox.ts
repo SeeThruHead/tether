@@ -1,6 +1,6 @@
 import { type Credential, type Policy, Token } from "@tether/ward"
 import { Context, Effect, Layer, Option, Schema, pipe } from "effect"
-import { Crypto } from "effect/Crypto"
+import { SecureRandom } from "effect/crypto"
 import { boxUser } from "./docker/DockerRuntime.ts"
 import { EgressProxy } from "./EgressProxy.ts"
 import { type ExecResult, Runtime, type SandboxError, type SandboxName } from "./Runtime.ts"
@@ -40,7 +40,7 @@ export class Sandbox extends Context.Service<
   }) {
     const runtime = yield* Runtime
     const egress = yield* EgressProxy
-    const crypto = yield* Crypto
+    const random = yield* SecureRandom.SecureRandom
 
     yield* options.fresh ? runtime.remove(options.name) : Effect.void
     const spec = warded(options.spec, egress.authority)
@@ -48,7 +48,7 @@ export class Sandbox extends Context.Service<
     const { built } = yield* runtime.image(spec, image)
     const found = Option.filter(yield* runtime.find(options.name), (box) => box.image === image)
     const token = yield* Option.match(found, {
-      onNone: () => Effect.orDie(Effect.flatMap(crypto.randomUUIDv4(), Schema.decodeEffect(Token))),
+      onNone: () => Effect.orDie(Effect.flatMap(random.uuidV4(), Schema.decodeEffect(Token))),
       onSome: (box) => Effect.succeed(box.token)
     })
     const proxy = yield* egress.admit({
