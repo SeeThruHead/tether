@@ -81,12 +81,6 @@ const subscriptions = Subscription.make<Model, Message, RpcClient.Protocol>()((e
   )
 }))
 
-const opened = (model: Model, message: Message) => {
-  const next = update(model, message)
-  if (message._tag === "Opened") globalThis.history.pushState(null, "", `#/runs/${message.id}`)
-  return next
-}
-
 Runtime.run(
   Runtime.makeApplication({
     Model: ModelSchema,
@@ -94,7 +88,7 @@ Runtime.run(
       model: initial(globalThis.location.hash, performance.timeOrigin + performance.now()),
       commands: []
     }),
-    update: opened,
+    update,
     view: (model, h) => ({
       title: model.route._tag === "Run" ? `run ${String.slice(0, 8)(model.route.id)} · tether` : "tether runs",
       body: view(model, h)

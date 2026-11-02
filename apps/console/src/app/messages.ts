@@ -6,6 +6,7 @@ import { Filter, Tab } from "./model.ts"
 export const Message = defineMessageUnion({
   Navigated: { hash: Schema.String },
   Opened: { id: Schema.String },
+  CompletedPushRunUrl: {},
   Typed: { text: Schema.String },
   Searched: { query: Schema.String },
   Filtered: { filter: Filter },

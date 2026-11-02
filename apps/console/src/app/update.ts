@@ -1,4 +1,5 @@
 import type { Update } from "foldkit"
+import { PushRunUrl, runHash } from "./commands.ts"
 import type { Message } from "./messages.ts"
 import { type Model, routeOf } from "./model.ts"
 
@@ -23,7 +24,9 @@ export const update = (model: Model, message: Message): Return => {
     case "Navigated":
       return navigated(model, message.hash)
     case "Opened":
-      return navigated(model, `#/runs/${message.id}`)
+      return { model: navigated(model, runHash(message.id)).model, commands: [PushRunUrl({ id: message.id })] }
+    case "CompletedPushRunUrl":
+      return just(model)
     case "Typed":
       return just({ ...model, typed: message.text })
     case "Searched":
