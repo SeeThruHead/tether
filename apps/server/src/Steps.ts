@@ -245,7 +245,7 @@ export const run = (box: string, title: string, command: string, mayFail = false
     Exec,
     Effect.gen(function* () {
       const sandbox = yield* (yield* Boxes).open(box)
-      const result = yield* sandbox.exec(command)
+      const result = yield* sandbox.exec(`set -o pipefail; ${command}`)
       if (mayFail || result.exitCode === 0) return result
 
       return yield* Effect.fail({ message: `exit ${result.exitCode}: ${String.trim(result.stderr)}`, ...result })

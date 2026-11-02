@@ -84,6 +84,7 @@ describe("tether against the fake world", () => {
       expect(issue.fields.priority.name).toBe("High")
       expect(issue.fields.labels).toEqual(expect.arrayContaining(["bug", "pricing", "reproduced", "fix-ready"]))
       expect(commands.some(has("git diff --cached"))).toBe(true)
+      expect(commands.filter(has("bun test"))).toEqual([expect.stringMatching(/^set -o pipefail; /)])
       expect(run.events.map((event) => event.kind)).toEqual(expect.arrayContaining(["started", "agent", "finished"]))
     }).pipe(Effect.scoped)
   )
