@@ -1,4 +1,4 @@
-import { Policy, Token, Ward } from "@tether/ward"
+import { type Credential, Policy, Token, Ward } from "@tether/ward"
 import { Context, Effect, Layer, Option, Schema, pipe } from "effect"
 import { Crypto } from "effect/Crypto"
 import { type ExecResult, Runtime, type SandboxError, type SandboxName } from "./Runtime.ts"
@@ -32,6 +32,7 @@ export class Sandbox extends Context.Service<
     readonly spec: Spec.Spec
     readonly policy: Policy.Policy<C>
     readonly context: C
+    readonly credentials: ReadonlyArray<Credential>
     readonly fresh: boolean
   }) {
     const runtime = yield* Runtime
@@ -51,7 +52,8 @@ export class Sandbox extends Context.Service<
       box: options.name,
       token,
       policy: options.policy,
-      context: options.context
+      context: options.context,
+      credentials: options.credentials
     })
 
     yield* Option.match(found, {
@@ -77,6 +79,7 @@ export class Sandbox extends Context.Service<
     readonly spec: Spec.Spec
     readonly policy: Policy.Policy<C>
     readonly context: C
+    readonly credentials: ReadonlyArray<Credential>
     readonly fresh: boolean
   }) => Layer.effect(Sandbox, Sandbox.make(options))
 }

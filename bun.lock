@@ -108,6 +108,7 @@
         "@effect/sql-pg": "4.0.7",
         "@tether/agent": "workspace:*",
         "@tether/api": "workspace:*",
+        "@tether/box": "workspace:*",
         "@tether/sandbox": "workspace:*",
         "@tether/ward": "workspace:*",
         "effect": "4.0.7",
@@ -170,6 +171,27 @@
     "packages/api": {
       "name": "@tether/api",
       "dependencies": {
+        "effect": "4.0.7",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.63.0",
+        "@effect/vitest": "4.0.7",
+        "@tether/lint": "workspace:*",
+        "@types/bun": "1.4.4",
+        "@vitest/coverage-istanbul": "5.0.5",
+        "oxfmt": "0.75.0",
+        "oxlint": "1.90.0",
+        "oxlint-tsgolint": "7.0.2005",
+        "typescript": "7.0.2",
+        "vitest": "5.0.5",
+      },
+    },
+    "packages/box": {
+      "name": "@tether/box",
+      "dependencies": {
+        "@effect/platform-bun": "4.0.7",
+        "@tether/sandbox": "workspace:*",
+        "@tether/ward": "workspace:*",
         "effect": "4.0.7",
       },
       "devDependencies": {
@@ -1251,6 +1273,8 @@
     "@tether/agent": ["@tether/agent@workspace:packages/agent"],
 
     "@tether/api": ["@tether/api@workspace:packages/api"],
+
+    "@tether/box": ["@tether/box@workspace:packages/box"],
 
     "@tether/cli": ["@tether/cli@workspace:apps/cli"],
 

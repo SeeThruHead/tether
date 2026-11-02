@@ -15,6 +15,7 @@
     "@effect/sql-pg": "4.0.7",
     "@tether/agent": "workspace:*",
     "@tether/api": "workspace:*",
+    "@tether/box": "workspace:*",
     "@tether/sandbox": "workspace:*",
     "@tether/ward": "workspace:*",
     "effect": "4.0.7"

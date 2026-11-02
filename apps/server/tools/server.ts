@@ -2,7 +2,8 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent } from "@tether/agent"
 import { ConsoleRpcs, Runs } from "@tether/api"
-import { defaultEgress, makeDockerRuntime } from "@tether/sandbox"
+import { Credentials, makeDockerProvisioner } from "@tether/box"
+import { defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
 import { Array, Config, Effect, Layer, Option, Redacted, Stream, String } from "effect"
 import { Base64 } from "effect/encoding"
@@ -10,7 +11,7 @@ import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Otlp } from "effect/observability"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { Socket } from "effect/socket"
-import { Boxes, giteaHost } from "../src/Boxes.ts"
+import { Boxes, giteaHost, secrets } from "../src/Boxes.ts"
 import { Chat } from "../src/chat/Chat.ts"
 import { ChatListeners } from "../src/chat/Listeners.ts"
 import { ConsoleRoutes } from "../src/Console.ts"
@@ -106,13 +107,14 @@ const main = Layer.unwrap(
     const ward = Ward.layer({
       port: config.wardPort,
       advertise: config.advertise,
-      directory: `${config.home}/.local/state/tether/ward`,
-      credentials: [
-        { hosts: ["api.github.com"], authorization: Redacted.make(`token ${Redacted.value(config.github)}`) },
-        { hosts: ["github.com"], authorization: basic("x-access-token", config.github) },
-        { hosts: [giteaHost], authorization: basic("tether-bot", config.gitea) }
-      ]
+      directory: `${config.home}/.local/state/tether/ward`
     }).pipe(Layer.provide(http))
+
+    const credentials = Credentials.fromRecord({
+      [secrets.githubApi]: Redacted.make(`token ${Redacted.value(config.github)}`),
+      [secrets.githubGit]: basic("x-access-token", config.github),
+      [secrets.gitea]: basic("tether-bot", config.gitea)
+    })
 
     const agent = Agent.layer({
       directory: `${config.home}/.local/state/tether/agent`,
@@ -152,7 +154,8 @@ const main = Layer.unwrap(
       Layer.provideMerge(
         Layer.mergeAll(
           ward,
-          makeDockerRuntime("docker", {
+          credentials,
+          makeDockerProvisioner("docker", {
             ...defaultEgress,
             gate: config.advertise,
             ward: { host: "host.docker.internal", port: config.wardPort }

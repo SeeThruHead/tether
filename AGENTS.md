@@ -56,6 +56,12 @@ pre-push runs the affected tests.
   `Sandbox.make` and `Sandbox.layer` (finds or builds the image named by the spec's hash, admits the box to the ward,
   finds or starts the box by name), and `Runtime` with its Docker implementation (`attach` gives the argv that talks
   to a process in the box over stdio).
+- `packages/box`: a box as a value. `Box.image(spec)` piped through combinators (`install`, `setup`, `policy`, `allow`,
+  `tunnel`, `credential`, `limits`, `readOnly`) gives a `Box<R, C>`: the image, the ward's policy, the credentials the
+  ward adds for it, its CPU and memory, and paths it may not write. Each facet that needs enforcing adds a service to
+  `R` (`Credentials`, `Limits`, `ReadOnlyPaths`), so `Box.provision` with a provisioner that does not provide one does
+  not compile; a box built any other way is checked when it is provisioned and refused before it starts.
+  `DockerProvisioner` is the Docker runtime plus `docker update` limits; it does not enforce read-only paths yet.
 - `packages/agent`: `Agent`, Pi Durable as an Effect service. Each agent step opens a Harness over JSONL storage keyed
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
@@ -106,7 +112,9 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
 - The ward is one process for every box, not a sidecar per box. A box is told who it is by the token in its
   `HTTPS_PROXY`; the token is a label on the container, so a box reattached after a restart, or renamed out of the
   pool, gets the same one.
-- Boxes hold no credentials. The ward adds them on the way out.
+- Boxes hold no credentials. The ward adds them on the way out, and only the ones the box asked for with
+  `Box.credential`: each admission carries its own, so a pooled box or one that asked for none gets none. Boxes name
+  secrets (`SecretName`); the server's `Credentials` layer holds the values.
 - A box cannot skip the ward. Boxes live on an internal Docker network (`tether-boxes`) with no route out; the only
   other thing on it is the gate (`tether-gate`, socat), which forwards the ward's port and nothing else to the ward on
   the host. Boxes have no DNS for the outside world; they name hosts in their CONNECT and the ward resolves them. A box
@@ -128,8 +136,8 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
 ## Not done yet
 
 More network levels (internal: only named services; watched: an agent approves unusual calls) and an outbox for actions the agent asks for. Box
-tokens that live only while a box is awake. Boxes on the box network can still reach each other. CPU, memory and disk
-limits on boxes. Boat as a sandbox runtime. Messages on allowed calls
+tokens that live only while a box is awake. Boxes on the box network can still reach each other. Disk limits on boxes,
+and read-only paths in the Docker provisioner. Boat as a sandbox runtime. Messages on allowed calls
 (through the agent's conversation, not the response). Tests for the server, agent and api packages (coverage is below
 the 100% threshold). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the server polls).
 

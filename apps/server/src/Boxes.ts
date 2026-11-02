@@ -1,8 +1,9 @@
 import { Agent } from "@tether/agent"
-import { Runtime, Sandbox, SandboxError, SandboxName, Spec } from "@tether/sandbox"
-import { Git, GitHub, Http, Policy, Ward } from "@tether/ward"
+import { Box, type Credentials, type Limits, SecretName } from "@tether/box"
+import { Runtime, type Sandbox, SandboxError, SandboxName, Spec } from "@tether/sandbox"
+import { Git, GitHub, Http, Policy, type Ward } from "@tether/ward"
 import { Array, Context, Effect, Layer, Option, RcMap, Ref, pipe } from "effect"
-import { Crypto } from "effect/Crypto"
+import type { Crypto } from "effect/Crypto"
 
 export type Run = { readonly branch: string }
 
@@ -40,6 +41,23 @@ export const runSpec = pipe(
   Spec.setup("git config --system user.name tether && git config --system user.email tether-bot@sthloc.vip")
 )
 
+export const secrets = {
+  githubApi: SecretName.make("github-api"),
+  githubGit: SecretName.make("github-git"),
+  gitea: SecretName.make("gitea")
+}
+
+export const pooledBox = Box.image(runSpec).pipe(Box.limits({ cpus: 4, memoryGiB: 8 }))
+
+export const runBox = pooledBox.pipe(
+  Box.policy(runPolicy),
+  Box.credential(["api.github.com"], secrets.githubApi),
+  Box.credential(["github.com"], secrets.githubGit),
+  Box.credential([giteaHost], secrets.gitea)
+)
+
+type RunBox = Box.Box<Credentials | Limits, Run>
+
 export const daemonPath = "/usr/local/bin/pi-env"
 
 export class Boxes extends Context.Service<
@@ -54,23 +72,18 @@ export class Boxes extends Context.Service<
       Boxes,
       Effect.gen(function* () {
         const runtime = yield* Runtime
-        const ward = yield* Ward
-        const crypto = yield* Crypto
         const agent = yield* Agent
+        const services = yield* Effect.context<Runtime | Ward | Crypto | Credentials | Limits>()
 
         const scope = yield* Effect.scope
 
-        const prepare = Effect.fn("Boxes.prepare")(function* (name: string, policy: Policy.Policy<Run>) {
-          const sandbox = yield* Sandbox.make({
+        const prepare = Effect.fn("Boxes.prepare")(function* (name: string, box: RunBox) {
+          const sandbox = yield* Box.provision(box, {
             name: SandboxName.make(name),
-            spec: runSpec,
-            policy,
             context: { branch: `tether/${name}` },
             fresh: false
           }).pipe(
-            Effect.provideService(Runtime, runtime),
-            Effect.provideService(Ward, ward),
-            Effect.provideService(Crypto, crypto),
+            Effect.provide(services),
             Effect.mapError((error) =>
               error._tag === "SandboxError"
                 ? error
@@ -89,7 +102,7 @@ export class Boxes extends Context.Service<
         })
 
         const warm = yield* RcMap.make({
-          lookup: (name: string) => prepare(name, Policy.make<Run>({})),
+          lookup: (name: string) => prepare(name, pooledBox),
           idleTimeToLive: "1 day"
         })
         const ready = yield* Ref.make<ReadonlyArray<string>>([])
@@ -126,7 +139,7 @@ export class Boxes extends Context.Service<
           })
           yield* Effect.annotateCurrentSpan({ "box.pooled": Option.isSome(slot) })
 
-          return yield* prepare(name, runPolicy)
+          return yield* prepare(name, runBox)
         })
 
         const open = yield* RcMap.make({ lookup: take, idleTimeToLive: "30 minutes" })

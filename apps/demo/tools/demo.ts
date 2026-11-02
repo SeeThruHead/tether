@@ -20,20 +20,29 @@ const credentials = (token: Redacted.Redacted) => [
 const wardLayer = (port: number) =>
   Layer.unwrap(
     Effect.gen(function* () {
-      const token = yield* Config.Redacted("GITHUB_TOKEN")
       const home = yield* Config.String("HOME")
 
       return Ward.layer({
         port,
         advertise: defaultEgress.gate,
-        directory: `${home}/.local/state/tether/ward`,
-        credentials: credentials(token)
+        directory: `${home}/.local/state/tether/ward`
       })
     })
   ).pipe(Layer.provide(FetchHttpClient.layer))
 
 const boxes = (input: DemoInput) =>
-  Sandbox.layer({ name: input.name, spec, policy: standard, context: run, fresh: input.fresh }).pipe(
+  Layer.unwrap(
+    Effect.map(Config.Redacted("GITHUB_TOKEN"), (token) =>
+      Sandbox.layer({
+        name: input.name,
+        spec,
+        policy: standard,
+        context: run,
+        credentials: credentials(token),
+        fresh: input.fresh
+      })
+    )
+  ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         wardLayer(input.port),

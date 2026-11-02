@@ -74,10 +74,6 @@ const gateTarget = (egress: Egress) => `${egress.ward.host}:${egress.ward.port}`
 const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   Stream.mkString(Stream.decodeText(stream))
 
-const succeed = Effect.fnUntraced(function* (action: string, result: ExecResult) {
-  if (result.exitCode !== 0) return yield* new SandboxError({ action, detail: String.trim(result.stderr) })
-})
-
 const attachWith = (binary: string) => (name: SandboxName, command: ReadonlyArray<string>) => [
   binary,
   "exec",
@@ -86,38 +82,43 @@ const attachWith = (binary: string) => (name: SandboxName, command: ReadonlyArra
   ...command
 ]
 
+export const dockerCli = Effect.fnUntraced(function* (binary: string) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
+  return Effect.fnUntraced(
+    function* (args: ReadonlyArray<string>, stdin: Option.Option<string>) {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(
+          binary,
+          args,
+          Option.match(stdin, {
+            onNone: () => ({}),
+            onSome: (text) => ({ stdin: Stream.make(encoder.encode(text)) })
+          })
+        )
+      )
+      const [stdout, stderr] = yield* Effect.all([collect(handle.stdout), collect(handle.stderr)], {
+        concurrency: 2
+      })
+      const exitCode = yield* handle.exitCode
+
+      return { exitCode: Number(exitCode), stdout, stderr }
+    },
+    Effect.scoped,
+    (effect, args) =>
+      Effect.mapError(effect, (cause) => new SandboxError({ action: `run docker ${args[0]}`, detail: cause.message }))
+  )
+})
+
+export const succeed = Effect.fnUntraced(function* (action: string, result: ExecResult) {
+  if (result.exitCode !== 0) return yield* new SandboxError({ action, detail: String.trim(result.stderr) })
+})
+
 export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress) =>
   Layer.effect(
     Runtime,
     Effect.gen(function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-
-      const docker = Effect.fnUntraced(
-        function* (args: ReadonlyArray<string>, stdin: Option.Option<string>) {
-          const handle = yield* spawner.spawn(
-            ChildProcess.make(
-              binary,
-              args,
-              Option.match(stdin, {
-                onNone: () => ({}),
-                onSome: (text) => ({ stdin: Stream.make(encoder.encode(text)) })
-              })
-            )
-          )
-          const [stdout, stderr] = yield* Effect.all([collect(handle.stdout), collect(handle.stderr)], {
-            concurrency: 2
-          })
-          const exitCode = yield* handle.exitCode
-
-          return { exitCode: Number(exitCode), stdout, stderr }
-        },
-        Effect.scoped,
-        (effect, args) =>
-          Effect.mapError(
-            effect,
-            (cause) => new SandboxError({ action: `run docker ${args[0]}`, detail: cause.message })
-          )
-      )
+      const docker = yield* dockerCli(binary)
 
       const ensureNetwork = Effect.fn("DockerRuntime.ensureNetwork")(function* () {
         const found = yield* docker(["network", "inspect", egress.network], Option.none())

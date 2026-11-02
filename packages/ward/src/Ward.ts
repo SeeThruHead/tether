@@ -43,7 +43,6 @@ export type WardOptions = {
   readonly port: number
   readonly advertise: string
   readonly directory: string
-  readonly credentials: ReadonlyArray<Credential>
 }
 
 export class WardError extends Schema.TaggedError<WardError, { readonly brand: unique symbol }>()("WardError", {
@@ -60,6 +59,7 @@ type Gate = {
   readonly port: number
   readonly route: (host: string) => Route
   readonly judge: (call: Call) => Verdict
+  readonly credential: (host: string) => Option.Option<Redacted.Redacted>
 }
 
 const internalName = "ward.tether.internal"
@@ -79,6 +79,7 @@ export class Ward extends Context.Service<
       readonly token: Token
       readonly policy: Policy<C>
       readonly context: C
+      readonly credentials: ReadonlyArray<Credential>
     }): Effect.Effect<string, WardError, Scope.Scope>
   }
 >()("tether/ward/Ward") {
@@ -96,17 +97,11 @@ export class Ward extends Context.Service<
 
         const record = (decision: Decision) => PubSub.publish(published, decision)
 
-        const credentialFor = (host: string) =>
-          Array.findFirst(options.credentials, (credential) => Array.contains(credential.hosts, host))
-
-        const forward = (request: HttpServerRequest.HttpServerRequest, call: Call) =>
+        const forward = (request: HttpServerRequest.HttpServerRequest, call: Call, gate: Gate) =>
           client
             .execute(
               HttpClientRequest.make(request.method)(`https://${call.host}${request.url}`, {
-                headers: Exchange.outbound(
-                  request.headers,
-                  Option.map(credentialFor(call.host), (found) => found.authorization)
-                ),
+                headers: Exchange.outbound(request.headers, gate.credential(call.host)),
                 body:
                   call.body.length === 0
                     ? HttpBody.empty
@@ -146,7 +141,7 @@ export class Ward extends Context.Service<
           }
 
           yield* record({ box: gate.box, outcome: "allowed", target, message: Option.none() })
-          return yield* forward(request, call)
+          return yield* forward(request, call, gate)
         })
 
         const relay = Effect.fnUntraced(function* (
@@ -216,6 +211,7 @@ export class Ward extends Context.Service<
             readonly token: Token
             readonly policy: Policy<C>
             readonly context: C
+            readonly credentials: ReadonlyArray<Credential>
           }) {
             const leaf = yield* Certificates.leaf(options.directory, admission.box, [
               internalName,
@@ -226,7 +222,12 @@ export class Ward extends Context.Service<
               box: admission.box,
               port: yield* portOf(http.address),
               route: (host) => route(admission.policy, host),
-              judge: (call) => decide(admission.policy, call, admission.context)
+              judge: (call) => decide(admission.policy, call, admission.context),
+              credential: (host) =>
+                Option.map(
+                  Array.findFirst(admission.credentials, (credential) => Array.contains(credential.hosts, host)),
+                  (found) => found.authorization
+                )
             }
 
             yield* http.serve(intercept(gate))

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@effect/vitest"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent } from "@tether/agent"
+import { Credentials, Limits } from "@tether/box"
 import { Runtime, SandboxError } from "@tether/sandbox"
 import { Git, Policy, Token, Ward, WardError } from "@tether/ward"
-import { Effect, Layer, Option, Ref, Schema, Stream, String } from "effect"
-import { Boxes, runPolicy } from "./Boxes.ts"
+import { Effect, Layer, Option, Redacted, Ref, Schema, Stream, String } from "effect"
+import { Boxes, runBox, runPolicy, secrets } from "./Boxes.ts"
 
 type Start = Parameters<Runtime["Service"]["start"]>[0]
 
@@ -81,15 +82,29 @@ const machine = Effect.fnUntraced(function* (options: {
       admit: (admission) =>
         options.wardDown === true
           ? Effect.fail(new WardError({ box: admission.box, cause: "no certificates" }))
-          : Effect.succeed(`http://${admission.token}@ward:1`)
+          : Effect.as(
+              note(`admit ${admission.box} ${admission.credentials.map((found) => found.hosts.join("+")).join(" ")}`),
+              `http://${admission.token}@ward:1`
+            )
     })
   )
   const agent = Layer.succeed(Agent, Agent.of({ daemon: "/daemon", ask: () => Effect.die("not in this test") }))
+  const credentials = Credentials.fromRecord({
+    [secrets.githubApi]: Redacted.make("token gh"),
+    [secrets.githubGit]: Redacted.make("Basic gh"),
+    [secrets.gitea]: Redacted.make("Basic gitea")
+  })
+  const limits = Layer.succeed(
+    Limits,
+    Limits.of({ apply: (name, limit) => note(`limit ${name} ${limit.cpus}/${limit.memoryGiB}`) })
+  )
 
   return {
     calls,
     layer: (pool: number) =>
-      Boxes.layer({ pool }).pipe(Layer.provide(Layer.mergeAll(runtime, ward, agent, BunCrypto.layer)))
+      Boxes.layer({ pool }).pipe(
+        Layer.provide(Layer.mergeAll(runtime, ward, agent, credentials, limits, BunCrypto.layer))
+      )
   }
 })
 
@@ -115,6 +130,10 @@ describe("Boxes", () => {
       expect(all).toContain("upload tether-pool-0:/usr/local/bin/pi-env")
       expect(all).toContain("remove tether-run-1")
       expect(all.filter((call) => call === "start tether-pool-0")).toHaveLength(2)
+      expect(all).toContain("admit tether-pool-0 ")
+      expect(all).toContain("admit tether-run-1 api.github.com github.com gitea.sthloc.vip")
+      expect(all).toContain("limit tether-run-1 4/8")
+      expect(runBox.grants.map((grant) => grant.secret)).toEqual(["github-api", "github-git", "gitea"])
     }).pipe(Effect.scoped)
   )
 

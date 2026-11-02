@@ -79,6 +79,7 @@ const sandbox = (fresh: boolean, spec = Spec.from("debian:13-slim")) =>
     spec,
     policy: Policy.make({}),
     context: undefined,
+    credentials: [],
     fresh
   })
 

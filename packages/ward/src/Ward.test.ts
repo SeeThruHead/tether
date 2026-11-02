@@ -68,8 +68,7 @@ const wardLayer = Layer.unwrap(
     return Ward.layer({
       port: 0,
       advertise: "127.0.0.1",
-      directory,
-      credentials: [{ hosts: ["api.github.com"], authorization: Redacted.make("token real") }]
+      directory
     })
   })
 )
@@ -96,7 +95,13 @@ const through = (proxy: string, ca: string) =>
 
 const admitted = Effect.gen(function* () {
   const ward = yield* Ward
-  const proxy = yield* ward.admit({ box: "box-1", token: token("tok"), policy, context: undefined })
+  const proxy = yield* ward.admit({
+    box: "box-1",
+    token: token("tok"),
+    policy,
+    context: undefined,
+    credentials: [{ hosts: ["api.github.com"], authorization: Redacted.make("token real") }]
+  })
 
   return through(proxy, ward.authority)
 })
@@ -116,6 +121,26 @@ const receivePack = (ref: string) => {
 }
 
 describe("Ward", () => {
+  it.live("adds nothing to a call from a box given no credentials", () =>
+    Effect.gen(function* () {
+      const ward = yield* Ward
+      const proxy = yield* ward.admit({
+        box: "box-0",
+        token: token("bare"),
+        policy,
+        context: undefined,
+        credentials: []
+      })
+      yield* through(
+        proxy,
+        ward.authority
+      )(HttpClientRequest.get("https://api.github.com/user", { headers: { authorization: "token placeholder" } }))
+      const [call] = yield* Ref.get(yield* Calls)
+
+      expect(call?.headers["authorization"]).toBe("token placeholder")
+    }).pipe(Effect.scoped, Effect.provide(testLayer))
+  )
+
   it.live("forwards an allowed call with the real credential and without the box's", () =>
     Effect.gen(function* () {
       const request = yield* admitted
@@ -168,7 +193,13 @@ describe("Ward", () => {
   it.live("asks a box it does not know for credentials", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
-      const proxy = yield* ward.admit({ box: "box-2", token: token("known"), policy, context: undefined })
+      const proxy = yield* ward.admit({
+        box: "box-2",
+        token: token("known"),
+        policy,
+        context: undefined,
+        credentials: []
+      })
       const stranger = through(String.replace("known", "stranger")(proxy), ward.authority)
 
       expect((yield* stranger(HttpClientRequest.get("https://api.github.com/user"))).status).toBe(407)
@@ -196,7 +227,13 @@ describe("Ward", () => {
         (running) => Effect.promise(() => running.stop(true))
       )
       const ward = yield* Ward
-      const proxy = yield* ward.admit({ box: "box-3", token: token("tunnel"), policy, context: undefined })
+      const proxy = yield* ward.admit({
+        box: "box-3",
+        token: token("tunnel"),
+        policy,
+        context: undefined,
+        credentials: []
+      })
       const response = yield* through(proxy, authority.cert)(HttpClientRequest.get(`https://localhost:${server.port}/`))
 
       expect([response.status, response.text]).toEqual([200, "direct"])
@@ -254,7 +291,9 @@ describe("Ward", () => {
         (server) => Effect.sync(() => server.stop(true))
       )
       const ward = yield* Ward
-      const proxy = new URL(yield* ward.admit({ box: "box-4", token: token("raw"), policy, context: undefined }))
+      const proxy = new URL(
+        yield* ward.admit({ box: "box-4", token: token("raw"), policy, context: undefined, credentials: [] })
+      )
       const client = yield* BunSocket.makeNet({ host: "127.0.0.1", port: Number(proxy.port) })
       const write = yield* client.writer
       const reading = yield* Effect.forkScoped(
@@ -283,7 +322,13 @@ describe("Ward", () => {
     Effect.gen(function* () {
       const ward = yield* Ward
       const error = yield* Effect.flip(
-        ward.admit({ box: "box-5", token: token("bad"), policy: Policy.make({ intercept: [""] }), context: undefined })
+        ward.admit({
+          box: "box-5",
+          token: token("bad"),
+          policy: Policy.make({ intercept: [""] }),
+          context: undefined,
+          credentials: []
+        })
       )
 
       expect([error._tag, error.message]).toEqual(["WardError", "the ward could not admit box-5"])
