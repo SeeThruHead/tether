@@ -9,6 +9,8 @@ import { CodeBlock } from "../components/data/CodeBlock.ts"
 import { EmptyState } from "../components/data/EmptyState.ts"
 import { Badge, LiveDot, Mono, Muted, StatusPill } from "../components/data/Labels.ts"
 import { AttemptList } from "../components/data/AttemptList.ts"
+import { Banner } from "../components/data/Banner.ts"
+import { bannersOf } from "../lib/banners.ts"
 import { StepList } from "../components/data/StepList.ts"
 import { Table } from "../components/data/Table.ts"
 import { Gantt } from "../components/data/Gantt.ts"
@@ -327,6 +329,7 @@ export const RunPage = (model: Model, h: HtmlBuilder<Message>): Html => {
           })
         ]
       }),
+      ...bannersOf(detail, model.now).map((banner) => Banner(h, banner)),
       Tabs(h, {
         label: "Run views",
         tabs: tabs.map((tab) => ({

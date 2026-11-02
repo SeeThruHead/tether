@@ -115,7 +115,9 @@ pre-push runs the affected tests.
   relay on loopback; `.mcp.json` starts `@foldkit/devtools-mcp`, whose `foldkit_*` tools read the Model and Message
   history of a console open in a browser tab and dispatch Messages. The clock's `Ticked` is kept out of history.
   Production builds contain neither the panel nor the relay. The timeline draws each attempt of a retried step as
-  its own segment, coloured by how it ended, with the wait between attempts dashed. `update` is pure: opening a run returns `PushRunUrl`.
+  its own segment, coloured by how it ended, with the wait between attempts dashed. A live run says above its views
+  why it is not moving (`lib/banners.ts`): a restart cut a step off, a step is on a later attempt and what the last
+  one hit, or it is waiting for model tokens or a reply. `update` is pure: opening a run returns `PushRunUrl`.
   Its tests are `foldkit/story` stories (`src/app/update.test.ts`) and the pages' are `foldkit/scene` scenes
   (`src/pages/*.test.ts`) that find elements by role and name; both start from the named sample pages in
   `src/sample/pages.ts`, which the Storybook stories share. Vitest swaps StyleX for `src/testing/stylex.ts`.

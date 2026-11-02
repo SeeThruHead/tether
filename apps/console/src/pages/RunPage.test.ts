@@ -41,6 +41,31 @@ describe("run page", () => {
       expect(role("list", { name: "Attempts of agent" })).toContainText("never finished")
     ))
 
+  it("a live run cut off by a restart says so above its views", () =>
+    scene(
+      app,
+      given(
+        runPage({
+          ...waiting,
+          attempts: [
+            {
+              step: "agent 3",
+              n: 1,
+              reason: "first",
+              input: null,
+              startedAt: waiting.run.startedAt,
+              endedAt: null,
+              boot: "40582aa1",
+              status: "interrupted",
+              output: null,
+              failure: { tag: "Interrupted", message: "stopped", kind: "interrupt", detail: null, stack: null }
+            }
+          ]
+        })
+      ),
+      expect(role("status")).toContainText("A server restart cut off agent 3")
+    ))
+
   it("the history narrows to one kind of event", () =>
     scene(
       app,
