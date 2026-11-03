@@ -1,19 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import type { RunDetail, StepView } from "@tether/api"
 import { crashed, runs, waiting } from "../sample/sample.ts"
-import {
-  clock,
-  costOf,
-  date,
-  duration,
-  grafana,
-  json,
-  relations,
-  runEnd,
-  stateOf,
-  stdoutOf,
-  transcriptOf
-} from "./view.ts"
+import { costOf, date, grafana, relations, runEnd, stateOf, stdoutOf, transcriptOf } from "./view.ts"
 
 const base = runs[1] ?? crashed.run
 
@@ -37,27 +25,13 @@ describe("view helpers", () => {
     expect(stateOf({ ...base, status: "running", latest: null })).toBe("running")
   })
 
-  it("says durations at the size that reads best", () => {
-    expect([
-      duration(-5),
-      duration(250),
-      duration(1500),
-      duration(125_000),
-      duration(7_380_000),
-      duration(97_200_000)
-    ]).toEqual(["0 ms", "250 ms", "1.5 s", "2m 5s", "2h 3m", "1d 3h"])
-  })
-
   it("formats times and knows when a run ended", () => {
-    expect(clock(0)).toMatch(/^\d\d:\d\d:\d\d$/)
     expect(date(0)).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
     expect(runEnd({ ...base, endedAt: null }, 42)).toBe(42)
     expect(runEnd({ ...base, endedAt: 7 }, 42)).toBe(7)
   })
 
   it("reads step output safely: transcripts, stdout and cost", () => {
-    expect(json(null)).toBeNull()
-    expect(json("not json")).toBeNull()
     expect(
       transcriptOf(step('{"transcript":[{"role":"user","text":"hi","tool":"","failed":false,"at":3,"ms":0}]}'))
     ).toEqual([{ role: "user", text: "hi", tool: "", failed: false, at: 3, ms: 0 }])

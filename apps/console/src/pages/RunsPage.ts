@@ -1,17 +1,23 @@
+import {
+  Badge,
+  Card,
+  Chip,
+  EmptyState,
+  LiveDot,
+  Mono,
+  PageHeader,
+  SearchField,
+  Select,
+  Stack,
+  StatusPill,
+  Table,
+  clock
+} from "@tether/ui"
 import { String } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { Chip } from "../components/controls/Chip.ts"
-import { SearchField } from "../components/controls/SearchField.ts"
-import { Select } from "../components/controls/Select.ts"
-import { EmptyState } from "../components/data/EmptyState.ts"
-import { Badge, LiveDot, Mono, StatusPill } from "../components/data/Labels.ts"
-import { Table } from "../components/data/Table.ts"
-import { Card } from "../components/layout/Card.ts"
-import { PageHeader } from "../components/layout/PageHeader.ts"
-import { Stack } from "../components/layout/Stack.ts"
 import { Message } from "../app/messages.ts"
 import type { Model } from "../app/model.ts"
-import { clock, stateOf } from "../lib/view.ts"
+import { stateOf } from "../lib/view.ts"
 import { counts, filters, nowOrResult, shown, took, workflows } from "./props.ts"
 
 export const RunsPage = (model: Model, h: HtmlBuilder<Message>): Html => {

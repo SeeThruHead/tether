@@ -1,28 +1,38 @@
+import {
+  AttemptList,
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Chip,
+  CodeBlock,
+  Columns,
+  Disclosure,
+  EmptyState,
+  FieldGrid,
+  Gantt,
+  LinkButton,
+  LiveDot,
+  Mono,
+  Muted,
+  PageHeader,
+  Palette,
+  SearchField,
+  Section,
+  Select,
+  Shell,
+  Stack,
+  StatusPill,
+  StepList,
+  Table,
+  Tabs,
+  Transcript
+} from "@tether/ui"
 import type { Story } from "../stories/mount.ts"
 import { gallery, press } from "../stories/mount.ts"
-import { Button, LinkButton } from "./controls/Button.ts"
-import { Chip } from "./controls/Chip.ts"
-import { SearchField } from "./controls/SearchField.ts"
-import { Select } from "./controls/Select.ts"
-import { CodeBlock } from "./data/CodeBlock.ts"
-import { EmptyState } from "./data/EmptyState.ts"
-import { Badge, LiveDot, Mono, Muted, StatusPill } from "./data/Labels.ts"
-import { StepList } from "./data/StepList.ts"
-import { Table } from "./data/Table.ts"
-import { Gantt } from "./data/Gantt.ts"
 import { layout } from "../inspector/layout.ts"
 import { fromRun } from "../inspector/tether.ts"
-import { crashed } from "../sample/sample.ts"
-import { Transcript } from "./data/Transcript.ts"
-import { Card } from "./layout/Card.ts"
-import { Columns } from "./layout/Columns.ts"
-import { Disclosure } from "./layout/Disclosure.ts"
-import { FieldGrid } from "./layout/FieldGrid.ts"
-import { PageHeader } from "./layout/PageHeader.ts"
-import { Section } from "./layout/Section.ts"
-import { Shell } from "./layout/Shell.ts"
-import { Stack } from "./layout/Stack.ts"
-import { Tabs } from "./layout/Tabs.ts"
+import { crashed, failed } from "../sample/sample.ts"
 
 export default { title: "Design system", parameters: { layout: "fullscreen" } }
 
@@ -213,7 +223,7 @@ export const DataTable: Story = {
                   "agent failed: could not rename tether-pool-0"
                 ],
                 onOpen: press("3"),
-                tint: "#FDECEC"
+                tint: "alarm"
               }
             ]
           })
@@ -293,4 +303,96 @@ export const GanttView: Story = {
         })
       )
     )
+}
+
+export const Statuses: Story = {
+  render: () =>
+    gallery((h) =>
+      Stack(h, {
+        direction: "row",
+        children: [
+          StatusPill(h, { state: "queued" }),
+          StatusPill(h, { state: "running" }),
+          StatusPill(h, { state: "waiting" }),
+          StatusPill(h, { state: "retrying" }),
+          StatusPill(h, { state: "done" }),
+          StatusPill(h, { state: "accepted" }),
+          StatusPill(h, { state: "failed" }),
+          StatusPill(h, { state: "interrupted" }),
+          StatusPill(h, { state: "compensating" }),
+          StatusPill(h, { state: "suspended" })
+        ]
+      })
+    )
+}
+
+const attemptsOf = (step: string) => failed.attempts.filter((attempt) => attempt.step === step)
+
+export const AttemptsRetried: Story = {
+  render: () =>
+    gallery((h) => AttemptList(h, { step: "open box", attempts: attemptsOf("open box"), now: failed.run.startedAt }))
+}
+
+export const AttemptsAfterRestart: Story = {
+  render: () =>
+    gallery((h) => AttemptList(h, { step: "agent", attempts: attemptsOf("agent"), now: failed.run.startedAt }))
+}
+
+export const AttemptCarriedOn: Story = {
+  render: () =>
+    gallery((h) =>
+      AttemptList(h, { step: "run the tests", attempts: attemptsOf("run the tests"), now: failed.run.startedAt })
+    )
+}
+
+export const Banners: Story = {
+  render: () =>
+    gallery((h) =>
+      Stack(h, {
+        gap: 10,
+        children: [
+          Banner(h, {
+            tone: "alarm",
+            title: "A server restart cut off agent",
+            text: "Attempt 1 was running on boot 6180d949 when that process stopped. It runs again when a server picks the run up from its journal."
+          }),
+          Banner(h, {
+            tone: "warn",
+            title: "read labels is on attempt 3",
+            text: "2 earlier attempts failed. The last: ForgeError: gitea answered 502"
+          }),
+          Banner(h, {
+            tone: "calm",
+            title: "Out of model tokens",
+            text: "agent wait 1: out of tokens, resuming in 2m 12s. Waiting for 40s; the conversation is saved and carries on when the limit resets."
+          })
+        ]
+      })
+    )
+}
+
+export const StatusColours: Story = {
+  render: () =>
+    gallery((h) =>
+      Palette(h, {
+        tones: [
+          "queued",
+          "running",
+          "waiting",
+          "retrying",
+          "done",
+          "accepted",
+          "failed",
+          "interrupted",
+          "compensating",
+          "suspended",
+          "agent",
+          "tool"
+        ]
+      })
+    )
+}
+
+export const SurfaceColours: Story = {
+  render: () => gallery((h) => Palette(h, { tones: ["bg", "surface", "sunken", "accent"] }))
 }

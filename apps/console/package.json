@@ -8,6 +8,7 @@
     "storybook": "storybook dev --port 6007 --no-open",
     "storybook:build": "storybook build --output-dir dist/storybook",
     "design:examples": "vite build --config vite.design.config.ts",
+    "design:workflow": "vite build --config vite.workflow.config.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "oxlint --type-aware --deny-warnings -c ../../packages/lint/oxlintrc.json src",
     "format": "oxfmt",
@@ -18,6 +19,7 @@
     "@effect/platform-browser": "4.1.2",
     "@stylexjs/stylex": "0.19.1",
     "@tether/api": "workspace:*",
+    "@tether/ui": "workspace:*",
     "effect": "4.1.2",
     "foldkit": "0.170.0"
   },

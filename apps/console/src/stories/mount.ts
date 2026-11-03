@@ -20,7 +20,7 @@ export const mount = <Model, Message extends { readonly _tag: string }>(
   const frame = document.createElement("div")
   const container = document.createElement("div")
   container.setAttribute("id", `story-${document.querySelectorAll("[id^=story-]").length + 1}`)
-  if (padded) frame.setAttribute("style", "padding: 24px; background: #F5F6F8; min-height: 100vh")
+  if (padded) frame.setAttribute("style", "padding: 24px; min-height: 100vh")
   frame.append(container)
   Runtime.embed(
     Runtime.makeElement({

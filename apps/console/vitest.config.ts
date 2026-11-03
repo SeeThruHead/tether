@@ -2,7 +2,9 @@ import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
 
 export default defineConfig({
-  resolve: { alias: { "@stylexjs/stylex": fileURLToPath(new URL("src/testing/stylex.ts", import.meta.url)) } },
+  resolve: {
+    alias: { "@stylexjs/stylex": fileURLToPath(new URL("../../packages/ui/src/testing/stylex.ts", import.meta.url)) }
+  },
   test: {
     name: "console",
     include: ["src/**/*.test.ts"],

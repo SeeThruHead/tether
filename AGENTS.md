@@ -123,6 +123,14 @@ pre-push runs the affected tests.
   `src/sample/pages.ts`, which the Storybook stories share. Vitest swaps StyleX for `src/testing/stylex.ts`.
 - `apps/design`: the console's design system as a Docusaurus site (`bun run --cwd apps/design start`, port 3210). Its
   live examples are the console's Storybook stories, built by `bun run --cwd apps/console design:examples`.
+- `packages/ui` (`@tether/ui`): the workflow UI kit, Foldkit components and StyleX tokens for any Effect workflow
+  (status pills for ten statuses, the timeline, attempt lists, banners, tables, transcripts, layout). The console
+  imports its components from here and nothing else. Tokens are in `src/theme/tokens.stylex.ts`, light and dark by
+  `prefers-color-scheme`; pages never use StyleX directly. Vitest swaps StyleX for `src/testing/stylex.ts`.
+- `apps/workflow-design`: the kit's design system as a Docusaurus site (`bun run --cwd apps/workflow-design start`,
+  port 3220). Every example is a console story of a kit component, mounted from a bundle built by
+  `bun run --cwd apps/console design:workflow`; anything the kit lacks is shown as "Not implemented yet", never as a
+  mockup.
 - `apps/demo`: the ward demo. `src/boxes.ts` and `src/policies.ts` show composing specs and policies;
   `tools/demo.ts` wires the real ward and Docker.
 - `apps/cli`: `tether box ...` and `tether run ...`. `src/app/Cli.ts` is the command tree; `src/features/ssh` pins

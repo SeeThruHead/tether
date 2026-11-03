@@ -1,15 +1,16 @@
+import {
+  type GanttBand,
+  type GanttLine,
+  type GanttPoint,
+  type GanttProps,
+  type GanttRow,
+  type GanttSegment,
+  type GanttStatus,
+  clock,
+  duration
+} from "@tether/ui"
 import { Array as Arr, Option } from "effect"
 import type { Html } from "foldkit/html"
-import type {
-  GanttBand,
-  GanttLine,
-  GanttPoint,
-  GanttProps,
-  GanttRow,
-  GanttSegment,
-  GanttStatus
-} from "../components/data/Gantt.ts"
-import { clock, duration } from "../lib/view.ts"
 import type { Execution, Group } from "./model.ts"
 
 type Span = { readonly start: number; readonly end: number }

@@ -1,46 +1,44 @@
-import { BackLink } from "../components/controls/Button.ts"
+import {
+  AttemptList,
+  BackLink,
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Chip,
+  CodeBlock,
+  Columns,
+  Disclosure,
+  EmptyState,
+  FieldGrid,
+  Gantt,
+  LinkButton,
+  LiveDot,
+  Mono,
+  Muted,
+  PageHeader,
+  Section,
+  Select,
+  Stack,
+  StatusPill,
+  StepList,
+  Table,
+  Tabs,
+  Transcript,
+  clock,
+  duration,
+  json
+} from "@tether/ui"
 import type { RunDetail } from "@tether/api"
 import { DateTime, String } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { Button, LinkButton } from "../components/controls/Button.ts"
-import { Chip } from "../components/controls/Chip.ts"
-import { Select } from "../components/controls/Select.ts"
-import { CodeBlock } from "../components/data/CodeBlock.ts"
-import { EmptyState } from "../components/data/EmptyState.ts"
-import { Badge, LiveDot, Mono, Muted, StatusPill } from "../components/data/Labels.ts"
-import { AttemptList } from "../components/data/AttemptList.ts"
-import { Banner } from "../components/data/Banner.ts"
 import { bannersOf } from "../lib/banners.ts"
-import { StepList } from "../components/data/StepList.ts"
-import { Table } from "../components/data/Table.ts"
-import { Gantt } from "../components/data/Gantt.ts"
 import { layout } from "../inspector/layout.ts"
 import type { Group } from "../inspector/model.ts"
 import { fromRun } from "../inspector/tether.ts"
-import { Transcript } from "../components/data/Transcript.ts"
-import { Card } from "../components/layout/Card.ts"
-import { Columns } from "../components/layout/Columns.ts"
-import { Disclosure } from "../components/layout/Disclosure.ts"
-import { FieldGrid } from "../components/layout/FieldGrid.ts"
-import { PageHeader } from "../components/layout/PageHeader.ts"
-import { Section } from "../components/layout/Section.ts"
-import { Stack } from "../components/layout/Stack.ts"
-import { Tabs } from "../components/layout/Tabs.ts"
 import { Message } from "../app/messages.ts"
 import type { Model, Tab } from "../app/model.ts"
-import {
-  clock,
-  costOf,
-  duration,
-  json,
-  relations,
-  runEnd,
-  stateOf,
-  stepStatus,
-  stdoutOf,
-  transcriptOf,
-  type Turn
-} from "../lib/view.ts"
+import { costOf, relations, runEnd, stateOf, stepStatus, stdoutOf, transcriptOf, type Turn } from "../lib/view.ts"
 import { history, historyTint, historyTone } from "./props.ts"
 
 const pretty = (text: string | null): string => (text === null ? "" : JSON.stringify(json(text), null, 2))
@@ -120,7 +118,7 @@ const historyView = (model: Model, detail: RunDetail, h: HtmlBuilder<Message>): 
             rows: visible.map((row, index) => ({
               key: `${row.at}-${index}`,
               cells: [clock(row.at), Badge(h, { text: row.kind, tone: historyTone(row.kind) }), row.detail],
-              ...(historyTint(row.kind) === undefined ? {} : { tint: historyTint(row.kind) ?? "" })
+              ...(historyTint(row.kind) === undefined ? {} : { tint: historyTint(row.kind) ?? "warn" })
             }))
           })
         ]

@@ -3,10 +3,7 @@ title: Retries
 sidebar_position: 1
 ---
 
-import { Specimen } from "@site/src/components/Basics"
-import { Timeline } from "@site/src/components/Timeline"
-import { PendingCard } from "@site/src/components/Attempts"
-import { pendingRetry, pendingNow } from "@site/src/data/fixtures"
+import { Example, NotImplemented } from "@site/src/components/Example"
 
 # Retries
 
@@ -18,11 +15,7 @@ A retry is the most common thing a workflow does that a person wants to understa
 | What went wrong each time? | The attempt list; the failure chain on the pending card |
 | How much time did retries cost? | The dashed gaps on the timeline; the step's duration column |
 
-<Specimen label="Still retrying: four attempts, four different failures, the next one due">
-  <Timeline groups={[pendingRetry]} range={{ start: pendingRetry.start, end: pendingNow + 8000 }} now={pendingNow} selected="charge" />
-  <div style={{ height: 12 }} />
-  <PendingCard group={pendingRetry} now={pendingNow} />
-</Specimen>
+<Example name="attempts-retried" caption="A step that retried and then succeeded" />
 
 ## Recoverable and not
 

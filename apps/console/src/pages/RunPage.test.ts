@@ -36,7 +36,7 @@ describe("run page", () => {
       app,
       given(runPage(failed, "steps")),
       expect(role("list", { name: "Attempts of open box" })).toContainText("waited 300 ms before #2"),
-      expect(role("list", { name: "Attempts of open box" })).toContainText("SandboxError (failure)"),
+      expect(role("list", { name: "Attempts of open box" })).toContainText("SandboxError failure"),
       expect(role("list", { name: "Attempts of agent" })).toContainText("after a restart"),
       expect(role("list", { name: "Attempts of agent" })).toContainText("never finished")
     ))

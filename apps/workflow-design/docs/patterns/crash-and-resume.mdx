@@ -3,9 +3,7 @@ title: Crash and resume
 sidebar_position: 3
 ---
 
-import { Specimen } from "@site/src/components/Basics"
-import { Timeline } from "@site/src/components/Timeline"
-import { review, now } from "@site/src/data/fixtures"
+import { Example, NotImplemented } from "@site/src/components/Example"
 
 # Crash and resume
 
@@ -15,6 +13,4 @@ When the server dies, Effect's journal keeps the run, and the next process carri
 - the next attempt carries reason "after restart" and the new boot;
 - the header shows "survived 1 restart", and "Running on" names the current boot.
 
-<Specimen label="Select the agent lane">
-  <Timeline groups={review.groups.slice(4, 8)} range={{ start: review.groups[4].start, end: review.groups[7].end ?? now }} now={now} boots={review.boots} selected="agent" />
-</Specimen>
+<Example name="run-crashed-timeline" caption="A run that survived a crash" height={760} />

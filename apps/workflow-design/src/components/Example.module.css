@@ -1,0 +1,5 @@
+.demo { border: 1px solid var(--wf-border); border-radius: var(--wf-radius-lg); overflow: hidden; margin: 18px 0 28px; background: var(--wf-bg); }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 14px; background: var(--wf-panel); border-bottom: 1px solid var(--wf-border); font-size: 12px; font-weight: 600; color: var(--wf-text-muted); }
+.tag { font-family: var(--wf-font-mono); font-weight: 500; color: var(--wf-text-faint); }
+.example { position: relative; }
+.missing { display: grid; place-items: center; min-height: 140px; color: var(--wf-text-muted); font-size: 14px; font-weight: 500; background: repeating-linear-gradient(135deg, var(--wf-panel) 0 12px, var(--wf-sunken) 12px 24px); }

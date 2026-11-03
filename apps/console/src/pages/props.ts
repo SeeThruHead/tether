@@ -1,6 +1,7 @@
+import { type RowTint, duration } from "@tether/ui"
 import type { RunDetail, RunSummary, StepView } from "@tether/api"
 import type { Filter } from "../app/model.ts"
-import { duration, runEnd, stateOf } from "../lib/view.ts"
+import { runEnd, stateOf } from "../lib/view.ts"
 
 export const filters: ReadonlyArray<Filter> = ["all", "running", "waiting", "done", "failed"]
 
@@ -54,10 +55,10 @@ export const historyTone = (kind: string): "neutral" | "alarm" | "ok" | "warn" |
   return "neutral"
 }
 
-export const historyTint = (kind: string): string | undefined => {
-  if (["crash drill", "resumed", "failed", "step failed"].includes(kind)) return "#FDECEC"
-  if (kind === "waiting") return "#FFF9E8"
-  if (kind === "step failed, carried on") return "#EEF2D6"
-  if (kind === "message") return "#EEF8EE"
+export const historyTint = (kind: string): RowTint | undefined => {
+  if (["crash drill", "resumed", "failed", "step failed"].includes(kind)) return "alarm"
+  if (kind === "waiting") return "warn"
+  if (kind === "step failed, carried on") return "accepted"
+  if (kind === "message") return "signal"
   return undefined
 }

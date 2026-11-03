@@ -1,5 +1,5 @@
+import { Shell } from "@tether/ui"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { Shell } from "../components/layout/Shell.ts"
 import { RunPage } from "../pages/RunPage.ts"
 import { RunsPage } from "../pages/RunsPage.ts"
 import type { Message } from "./messages.ts"

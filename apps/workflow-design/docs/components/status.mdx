@@ -3,36 +3,19 @@ title: Status badge
 sidebar_position: 1
 ---
 
-import { Specimen, StatusBadge, Chip } from "@site/src/components/Basics"
+import { Example, NotImplemented } from "@site/src/components/Example"
 
 # Status badge
 
 The badge is the word for a status: a dot, a label and a tint. A live run's dot pulses. Hovering it explains the status in a sentence.
 
-<Specimen label="All ten">
-  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-    <StatusBadge status="queued" />
-    <StatusBadge status="running" live />
-    <StatusBadge status="waiting" live />
-    <StatusBadge status="retrying" live />
-    <StatusBadge status="done" />
-    <StatusBadge status="accepted" />
-    <StatusBadge status="failed" />
-    <StatusBadge status="interrupted" />
-    <StatusBadge status="compensating" live />
-    <StatusBadge status="suspended" />
-  </div>
-</Specimen>
+<Example name="statuses" caption="All ten" />
 
 ## Chips
 
 Chips are facts that aren't statuses: attempt counts, the process that ran something, whether a failure is retryable. They're always neutral.
 
-<Specimen>
-  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-    <Chip>↻3</Chip><Chip>boot a03c11e2</Chip><Chip>retryable</Chip><Chip>defect (a bug)</Chip><Chip>survived 1 restart</Chip>
-  </div>
-</Specimen>
+<Example name="labels" caption="Pills, badges, the live dot and mono ids" />
 
 ## Rules
 

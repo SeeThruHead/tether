@@ -1,8 +1,6 @@
+import { type BannerTone, duration } from "@tether/ui"
 import type { AttemptView, RunDetail } from "@tether/api"
 import { String } from "effect"
-import { duration } from "./view.ts"
-
-export type BannerTone = "calm" | "warn" | "alarm"
 
 export type Banner = { readonly key: string; readonly tone: BannerTone; readonly title: string; readonly text: string }
 
