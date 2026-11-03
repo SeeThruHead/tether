@@ -3,7 +3,7 @@ export { Button, LinkButton, BackLink, type ButtonProps } from "./controls/Butto
 export { Chip, type ChipProps } from "./controls/Chip.ts"
 export { SearchField, type SearchFieldProps } from "./controls/SearchField.ts"
 export { Select, type SelectProps } from "./controls/Select.ts"
-export { AttemptList, type AttemptFailure, type Attempt } from "./data/AttemptList.ts"
+export { AttemptList, type AttemptFailure, type Attempt as StepAttempt } from "./data/AttemptList.ts"
 export { Palette, type Tone } from "./data/Palette.ts"
 export { Banner, type BannerTone } from "./data/Banner.ts"
 export { CodeBlock } from "./data/CodeBlock.ts"

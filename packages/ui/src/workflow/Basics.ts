@@ -48,6 +48,7 @@ const styles = stylex.create({
   mono: { fontFamily: shape.mono, fontSize: "0.92em" },
   muted: { color: colors.inkSoft },
   faint: { color: colors.inkFaint, fontSize: shape.textTiny },
+  payloadBox: { minWidth: 0, maxWidth: "100%" },
   payloadHead: {
     display: "flex",
     alignItems: "center",
@@ -88,6 +89,7 @@ const styles = stylex.create({
     lineHeight: 1.55,
     overflow: "auto",
     maxHeight: "280px",
+    maxWidth: "100%",
     color: colors.ink,
     whiteSpace: "pre"
   },
@@ -200,28 +202,25 @@ export const Payload = <M>(
   props: { readonly label: string; readonly value: unknown; readonly onCopy?: (text: string) => M }
 ): Html => {
   const text = pretty(props.value)
-  return h.div(
-    [],
-    [
-      h.div(sx(h, styles.payloadHead), [
-        h.span([], [props.label]),
-        ...(props.onCopy === undefined
-          ? []
-          : [
-              h.button(
-                [
-                  ...sx(h, styles.copy),
-                  h.Type("button"),
-                  h.AriaLabel(`Copy ${props.label}`),
-                  h.OnClick(props.onCopy(text))
-                ],
-                ["Copy"]
-              )
-            ])
-      ]),
-      h.pre(sx(h, styles.payload), [text])
-    ]
-  )
+  return h.div(sx(h, styles.payloadBox), [
+    h.div(sx(h, styles.payloadHead), [
+      h.span([], [props.label]),
+      ...(props.onCopy === undefined
+        ? []
+        : [
+            h.button(
+              [
+                ...sx(h, styles.copy),
+                h.Type("button"),
+                h.AriaLabel(`Copy ${props.label}`),
+                h.OnClick(props.onCopy(text))
+              ],
+              ["Copy"]
+            )
+          ])
+    ]),
+    h.pre(sx(h, styles.payload), [text])
+  ])
 }
 
 const kindLabel: Readonly<Record<Failure["kind"], string>> = {

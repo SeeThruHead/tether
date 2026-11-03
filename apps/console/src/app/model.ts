@@ -10,6 +10,9 @@ export type Filter = typeof Filter.Type
 export const Tab = Schema.Literals(["timeline", "steps", "history", "agent", "related", "json"])
 export type Tab = typeof Tab.Type
 
+export const HistoryView = Schema.Literals(["events", "steps", "json"])
+export type HistoryView = typeof HistoryView.Type
+
 export const Model = Schema.Struct({
   route: Route,
   typed: Schema.String,
@@ -26,6 +29,9 @@ export const Model = Schema.Struct({
   eventKind: Schema.String,
   expanded: Schema.Array(Schema.String),
   selected: Schema.NullOr(Schema.String),
+  historyView: HistoryView,
+  openEvent: Schema.NullOr(Schema.Finite),
+  lanesNewestFirst: Schema.Boolean,
   now: Schema.Finite
 })
 export type Model = typeof Model.Type
@@ -51,5 +57,8 @@ export const initial = (hash: string, now: number): Model => ({
   eventKind: "all",
   expanded: [],
   selected: null,
+  historyView: "events",
+  openEvent: null,
+  lanesNewestFirst: false,
   now
 })

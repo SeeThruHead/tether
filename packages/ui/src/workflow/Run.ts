@@ -51,7 +51,7 @@ const styles = stylex.create({
   },
   pair: {
     display: "grid",
-    gridTemplateColumns: { default: "1fr 1fr", "@media (max-width: 800px)": "1fr" },
+    gridTemplateColumns: { default: "minmax(0, 1fr) minmax(0, 1fr)", "@media (max-width: 800px)": "minmax(0, 1fr)" },
     gap: "12px"
   },
   tabs: {

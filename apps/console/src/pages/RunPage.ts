@@ -1,347 +1,145 @@
 import {
-  AttemptList,
+  type AgentTurn,
+  AgentSummary,
+  AgentTranscript,
   BackLink,
-  Badge,
-  Banner,
-  Button,
-  Card,
-  Chip,
-  CodeBlock,
-  Columns,
-  Disclosure,
   EmptyState,
-  FieldGrid,
-  Gantt,
-  LinkButton,
-  LiveDot,
-  Mono,
-  Muted,
-  PageHeader,
+  History,
+  RunHeader,
   Section,
-  Select,
   Stack,
-  StatusPill,
-  StepList,
-  Table,
-  Tabs,
-  Transcript,
-  clock,
-  duration,
-  json
+  StuckBanner,
+  type StuckTone,
+  Timeline,
+  duration
 } from "@tether/ui"
-import type { RunDetail } from "@tether/api"
-import { DateTime, String } from "effect"
+import type { RunDetail, StepView } from "@tether/api"
+import { String } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { bannersOf } from "../lib/banners.ts"
-import { layout } from "../inspector/layout.ts"
-import type { Group } from "../inspector/model.ts"
-import { fromRun } from "../inspector/tether.ts"
 import { Message } from "../app/messages.ts"
-import type { Model, Tab } from "../app/model.ts"
-import { costOf, relations, runEnd, stateOf, stepStatus, stdoutOf, transcriptOf, type Turn } from "../lib/view.ts"
-import { history, historyTint, historyTone } from "./props.ts"
+import type { Model } from "../app/model.ts"
+import { bannersOf } from "../lib/banners.ts"
+import { toExecution } from "../lib/execution.ts"
+import { costOf, relations, runEnd, transcriptOf, type Turn } from "../lib/view.ts"
 
-const pretty = (text: string | null): string => (text === null ? "" : JSON.stringify(json(text), null, 2))
+const copy = (text: string): Message => Message.CopiedText({ text })
 
-const tabs: ReadonlyArray<{ readonly id: Tab; readonly label: string }> = [
-  { id: "timeline", label: "Timeline" },
-  { id: "steps", label: "Steps" },
-  { id: "history", label: "History" },
-  { id: "agent", label: "Agent" },
-  { id: "related", label: "Related" },
-  { id: "json", label: "JSON" }
-]
-
-const attemptsOf = (detail: RunDetail, name: string) => detail.attempts.filter((attempt) => attempt.step === name)
-
-const attemptBadges = (h: HtmlBuilder<Message>, recorded: number, counted: number): ReadonlyArray<Html> => {
-  if (recorded > 1) return [Badge(h, { text: `${recorded} attempts`, tone: "warn" })]
-  if (recorded === 0 && counted > 1) return [Badge(h, { text: `ran ${counted}× (interrupted)`, tone: "alarm" })]
-  return []
+const stuckTones: Readonly<Record<"calm" | "warn" | "alarm", StuckTone>> = {
+  calm: "waiting",
+  warn: "retrying",
+  alarm: "failed"
 }
 
-const stepsView = (detail: RunDetail, end: number, h: HtmlBuilder<Message>): Html =>
-  StepList(h, {
-    steps: detail.steps.map((step) => {
-      const cost = costOf(step)
-      const out = stdoutOf(step)
-      const turns = transcriptOf(step)
-      const attempts = attemptsOf(detail, step.name)
-      return {
-        key: step.name,
-        name: step.name,
-        status: stepStatus(step),
-        detail: step.detail,
-        took: step.status === "running" ? duration(end - step.startedAt) : duration(step.ms),
-        badges: [
-          ...(stepStatus(step) === "accepted" ? [Badge(h, { text: "failed, run carried on", tone: "warn" })] : []),
-          ...attemptBadges(h, attempts.length, step.attempts),
-          ...(cost === null ? [] : [Badge(h, { text: `$${cost.toFixed(4)}` })])
-        ],
-        body: [
-          ...(attempts.length === 0 ? [] : [AttemptList(h, { step: step.name, attempts, now: end })]),
-          ...(out === "" ? [] : [CodeBlock(h, { text: out })]),
-          ...(turns.length === 0 ? [] : [Transcript(h, { turns })]),
-          Disclosure(h, { summary: ["Step output"], children: [CodeBlock(h, { text: pretty(step.output) })] })
-        ]
-      }
+const roleOf = (role: string): AgentTurn["role"] => {
+  if (role === "assistant" || role === "model turn") return "model"
+  if (role === "tool call") return "tool call"
+  if (role === "tool result") return "tool result"
+  return "user"
+}
+
+const turnOf = (turn: Turn): AgentTurn => ({
+  role: roleOf(turn.role),
+  text: turn.role === "model turn" && turn.text === "" ? `thought for ${duration(turn.ms)}` : turn.text,
+  ms: turn.ms,
+  ...(turn.tool === "" ? {} : { tool: turn.tool }),
+  ...(turn.failed ? { failed: true } : {})
+})
+
+const agentFacts = (step: StepView): ReadonlyArray<string> => {
+  const cost = costOf(step)
+  const calls = transcriptOf(step).filter((turn) => turn.role === "tool call")
+  return [
+    step.detail,
+    `${calls.length} tool calls, ${calls.filter((turn) => turn.failed).length} failed`,
+    ...(cost === null ? [] : [`$${cost.toFixed(4)}`])
+  ]
+}
+
+const agentSection = (model: Model, detail: RunDetail, h: HtmlBuilder<Message>): ReadonlyArray<Html> => {
+  const step = detail.steps.find((candidate) => candidate.name === model.selected)
+  if (step === undefined) return []
+  if (!String.startsWith("agent")(step.name)) return []
+  return [
+    Section(h, {
+      title: `${step.name}: conversation`,
+      children: [
+        AgentSummary(h, {
+          facts: agentFacts(step),
+          conversation: `conversation ${String.slice(0, 8)(detail.run.id)}/${step.name}`
+        }),
+        AgentTranscript(h, { turns: transcriptOf(step).map(turnOf) })
+      ]
     })
-  })
-
-const historyView = (model: Model, detail: RunDetail, h: HtmlBuilder<Message>): Html => {
-  const rows = history(detail, model.newestFirst)
-  const kinds = ["all", ...new Set(rows.map((row) => row.kind))]
-  const visible = rows.filter((row) => model.eventKind === "all" || row.kind === model.eventKind)
-
-  return Section(h, {
-    title: "History",
-    actions: [
-      Button(h, {
-        label: model.newestFirst ? "Newest first" : "Oldest first",
-        onPress: Message.ToggledOrder(),
-        tone: "quiet"
-      }),
-      Select(h, {
-        label: "Filter by kind",
-        value: model.eventKind,
-        options: kinds.map((kind) => ({ value: kind, label: kind })),
-        onChange: (kind) => Message.PickedKind({ kind })
-      })
-    ],
-    children: [
-      Card(h, {
-        flush: true,
-        children: [
-          Table(h, {
-            label: "Run history",
-            columns: [{ label: "Time", align: "mono" }, { label: "Kind" }, { label: "Detail" }],
-            rows: visible.map((row, index) => ({
-              key: `${row.at}-${index}`,
-              cells: [clock(row.at), Badge(h, { text: row.kind, tone: historyTone(row.kind) }), row.detail],
-              ...(historyTint(row.kind) === undefined ? {} : { tint: historyTint(row.kind) ?? "warn" })
-            }))
-          })
-        ]
-      })
-    ]
-  })
+  ]
 }
 
-const readable = (turns: ReadonlyArray<Turn>): ReadonlyArray<Turn> =>
-  turns.map((turn) =>
-    turn.role === "model turn" && turn.text === "" ? { ...turn, text: `thought for ${duration(turn.ms)}` } : turn
-  )
-
-const agentView = (detail: RunDetail, h: HtmlBuilder<Message>): Html => {
-  const agents = detail.steps.filter((step) => String.startsWith("agent")(step.name))
-  return agents.length === 0
-    ? EmptyState(h, { text: "No agent steps in this run." })
-    : Stack(h, {
-        gap: 12,
-        children: agents.map((step) =>
-          Card(h, {
-            children: [
-              Stack(h, {
-                gap: 8,
-                children: [
-                  Stack(h, {
-                    direction: "row",
-                    children: [h.b([], [step.name]), Muted(h, { children: [step.detail] })]
-                  }),
-                  Transcript(h, { turns: readable(transcriptOf(step)) })
-                ]
-              })
-            ]
-          })
-        )
-      })
+const relatedSection = (detail: RunDetail, h: HtmlBuilder<Message>): ReadonlyArray<Html> => {
+  const links = relations(detail)
+  if (links.length === 0) return []
+  return [
+    Section(h, {
+      title: "Related",
+      children: [
+        Stack(h, {
+          gap: 6,
+          children: links.map((link) => h.a([h.Href(link.href), h.Target("_blank")], [link.label]))
+        })
+      ]
+    })
+  ]
 }
 
-const relatedView = (detail: RunDetail, h: HtmlBuilder<Message>): Html =>
-  Card(h, {
-    children: [
-      Stack(h, {
-        gap: 6,
-        children: relations(detail).map((link) => h.a([h.Href(link.href), h.Target("_blank")], [link.label]))
-      })
-    ]
-  })
-
-const stepAttempts = (group: Group, detail: RunDetail, end: number, h: HtmlBuilder<Message>): ReadonlyArray<Html> => {
-  const attempts = attemptsOf(detail, group.name)
-  return attempts.length === 0 ? [] : [AttemptList(h, { step: group.name, attempts, now: end })]
-}
-
-const groupDetail = (group: Group, detail: RunDetail, end: number, h: HtmlBuilder<Message>): ReadonlyArray<Html> => [
-  Stack(h, {
-    gap: 6,
-    children: [
-      Stack(h, {
-        direction: "row",
-        gap: 8,
-        children: [
-          h.b([], [group.name]),
-          Muted(h, {
-            children: [`${group.kind} · ${group.status}${group.attempts > 1 ? ` · ran ${group.attempts}×` : ""}`]
-          })
-        ]
-      }),
-      CodeBlock(h, { text: group.detail === "" ? "(no detail)" : group.detail }),
-      ...stepAttempts(group, detail, end, h)
-    ]
-  })
-]
-
-const tabView = (model: Model, detail: RunDetail, end: number, h: HtmlBuilder<Message>): Html => {
-  switch (model.tab) {
-    case "timeline":
-      return Section(h, {
-        title: "Timeline",
-        actions: [
-          Chip(h, {
-            label: model.newestFirst ? "↓ Descending" : "↑ Ascending",
-            pressed: false,
-            onPress: Message.ToggledOrder()
-          }),
-          Chip(h, {
-            label: model.hideIdle ? "Idle time hidden" : "Idle time shown",
-            pressed: model.hideIdle,
-            onPress: Message.ToggledIdle()
-          }),
-          ...(detail.run.endedAt === null
-            ? [
-                Chip(h, {
-                  label: model.paused ? "Paused · resume" : "● Live updates",
-                  pressed: !model.paused,
-                  onPress: Message.TogglePaused()
-                })
-              ]
-            : [])
-        ],
-        children: [
-          Gantt(
-            h,
-            layout<Message>(fromRun(detail), {
-              now: end,
-              hideIdle: model.hideIdle,
-              newestFirst: model.newestFirst,
-              expanded: model.expanded,
-              selected: model.selected,
-              onSelect: (id) => Message.SelectedGroup({ id }),
-              onToggle: (id) => Message.ToggledGroup({ id }),
-              detail: (group: Group) => groupDetail(group, detail, end, h)
-            })
-          )
-        ]
-      })
-    case "steps":
-      return stepsView(detail, end, h)
-    case "history":
-      return historyView(model, detail, h)
-    case "agent":
-      return agentView(detail, h)
-    case "related":
-      return relatedView(detail, h)
-    case "json":
-      return Stack(h, {
-        gap: 8,
-        children: [
-          Stack(h, {
-            direction: "row",
-            children: [
-              LinkButton(h, {
-                label: "Download JSON",
-                href: `data:application/json,${encodeURIComponent(JSON.stringify(detail, null, 2))}`,
-                download: `tether-run-${detail.run.id}.json`
-              })
-            ]
-          }),
-          CodeBlock(h, { text: JSON.stringify(detail, null, 2) })
-        ]
-      })
-  }
-}
-
-const when = (at: number): string =>
-  DateTime.formatLocal(DateTime.makeUnsafe(at), {
-    locale: "en-US",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false
-  })
+const spend = (detail: RunDetail): string => (detail.run.cost === null ? "none" : `$${detail.run.cost.toFixed(4)}`)
 
 export const RunPage = (model: Model, h: HtmlBuilder<Message>): Html => {
   const detail = model.detail
   if (!model.loaded) return EmptyState(h, { text: "Connecting…" })
   if (detail === null) return EmptyState(h, { text: "No such run." })
 
-  const run = detail.run
-  const state = stateOf(run)
-  const end = runEnd(run, model.now)
-  const live = run.endedAt === null
+  const run = toExecution(detail)
+  const end = runEnd(detail.run, model.now)
+  const live = detail.run.endedAt === null
 
   return Stack(h, {
     gap: 16,
     children: [
       BackLink(h, { label: "All runs", href: "#/" }),
-      PageHeader(h, {
-        title: [
-          StatusPill(h, { state }),
-          run.workflow,
-          Mono(h, { text: run.id }),
-          ...(run.resumes > 0 ? [Badge(h, { text: `crashed and resumed ${run.resumes}×`, tone: "alarm" })] : [])
-        ],
-        meta: state === "running" || state === "waiting" ? [run.latest ?? ""] : [run.summary],
-        actions: live ? [LiveDot(h, { paused: model.paused })] : []
+      RunHeader(h, {
+        run,
+        now: end,
+        actions: live
+          ? [{ label: model.paused ? "Paused · resume" : "● Live updates", onPress: Message.TogglePaused() }]
+          : [],
+        extraFacts: [["Model spend", spend(detail)]],
+        onCopy: copy
       }),
-      FieldGrid(h, {
-        fields: [
-          { label: "Started", value: when(run.startedAt) },
-          { label: "Ended", value: run.endedAt === null ? "not yet" : when(run.endedAt) },
-          { label: "Duration", value: duration(end - run.startedAt) },
-          { label: "Trigger", value: run.trigger },
-          { label: "Steps", value: run.steps.toString() },
-          { label: "Model spend", value: run.cost === null ? "none" : `$${run.cost.toFixed(4)}` }
-        ]
+      ...bannersOf(detail, model.now).map((banner) =>
+        StuckBanner(h, { tone: stuckTones[banner.tone], title: banner.title, text: banner.text })
+      ),
+      Timeline(h, {
+        groups: run.groups,
+        range: { start: run.startedAt, end },
+        now: end,
+        boots: run.boots,
+        selected: model.selected,
+        newestFirst: model.lanesNewestFirst,
+        onSelect: (id) => Message.SelectedGroup({ id }),
+        onToggleOrder: Message.ToggledLaneOrder(),
+        onCopy: copy
       }),
-      Columns(h, {
-        children: [
-          Card(h, {
-            children: [Disclosure(h, { summary: ["Input"], children: [CodeBlock(h, { text: pretty(detail.input) })] })]
-          }),
-          Card(h, {
-            children: [
-              Disclosure(h, {
-                summary: [detail.error === null ? "Result" : "Error"],
-                open: detail.error !== null,
-                children: [
-                  detail.error === null
-                    ? CodeBlock(h, { text: pretty(detail.output) })
-                    : CodeBlock(h, { text: detail.error, tone: "error" })
-                ]
-              })
-            ]
-          })
-        ]
+      ...agentSection(model, detail, h),
+      History(h, {
+        run,
+        now: end,
+        view: model.historyView,
+        newestFirst: model.newestFirst,
+        open: model.openEvent,
+        onView: (view) => Message.PickedHistoryView({ view }),
+        onToggleOrder: Message.ToggledOrder(),
+        onOpen: (n) => Message.OpenedEvent({ n }),
+        onCopy: copy
       }),
-      ...bannersOf(detail, model.now).map((banner) => Banner(h, banner)),
-      Tabs(h, {
-        label: "Run views",
-        tabs: tabs.map((tab) => ({
-          label: tab.label,
-          selected: model.tab === tab.id,
-          onSelect: Message.PickedTab({ tab: tab.id }),
-          ...(tab.id === "steps"
-            ? { count: detail.steps.length }
-            : tab.id === "agent"
-              ? { count: detail.steps.filter((step) => String.startsWith("agent")(step.name)).length }
-              : {})
-        }))
-      }),
-      tabView(model, detail, end, h)
+      ...relatedSection(detail, h)
     ]
   })
 }

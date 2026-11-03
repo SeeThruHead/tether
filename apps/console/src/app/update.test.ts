@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Command, given, message, model, story } from "foldkit/story"
 import { connectingRunsPage, openingRunPage, runPage, runsPage, waitingOneStepOn } from "../sample/pages.ts"
 import { crashed, now, runs, waiting } from "../sample/sample.ts"
-import { PushRunUrl } from "./commands.ts"
+import { CopyText, PushRunUrl } from "./commands.ts"
 import { Message } from "./messages.ts"
 import type { Model } from "./model.ts"
 import { update } from "./update.ts"
@@ -181,6 +181,33 @@ describe("console update", () => {
       model((page: Model) => expect(page.selected).toBe("step agent")),
       message(Message.SelectedGroup({ id: "step agent" })),
       model((page: Model) => expect(page.selected).toBeNull()),
+      Command.expectNone()
+    ))
+
+  it("copying a payload hands its text to the clipboard", () =>
+    story(
+      update,
+      given(runPage(crashed)),
+      message(Message.CopiedText({ text: "{}" })),
+      Command.expectExact(CopyText({ text: "{}" })),
+      Command.resolve(CopyText({ text: "{}" }), Message.CompletedCopyText()),
+      Command.expectNone()
+    ))
+
+  it("picks the history view, opens and closes an event, and flips the lane order", () =>
+    story(
+      update,
+      given(runPage(crashed)),
+      message(Message.PickedHistoryView({ view: "steps" })),
+      message(Message.OpenedEvent({ n: 3 })),
+      message(Message.ToggledLaneOrder()),
+      model((page: Model) => {
+        expect(page.historyView).toBe("steps")
+        expect(page.openEvent).toBe(3)
+        expect(page.lanesNewestFirst).toBe(true)
+      }),
+      message(Message.OpenedEvent({ n: 3 })),
+      model((page: Model) => expect(page.openEvent).toBe(null)),
       Command.expectNone()
     ))
 })

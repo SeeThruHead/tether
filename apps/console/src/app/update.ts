@@ -1,5 +1,5 @@
 import type { Update } from "foldkit"
-import { PushRunUrl, runHash } from "./commands.ts"
+import { CopyText, PushRunUrl, runHash } from "./commands.ts"
 import type { Message } from "./messages.ts"
 import { type Model, routeOf } from "./model.ts"
 
@@ -15,7 +15,15 @@ const navigated = (model: Model, hash: string): Return => {
     route,
     ...(sameRun
       ? {}
-      : { detail: null, loaded: false, paused: false, tab: "timeline" as const, expanded: [], selected: null })
+      : {
+          detail: null,
+          loaded: false,
+          paused: false,
+          tab: "timeline" as const,
+          expanded: [],
+          selected: null,
+          openEvent: null
+        })
   })
 }
 
@@ -60,5 +68,15 @@ export const update = (model: Model, message: Message): Return => {
       })
     case "SelectedGroup":
       return just({ ...model, selected: model.selected === message.id ? null : message.id })
+    case "PickedHistoryView":
+      return just({ ...model, historyView: message.view })
+    case "OpenedEvent":
+      return just({ ...model, openEvent: model.openEvent === message.n ? null : message.n })
+    case "ToggledLaneOrder":
+      return just({ ...model, lanesNewestFirst: !model.lanesNewestFirst })
+    case "CopiedText":
+      return { model, commands: [CopyText({ text: message.text })] }
+    case "CompletedCopyText":
+      return just(model)
   }
 }

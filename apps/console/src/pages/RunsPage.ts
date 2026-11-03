@@ -9,7 +9,7 @@ import {
   SearchField,
   Select,
   Stack,
-  StatusPill,
+  StatusBadge,
   Table,
   clock
 } from "@tether/ui"
@@ -86,7 +86,7 @@ export const RunsPage = (model: Model, h: HtmlBuilder<Message>): Html => {
                         direction: "row",
                         gap: 6,
                         children: [
-                          StatusPill(h, { state: stateOf(run) }),
+                          StatusBadge(h, { status: stateOf(run), live: stateOf(run) === "running" }),
                           ...(run.resumes > 0 ? [Badge(h, { text: `resumed ${run.resumes}×`, tone: "alarm" })] : [])
                         ]
                       }),

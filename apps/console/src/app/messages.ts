@@ -1,7 +1,7 @@
 import { RunDetail, RunSummary } from "@tether/api"
 import { Schema } from "effect"
 import { defineMessageUnion } from "foldkit/message"
-import { Filter, Tab } from "./model.ts"
+import { Filter, HistoryView, Tab } from "./model.ts"
 
 export const Message = defineMessageUnion({
   Navigated: { hash: Schema.String },
@@ -20,6 +20,11 @@ export const Message = defineMessageUnion({
   PickedKind: { kind: Schema.String },
   Ticked: { now: Schema.Finite },
   ToggledGroup: { id: Schema.String },
-  SelectedGroup: { id: Schema.String }
+  SelectedGroup: { id: Schema.String },
+  PickedHistoryView: { view: HistoryView },
+  OpenedEvent: { n: Schema.Finite },
+  ToggledLaneOrder: {},
+  CopiedText: { text: Schema.String },
+  CompletedCopyText: {}
 })
 export type Message = typeof Message.Type

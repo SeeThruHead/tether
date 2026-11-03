@@ -197,7 +197,7 @@ const styles = stylex.create({
   inline: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" },
   pair: {
     display: "grid",
-    gridTemplateColumns: { default: "2fr 1fr", "@media (max-width: 700px)": "1fr" },
+    gridTemplateColumns: { default: "minmax(0, 2fr) minmax(0, 1fr)", "@media (max-width: 700px)": "minmax(0, 1fr)" },
     gap: "12px"
   },
   done: { backgroundColor: colors.done },

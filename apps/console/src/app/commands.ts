@@ -10,3 +10,13 @@ export const PushRunUrl = Command.define("PushRunUrl", {
   messages: [Message.CompletedPushRunUrl],
   execute: ({ id }) => Navigation.pushUrl(runHash(id)).pipe(Effect.as(Message.CompletedPushRunUrl()))
 })
+
+export const CopyText = Command.define("CopyText", {
+  args: { text: Schema.String },
+  messages: [Message.CompletedCopyText],
+  execute: ({ text }) =>
+    Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
+      Effect.ignore,
+      Effect.as(Message.CompletedCopyText())
+    )
+})

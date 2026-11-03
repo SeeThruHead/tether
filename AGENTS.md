@@ -114,23 +114,31 @@ pre-push runs the affected tests.
   socket to the server on 7700). In dev it shows Foldkit's DevTools panel (the DEV badge) and runs the DevTools MCP
   relay on loopback; `.mcp.json` starts `@foldkit/devtools-mcp`, whose `foldkit_*` tools read the Model and Message
   history of a console open in a browser tab and dispatch Messages. The clock's `Ticked` is kept out of history.
-  Production builds contain neither the panel nor the relay. The timeline draws each attempt of a retried step as
-  its own segment, coloured by how it ended, with the wait between attempts dashed. A live run says above its views
-  why it is not moving (`lib/banners.ts`): a restart cut a step off, a step is on a later attempt and what the last
-  one hit, or it is waiting for model tokens or a reply. `update` is pure: opening a run returns `PushRunUrl`.
+  Production builds contain neither the panel nor the relay. The run page is built from the workflow design
+  system: `lib/execution.ts` turns a run's steps, attempts and events into the kit's `Execution` (groups, attempts
+  with outcomes, server boots, numbered events), and the page shows the kit's `RunHeader`, stuck-run banners
+  (`lib/banners.ts`: a restart cut a step off, a step is on a later attempt, or it waits for tokens or a reply), the
+  `Timeline` (a lane per step, a segment per attempt, a red band where no process held the run, a drawer with every
+  attempt), an agent lane's conversation, and the numbered `History` (Events, By step, JSON). `update` is pure:
+  opening a run returns `PushRunUrl`, copying a payload returns `CopyText`.
   Its tests are `foldkit/story` stories (`src/app/update.test.ts`) and the pages' are `foldkit/scene` scenes
   (`src/pages/*.test.ts`) that find elements by role and name; both start from the named sample pages in
   `src/sample/pages.ts`, which the Storybook stories share. Vitest swaps StyleX for `src/testing/stylex.ts`.
 - `apps/design`: the console's design system as a Docusaurus site (`bun run --cwd apps/design start`, port 3210). Its
   live examples are the console's Storybook stories, built by `bun run --cwd apps/console design:examples`.
-- `packages/ui` (`@tether/ui`): the workflow UI kit, Foldkit components and StyleX tokens for any Effect workflow
-  (status pills for ten statuses, the timeline, attempt lists, banners, tables, transcripts, layout). The console
-  imports its components from here and nothing else. Tokens are in `src/theme/tokens.stylex.ts`, light and dark by
-  `prefers-color-scheme`; pages never use StyleX directly. Vitest swaps StyleX for `src/testing/stylex.ts`.
-- `apps/workflow-design`: the kit's design system as a Docusaurus site (`bun run --cwd apps/workflow-design start`,
-  port 3220). Every example is a console story of a kit component, mounted from a bundle built by
-  `bun run --cwd apps/console design:workflow`; anything the kit lacks is shown as "Not implemented yet", never as a
-  mockup.
+- `packages/ui` (`@tether/ui`): Foldkit components and StyleX tokens. `src/workflow/` is the workflow design
+  system, for any Effect workflow: its model (`Execution`, `Group`, `Attempt`, `Failure`, `WfEvent`), status badges for
+  ten statuses, payloads with copy, failure panels with cause chains, attempt lists, the pending-retry card, the
+  timeline, the run header, the numbered history, banners, actions, related runs, and the Pi Durable agent summary and
+  transcript. Every component has Storybook stories (`bun run --cwd packages/ui storybook`, port 6008) on a harness
+  that applies the scheme global with the explicit `light` and `dark` themes in `src/theme/themes.ts`. Tokens are in
+  `src/theme/tokens.stylex.ts`, light and dark by `prefers-color-scheme`; pages never use StyleX directly. Vitest
+  swaps StyleX for `src/testing/stylex.ts`.
+- `apps/workflow-design`: that design system as a Docusaurus site, tether's own look (not sth-ui's or sth-life's).
+  `bun run --cwd apps/workflow-design start` (port 3220; `HOST` and `PORT` override) builds the kit's Storybook into
+  `static/storybook` and the Props blocks from `packages/ui/src/workflow`, and each MDX page embeds stories with
+  `<Example story=…/>` (an iframe with light/dark and desktop/phone switches). No React components: the only React is
+  Docusaurus and that embed.
 - `apps/demo`: the ward demo. `src/boxes.ts` and `src/policies.ts` show composing specs and policies;
   `tools/demo.ts` wires the real ward and Docker.
 - `apps/cli`: `tether box ...` and `tether run ...`. `src/app/Cli.ts` is the command tree; `src/features/ssh` pins

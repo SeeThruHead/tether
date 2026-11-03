@@ -81,7 +81,7 @@ describe("runs page", () => {
       Command.resolve(openedCrashedRun, Message.CompletedPushRunUrl()),
       expect(text("Connecting…")).toExist(),
       Subscription.emit(Message.GotRun({ detail: crashed })),
-      expect(role("tablist", { name: "Run views" })).toExist(),
+      expect(role("figure", { name: "Timeline" })).toExist(),
       expect(role("link", { name: "← All runs" })).toHaveAttr("href", "#/")
     ))
 })
