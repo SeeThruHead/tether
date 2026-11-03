@@ -11,23 +11,17 @@ Seven rules. Each comes from something Temporal's UI does well, or something it 
 
 Temporal keeps only an activity's last failure. Once it succeeds, the attempts that failed before it are gone, and history says "Attempt 4" with no word on what attempts 1 to 3 hit.
 
-![After success Temporal shows only the final attempt](/img/temporal/attempts-lost.png)
-
 Here, every attempt is a record with its own start, end, process, outcome and error, kept after the step succeeds. A step that passed on its fourth try shows three failures and why each happened. This is the one place this system is designed to beat Temporal, not just match it.
 
 ## 2. A stuck run says why, in words, at the top
 
 Temporal's best feature is the banner that turns a silent "Running" into "No workers polling the payments queue", with a link to what to do.
 
-![Temporal's no-worker banner](/img/temporal/no-worker.png)
-
 Every way an Effect run can stall gets a banner: no process holds it, a step is retrying, it's out of tokens, the box won't start, the ward keeps refusing a call, a deferred has had no answer for longer than expected. See [stuck runs](/patterns/stuck-runs).
 
 ## 3. Waiting, queued, running and retrying look different
 
 Temporal draws time spent waiting for a worker dark and time spent running bright, so a backed-up queue is obvious. It also puts a red-to-green gradient across an activity that retried.
-
-![Queued time in dark, running time in bright](/img/temporal/queued-vs-running.png)
 
 This system splits a step's life into those states and draws each its own way, always with a shape or pattern alongside the colour: queued is dotted, running is solid, waiting to retry is a dashed gap, and pending is striped. See [timeline](/components/timeline).
 
