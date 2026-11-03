@@ -120,7 +120,11 @@ pre-push runs the affected tests.
   (`lib/banners.ts`: a restart cut a step off, a step is on a later attempt, or it waits for tokens or a reply), the
   `Timeline` (a lane per step, a segment per attempt, a red band where no process held the run, a drawer with every
   attempt), an agent lane's conversation, and the numbered `History` (Events, By step, JSON). `update` is pure:
-  opening a run returns `PushRunUrl`, copying a payload returns `CopyText`.
+  opening a run returns `PushRunUrl`, copying a payload returns `CopyText`. Data comes over Effect RPC on a
+  WebSocket (`ConsoleRpcs`): live data is a stream (`watchRuns`, `watchRun`) turned into Messages by a Foldkit
+  subscription. Anything that is plain create, read, update or delete (a one-shot call such as a run action) uses
+  `keyedQuery` from `foldkit/experimental/query` over the same RPC client, for its loading and error states, stale
+  responses dropped and a cache per key; never hand-rolled loading flags in the Model.
   Its tests are `foldkit/story` stories (`src/app/update.test.ts`) and the pages' are `foldkit/scene` scenes
   (`src/pages/*.test.ts`) that find elements by role and name; both start from the named sample pages in
   `src/sample/pages.ts`, which the Storybook stories share. Vitest swaps StyleX for `src/testing/stylex.ts`.
