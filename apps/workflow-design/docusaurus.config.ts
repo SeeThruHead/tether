@@ -20,7 +20,7 @@ const config: Config = {
     ]
   ],
   themeConfig: {
-    colorMode: { defaultMode: "light", disableSwitch: true, respectPrefersColorScheme: true },
+    colorMode: { defaultMode: "dark", disableSwitch: false, respectPrefersColorScheme: true },
     navbar: {
       title: "workflow UI",
       logo: { alt: "tether workflow UI", src: "img/mark.svg", srcDark: "img/mark-dark.svg" },

@@ -3,7 +3,9 @@ title: Run header
 sidebar_position: 2
 ---
 
-import { Example, NotImplemented } from "@site/src/components/Example"
+import { Specimen } from "@site/src/components/Basics"
+import { RunHeader } from "@site/src/components/Run"
+import { review, now } from "@site/src/data/fixtures"
 
 # Run header
 
@@ -14,7 +16,9 @@ Everything needed to orient in a run, above the fold, in one block:
 - eight facts;
 - the input and result.
 
-<Example name="run-crashed-timeline" caption="The run header above the timeline" height={420} />
+<Specimen label="A live run that survived a restart">
+  <RunHeader run={review} now={now} />
+</Specimen>
 
 ## Parts
 

@@ -3,7 +3,10 @@ title: Pi Durable
 sidebar_position: 1
 ---
 
-import { Example, NotImplemented } from "@site/src/components/Example"
+import { Specimen } from "@site/src/components/Basics"
+import { AgentSummary, Transcript } from "@site/src/components/Agent"
+import { AttemptList } from "@site/src/components/Attempts"
+import { reviewGroups, now } from "@site/src/data/fixtures"
 
 # Pi Durable
 
@@ -13,15 +16,21 @@ The core knows nothing about agents. The Pi Durable extension teaches it: an age
 
 | Contribution | What it is |
 | --- | --- |
-| Lane kind `agent` | ✦ glyph, `colors.agent` colour |
-| Child lanes | Model turns (`colors.model`) and tool calls (`colors.tool`) nested under the agent lane, on the same time axis |
+| Lane kind `agent` | ✦ glyph, `--wf-agent` colour |
+| Child lanes | Model turns (`--wf-model`) and tool calls (`--wf-tool`) nested under the agent lane, on the same time axis |
 | Drawer section | The summary (model, turns, tool calls, tokens, spend, waits) and the transcript |
 | Attempt reasons | `after wait`: the conversation carrying on after an out-of-tokens clock |
 | Banner | "Out of model tokens until T" |
 | Header fact | Model spend, summed over every attempt |
 | History kinds | out of tokens, waiting, woke |
 
-<Example name="run-agent" caption="The run page's Agent tab" height={720} />
+<Specimen label="Agent drawer">
+  <AgentSummary />
+  <div style={{ height: 12 }} />
+  <AttemptList group={reviewGroups[5]} now={now} />
+  <div style={{ height: 12 }} />
+  <Transcript />
+</Specimen>
 
 ## Rules
 

@@ -172,6 +172,3 @@
 .markdown table th { text-align: left; font-weight: 600; color: var(--wf-text-muted); font-size: 12.5px; border-width: 0 0 1px 0; }
 .markdown table td { border-width: 0 0 1px 0; vertical-align: top; }
 .markdown img { border: 1px solid var(--wf-border); border-radius: var(--wf-radius-md); }
-
-@keyframes tether-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-@keyframes tether-march { from { background-position: 0 0; } to { background-position: 32px 0; } }

@@ -3,7 +3,8 @@ title: Payloads and failures
 sidebar_position: 3
 ---
 
-import { Example, NotImplemented } from "@site/src/components/Example"
+import { Specimen, Payload, FailurePanel } from "@site/src/components/Basics"
+import { pendingRetry } from "@site/src/data/fixtures"
 
 # Payloads and failures
 
@@ -11,15 +12,21 @@ import { Example, NotImplemented } from "@site/src/components/Example"
 
 Pretty-printed JSON in mono, on the sunken surface, with a copy button. It caps at 280px and scrolls inside.
 
-<Example name="attempt-carried-on" caption="An attempt's input and output, and a command that failed but the run carried on" />
+<Specimen>
+  <Payload label="Input" value={{ amount: 1204, currency: "CAD", idempotencyKey: "fake-idempotency-key", card: { brand: "visa", last4: "4242" } }} />
+</Specimen>
 
 ## Failure panel
 
 A failure shows the error's tag, how Effect classified it, whether the policy retries it, the message, the structured detail, the stack (collapsed), and the cause chain, indented.
 
-<Example name="attempts-after-restart" caption="A typed failure with its detail and stack" />
+<Specimen label="A typed failure with a cause">
+  <FailurePanel failure={{ tag: "ForgeError", message: "gitea answered 502 for POST /repos/sth/sth-life/pulls", kind: "failure", retryable: true, detail: { status: 502 }, cause: { tag: "ResponseError", message: "StatusCode: non 2xx status code (502 POST …/pulls)", kind: "failure", retryable: true }, stack: "ForgeError: gitea answered 502\n    at openPullRequest (apps/server/src/Forge.ts:142:18)" }} />
+</Specimen>
 
-<NotImplemented name="failure cause chain and defect panel" />
+<Specimen label="A defect">
+  <FailurePanel failure={pendingRetry.attempts[2].outcome.error} />
+</Specimen>
 
 ## Rules
 

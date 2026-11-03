@@ -3,7 +3,9 @@ title: History
 sidebar_position: 6
 ---
 
-import { Example, NotImplemented } from "@site/src/components/Example"
+import { Specimen } from "@site/src/components/Basics"
+import { History } from "@site/src/components/Run"
+import { review, now } from "@site/src/data/fixtures"
 
 # History
 
@@ -12,7 +14,9 @@ The run as numbered events, in three views:
 - **By step**: one row per step.
 - **JSON**: the journal.
 
-<Example name="run-history" caption="The run page's History tab" height={700} />
+<Specimen label="Click a row to open it; switch views with the tabs">
+  <History run={review} now={now} />
+</Specimen>
 
 ## Rules
 

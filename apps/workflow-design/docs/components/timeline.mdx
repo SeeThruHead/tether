@@ -3,13 +3,17 @@ title: Timeline
 sidebar_position: 4
 ---
 
-import { Example, NotImplemented } from "@site/src/components/Example"
+import { Specimen } from "@site/src/components/Basics"
+import { Timeline } from "@site/src/components/Timeline"
+import { review, now, saga, sagaRange } from "@site/src/data/fixtures"
 
 # Timeline
 
 One lane per step, on a shared time axis. Each attempt is its own segment, so retries, restarts and waits can all be seen without opening anything. Click a lane (or focus it and press Enter) to open its drawer: input, retry policy, and every attempt with its outcome.
 
-<Example name="gantt-view" caption="The timeline component, with a crash band and a retried agent step" />
+<Specimen label="The Review run; open pull request is selected">
+  <Timeline groups={review.groups} range={{ start: review.startedAt, end: now }} now={now} boots={review.boots} selected="open-pr" />
+</Specimen>
 
 ## How a lane is drawn
 
@@ -27,7 +31,9 @@ One lane per step, on a shared time axis. Each attempt is its own segment, so re
 
 Compensations are drawn after the failure, in teal, with ↺. The drawer says which step each one undoes.
 
-<NotImplemented name="saga timeline with compensation lanes" />
+<Specimen label="bookTrip: the car failed, hotel and flight were undone">
+  <Timeline groups={saga} range={sagaRange} now={sagaRange.end} selected="undo-hotel" />
+</Specimen>
 
 ## Rules
 

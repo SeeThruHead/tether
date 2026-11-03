@@ -3,7 +3,9 @@ title: Attempts and the pending card
 sidebar_position: 5
 ---
 
-import { Example, NotImplemented } from "@site/src/components/Example"
+import { Specimen } from "@site/src/components/Basics"
+import { AttemptList, PendingCard } from "@site/src/components/Attempts"
+import { pendingRetry, pendingNow, reviewGroups, now } from "@site/src/data/fixtures"
 
 # Attempts and the pending card
 
@@ -17,13 +19,17 @@ Every attempt of a step, in order. Each row shows:
 
 Between attempts, a strip says how long the engine waited.
 
-<Example name="attempts-retried" caption="open box: a reset connection, then success on the retry" />
+<Specimen label="open pull request: a 502, a 429 that asked for 20s, then success">
+  <AttemptList group={reviewGroups[8]} now={now} />
+</Specimen>
 
-<Example name="attempts-after-restart" caption="agent: cut off by a server restart, then failed on the new process" />
+<Specimen label="agent: interrupted by a crash, out of tokens, then done after a wait">
+  <AttemptList group={reviewGroups[5]} now={now} />
+</Specimen>
 
 ## Pending card
 
-Not built yet. For a step that's waiting to retry or still running. It's the most useful screen for a run that looks stuck. It shows:
+For a step that's waiting to retry or still running. It's the most useful screen for a run that looks stuck. It shows:
 - the attempt against the maximum;
 - a countdown to the next attempt;
 - the policy, and the process that ran the last attempt;
@@ -31,6 +37,8 @@ Not built yet. For a step that's waiting to retry or still running. It's the mos
 - the last failure in full;
 - the actions that make sense here.
 
-<NotImplemented name="pending card" />
+<Specimen label="charge card, attempt 4 of 10">
+  <PendingCard group={pendingRetry} now={pendingNow} />
+</Specimen>
 
 Temporal's card shows only the last failure. This one lists every failure so far ("UpstreamError → NetworkError → TypeError → RateLimited"), because a run that hits four different errors is a different problem from one that hits the same error four times.

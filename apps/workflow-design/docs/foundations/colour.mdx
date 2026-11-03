@@ -3,36 +3,40 @@ title: Colour
 sidebar_position: 1
 ---
 
-import { Example, NotImplemented } from "@site/src/components/Example"
+import { Specimen, StatusSwatches, SurfaceSwatches } from "@site/src/components/Basics"
 
 # Colour
 
-Two themes, both first-class. They follow the system's light or dark setting, in the console and on this site. The values live in `packages/ui/src/theme/tokens.stylex.ts` as StyleX variables (`colors.running`, `colors.failedSoft`, ...).
+Two themes, both first-class. Switch with the toggle at the top right; every specimen on this site follows it.
 
 ## Status
 
 Ten statuses, one colour each, each with a soft background tint. These are the only colours that carry meaning. A status is never shown by colour alone: it always has a word (badge), a pattern (timeline) or a glyph alongside.
 
-<Example name="status-colours" caption="Status tokens, from the kit" />
+<Specimen label="Status tokens">
+  <StatusSwatches />
+</Specimen>
 
 | Token | Use it for | Never use it for |
 | --- | --- | --- |
-| `colors.running` | A process is executing the step now | Links or focus (that's the accent) |
-| `colors.waiting` | Durable clocks and deferreds: parked, nothing wrong | Warnings |
-| `colors.retrying` | An attempt failed and another is scheduled | A final failure |
-| `colors.accepted` | Finished with a failure the workflow chose to carry past | Success |
-| `colors.failed` | A failed attempt, or a run that ended in failure | A retry still to come at run level |
-| `colors.interrupted` | Cancelled, or its process died | Failures |
-| `colors.compensating` | Steps undoing earlier ones | Ordinary steps |
+| `--wf-running` | A process is executing the step now | Links or focus (that's the accent) |
+| `--wf-waiting` | Durable clocks and deferreds: parked, nothing wrong | Warnings |
+| `--wf-retrying` | An attempt failed and another is scheduled | A final failure |
+| `--wf-accepted` | Finished with a failure the workflow chose to carry past | Success |
+| `--wf-failed` | A failed attempt, or a run that ended in failure | A retry still to come at run level |
+| `--wf-interrupted` | Cancelled, or its process died | Failures |
+| `--wf-compensating` | Steps undoing earlier ones | Ordinary steps |
 
 ## Surfaces and text
 
-<Example name="surface-colours" caption="Surface tokens, from the kit" />
+<Specimen label="Surface tokens">
+  <SurfaceSwatches />
+</Specimen>
 
-- `colors.bg` is the page. `colors.surface` is cards, tables and the timeline. `colors.sunken` and `colors.code` are payloads and code. `colors.raised` is buttons.
-- `colors.inkSoft` is for labels and secondary text. `colors.inkFaint` is only for axis labels, captions and glyphs; never for anything a person has to read to act.
-- The accent (`colors.accent`, a deep green in light and mint in dark) is for focus, selection, primary actions and the current-details strip. It's never a status.
+- `--wf-bg` is the page. `--wf-panel` is cards, tables and the timeline. `--wf-sunken` is payloads and code. `--wf-raised` is buttons.
+- `--wf-text-muted` is for labels and secondary text. `--wf-text-faint` is only for axis labels, captions and glyphs; never for anything a person has to read to act.
+- The accent (`--wf-accent`, a deep green in light and mint in dark) is for focus, selection, primary actions and the current-details strip. It's never a status.
 
 ## Agent extension colours
 
-`colors.agent`, `colors.model` and `colors.tool` belong to the [Pi Durable extension](/extensions/pi-durable). Extensions bring their own kind colours; they never reuse the status colours for kinds.
+`--wf-agent`, `--wf-model` and `--wf-tool` belong to the [Pi Durable extension](/extensions/pi-durable). Extensions bring their own kind colours; they never reuse the status colours for kinds.

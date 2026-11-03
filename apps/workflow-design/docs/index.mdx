@@ -4,7 +4,10 @@ sidebar_position: 0
 slug: /
 ---
 
-import { Example, NotImplemented } from "@site/src/components/Example"
+import { Specimen } from "@site/src/components/Basics"
+import { RunHeader, History } from "@site/src/components/Run"
+import { Timeline } from "@site/src/components/Timeline"
+import { review, now } from "@site/src/data/fixtures"
 
 # tether workflow UI
 
@@ -16,9 +19,15 @@ It started from a study of Temporal's Web UI: about 130 runs against a deliberat
 
 ## A run, start to finish
 
-This is the console's own run page, rendered from the same `@tether/ui` components the deployed console imports. A Triage run read a Jira issue, opened a box, cloned the repo and handed the agent the problem. The server was killed with `kill -9` while the agent was working, and the next process resumed the run from its journal, so the agent step shows two attempts and a red band where no process held the run. Click any lane to open it.
+This is the nightly Review on sth-life, drawn from the [model](/model/execution). The clone failed once on a reset connection. Typecheck failed, and the workflow carried on with that failure on purpose. The server died while the agent was working, and the next one resumed the run from its journal. The agent then ran out of tokens and waited two minutes on a durable clock. Opening the pull request hit a 502, then a 429 that asked for 20 seconds. Now the run is waiting for a review. Click any lane.
 
-<Example name="run-crashed-timeline" caption="A Triage run that survived a server crash: the real console page, built from @tether/ui" height={760} />
+<Specimen label="Run page, dark or light (toggle at the top right)">
+  <RunHeader run={review} now={now} />
+  <div style={{ height: 16 }} />
+  <Timeline groups={review.groups} range={{ start: review.startedAt, end: now }} now={now} boots={review.boots} selected="open-pr" />
+  <div style={{ height: 16 }} />
+  <History run={review} now={now} />
+</Specimen>
 
 ## What is in here
 
@@ -32,4 +41,4 @@ This is the console's own run page, rendered from the same `@tether/ui` componen
 | [Pi Durable](/extensions/pi-durable) | The agent extension, and how any extension plugs into the core |
 | [Pages](/pages/run-page) | How the run page and the runs list are put together |
 
-Every example on this site is the real thing. The components live in `packages/ui` (`@tether/ui`, Foldkit and StyleX); the console imports them and nothing else, and this site mounts the console's stories of them from a bundle built by `bun run --cwd apps/console design:workflow`. Pieces the kit doesn't have yet are marked *Not implemented yet*, so this site never shows a design the app lacks. Light and dark follow the system setting, in the kit and on this site.
+The tokens are CSS custom properties (`--wf-*`) defined for both themes in `src/css/tokens.css`. The specimens here are React, so they can render inside this site. The console is Foldkit and StyleX, and reads the same tokens. Nothing here depends on React.
