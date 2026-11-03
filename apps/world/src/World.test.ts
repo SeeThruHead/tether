@@ -79,7 +79,8 @@ describe("the fake world", () => {
       expect(delivery?.url).toBe("http://tether.test/hooks/github")
       expect(delivery?.headers["x-github-event"]).toBe("pull_request")
       expect(delivery?.headers["x-hub-signature-256"]).toMatch(/^sha256=[0-9a-f]{64}$/)
-      expect(yield* parse(delivery?.body ?? "{}")).toMatchObject({ action: "opened" })
+      const payload = yield* parse(delivery?.body ?? "{}")
+      expect(payload).toMatchObject({ action: "opened" })
       expect(pull.head.ref).toBe("docs/usage")
       expect(files.map((file: { filename: string }) => file.filename)).toEqual(["README.md", "test/cart.test.ts"])
       expect(listed).toHaveLength(1)
@@ -140,8 +141,10 @@ describe("the fake world", () => {
         discord.id,
         undefined
       ])
-      expect(yield* parse(sent[0]?.body ?? "{}")).toMatchObject({ event: { type: "app_mention" } })
-      expect(yield* parse(sent[1]?.body ?? "{}")).toMatchObject({ t: "MESSAGE_CREATE" })
+      const slackEvent = yield* parse(sent[0]?.body ?? "{}")
+      const discordEvent = yield* parse(sent[1]?.body ?? "{}")
+      expect(slackEvent).toMatchObject({ event: { type: "app_mention" } })
+      expect(discordEvent).toMatchObject({ t: "MESSAGE_CREATE" })
       expect(sent[1]?.headers["authorization"]).toBe("Bearer s3cret")
     }).pipe(Effect.scoped)
   )

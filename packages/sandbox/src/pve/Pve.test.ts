@@ -51,7 +51,8 @@ const fakeApi = Effect.gen(function* () {
         ...all,
         `${request.method} ${url.pathname} ${request.headers["authorization"]}`
       ])
-      return HttpClientResponse.fromWeb(request, yield* answer(request.method, url, body))
+      const response = yield* answer(request.method, url, body)
+      return HttpClientResponse.fromWeb(request, response)
     })
   )
 

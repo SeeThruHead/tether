@@ -50,8 +50,10 @@ export class Ssh extends Context.Service<
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-      const knownHostsDirectory = path.join(yield* stateDirectory(path), "tether", "known_hosts")
-      const defaultIdentity = path.join(yield* Config.String("HOME"), ".ssh", "id_ed25519")
+      const state = yield* stateDirectory(path)
+      const home = yield* Config.String("HOME")
+      const knownHostsDirectory = path.join(state, "tether", "known_hosts")
+      const defaultIdentity = path.join(home, ".ssh", "id_ed25519")
 
       const readPublicKey = Effect.fn("Ssh.readPublicKey")(function* (identity: string) {
         const file = `${identity}.pub`

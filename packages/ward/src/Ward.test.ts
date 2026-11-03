@@ -19,6 +19,8 @@ class Calls extends Context.Service<Calls, Ref.Ref<ReadonlyArray<HttpClientReque
   static readonly layer = Layer.effect(Calls, Ref.make<ReadonlyArray<HttpClientRequest.HttpClientRequest>>([]))
 }
 
+const forwarded = Effect.flatMap(Effect.service(Calls), Ref.get)
+
 const token = (text: string) => Token.make(text)
 
 const DenialBody = Schema.fromJsonString(Schema.Struct({ message: Schema.String }))
@@ -143,7 +145,7 @@ describe("Ward", () => {
         proxy,
         ward.authority
       )(HttpClientRequest.get("https://api.github.com/user", { headers: { authorization: "token placeholder" } }))
-      const [call] = yield* Ref.get(yield* Calls)
+      const [call] = yield* forwarded
 
       expect(call?.headers["authorization"]).toBe("token placeholder")
     }).pipe(Effect.scoped, Effect.provide(testLayer))
@@ -155,7 +157,7 @@ describe("Ward", () => {
       const response = yield* request(
         HttpClientRequest.get("https://api.github.com/user", { headers: { authorization: "token placeholder" } })
       )
-      const [call] = yield* Ref.get(yield* Calls)
+      const [call] = yield* forwarded
 
       expect([response.status, response.text, response.headers["x-upstream"]]).toEqual([200, "from upstream", "yes"])
       expect(call?.url).toBe("https://api.github.com/user")
@@ -182,11 +184,15 @@ describe("Ward", () => {
         proxy,
         ward.authority
       )(HttpClientRequest.get("https://api.github.com/files")).pipe(
-        Effect.provideService(FetchHttpClient.Fetch, asPropfind(yield* FetchHttpClient.Fetch))
+        Effect.provideServiceEffect(
+          FetchHttpClient.Fetch,
+          Effect.map(Effect.service(FetchHttpClient.Fetch), asPropfind)
+        )
       )
 
       expect([response.status, response.text]).toEqual([405, "ward: PROPFIND is not an HTTP method the ward forwards"])
-      expect(yield* Ref.get(yield* Calls)).toEqual([])
+      const calls = yield* forwarded
+      expect(calls).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
@@ -201,11 +207,15 @@ describe("Ward", () => {
       )
 
       expect(response.status).toBe(403)
-      expect(yield* Schema.decodeEffect(DenialBody)(response.text)).toEqual({
+      const denial = yield* Schema.decodeEffect(DenialBody)(response.text)
+      const calls = yield* forwarded
+      const decided = yield* Fiber.join(decisions)
+
+      expect(denial).toEqual({
         message: "Blocked by tether's ward: tether opens pull requests."
       })
-      expect(yield* Ref.get(yield* Calls)).toEqual([])
-      expect(Array.from(yield* Fiber.join(decisions))).toMatchObject<ReadonlyArray<Partial<Decision>>>([
+      expect(calls).toEqual([])
+      expect(Array.from(decided)).toMatchObject<ReadonlyArray<Partial<Decision>>>([
         { box: "box-1", outcome: "denied", target: "POST api.github.com/graphql" }
       ])
     }).pipe(Effect.scoped, Effect.provide(testLayer))
@@ -216,7 +226,8 @@ describe("Ward", () => {
       const decisions = yield* firstDecisions(1)
       const request = yield* admitted
       const response = yield* request(HttpClientRequest.get("https://example.com/"))
-      const [decision] = Array.from(yield* Fiber.join(decisions))
+      const decided = yield* Fiber.join(decisions)
+      const [decision] = Array.from(decided)
 
       expect(response.status).toBe(403)
       expect(response.text).toContain("this run may not reach example.com")
@@ -271,7 +282,8 @@ describe("Ward", () => {
       const response = yield* through(proxy, authority.cert)(HttpClientRequest.get(`https://localhost:${server.port}/`))
 
       expect([response.status, response.text]).toEqual([200, "direct"])
-      expect(yield* Ref.get(yield* Calls)).toEqual([])
+      const calls = yield* forwarded
+      expect(calls).toEqual([])
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
@@ -283,7 +295,7 @@ describe("Ward", () => {
           HttpClientRequest.bodyJsonUnsafe({ query: "query { viewer { login } }" })
         )
       )
-      const [call] = yield* Ref.get(yield* Calls)
+      const [call] = yield* forwarded
 
       expect(call?.headers["authorization"]).toBe("token box")
       expect(call?.body._tag).toBe("Uint8Array")
@@ -325,9 +337,14 @@ describe("Ward", () => {
         (server) => Effect.sync(() => server.stop(true))
       )
       const ward = yield* Ward
-      const proxy = new URL(
-        yield* ward.admit({ box: "box-4", token: token("raw"), policy, context: undefined, credentials: [] })
-      )
+      const admission = yield* ward.admit({
+        box: "box-4",
+        token: token("raw"),
+        policy,
+        context: undefined,
+        credentials: []
+      })
+      const proxy = new URL(admission)
       const client = yield* BunSocket.makeNet({ host: "127.0.0.1", port: Number(proxy.port) })
       const write = yield* client.writer
       const reading = yield* Effect.forkScoped(
@@ -348,7 +365,8 @@ describe("Ward", () => {
       yield* Effect.sleep("50 millis")
       yield* write.write("\r\n\r\nping")
 
-      expect(yield* Fiber.join(reading)).toEqual(Option.some("HTTP/1.1 200 Connection Established\r\n\r\nping"))
+      const read = yield* Fiber.join(reading)
+      expect(read).toEqual(Option.some("HTTP/1.1 200 Connection Established\r\n\r\nping"))
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 

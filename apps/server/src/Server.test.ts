@@ -488,7 +488,8 @@ describe("tether against the fake world", () => {
         yield* Effect.provide(startReviews(nightly, day), harness.context)
         const ours = <A extends { readonly input: string }>(runs: ReadonlyArray<A>) =>
           runs.filter((found) => has(day)(found.input))
-        const [started] = ours(yield* eventually(unfinished, (runs) => ours(runs).length > 0))
+        const live = yield* eventually(unfinished, (runs) => ours(runs).length > 0)
+        const [started] = ours(live)
         const id = started?.id ?? ""
         yield* waiting(harness, id)
         yield* Effect.provide(startReviews(nightly, day), harness.context)
@@ -537,6 +538,7 @@ describe("tether against the fake world", () => {
     Effect.gen(function* () {
       const name = `shop-${yield* nonce}`
       const harness = yield* tetherWith({}, [name])
+      const suffix = yield* nonce
       yield* Effect.provide(
         startReviews(
           {
@@ -547,7 +549,7 @@ describe("tether against the fake world", () => {
             checkInSeconds: 60,
             checkIns: 1
           },
-          yield* nonce
+          suffix
         ),
         harness.context
       )
@@ -648,7 +650,8 @@ describe("tether against the fake world", () => {
         expect(anonymous.text).toContain("delivered to run")
         expect(change.run.status).toBe("failed")
         expect(change.run.error).toContain("no usable decision")
-        expect(yield* outputOf(change)).toBeNull()
+        const output = yield* outputOf(change)
+        expect(output).toBeNull()
         expect(thread?.run.workflow).toBe("Thread")
       }).pipe(Effect.scoped)
   )

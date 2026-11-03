@@ -115,7 +115,8 @@ const gitea = (options: HookOptions) =>
     Effect.gen(function* () {
       yield* bearer(options)
       if ((yield* header("x-gitea-event")) !== "pull_request") return accepted("ignored: not a pull request event")
-      return yield* startLabel("gitea", yield* HttpServerRequest.schemaBodyJson(PullRequestEvent), options.model)
+      const event = yield* HttpServerRequest.schemaBodyJson(PullRequestEvent)
+      return yield* startLabel("gitea", event, options.model)
     })
   )
 

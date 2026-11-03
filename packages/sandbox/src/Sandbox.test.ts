@@ -129,11 +129,8 @@ describe("Sandbox", () => {
       yield* open(false)
       const changed = yield* open(false, Spec.install("git")(Spec.from("debian:13-slim")))
 
-      expect(yield* Ref.get(world.calls)).toEqual([
-        expect.stringMatching(/^start box/),
-        "resume box",
-        expect.stringMatching(/^start box/)
-      ])
+      const calls = yield* Ref.get(world.calls)
+      expect(calls).toEqual([expect.stringMatching(/^start box/), "resume box", expect.stringMatching(/^start box/)])
       expect(changed.reused).toEqual({ image: false, box: false })
     }).pipe(Effect.provide(testLayer))
   )

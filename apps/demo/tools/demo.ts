@@ -58,7 +58,7 @@ const report = (error: { readonly message: string }) =>
 BunRuntime.runMain(
   Command.run(makeDemo(boxes), { version: "0.0.0" }).pipe(
     Effect.tapError(report),
-    Effect.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layer))
+    Effect.provide([BunServices.layer, BunCrypto.layer])
   ),
   { disableErrorReporting: true }
 )

@@ -18,15 +18,18 @@ export const PveLimits = Layer.effect(
   Effect.map(Effect.service(Pve), (pve) =>
     Limits.of({
       apply: Effect.fn("PveLimits.apply")(function* (name, limit) {
-        const vm = yield* Effect.fromOption(yield* pve.vm(name)).pipe(Effect.mapError(() => missing(name)))
+        const found = yield* pve.vm(name)
+        const vm = yield* Effect.fromOption(found).pipe(Effect.mapError(() => missing(name)))
         const path = `/nodes/${pve.config.node}/qemu/${vm.vmid}`
         const memory = limit.memoryGiB * 1024
         const current = yield* pve.call("GET", `${path}/config`, Size)
         if (current.cores === limit.cpus && Number(current.memory) === memory) return
         yield* pve.call("PUT", `${path}/config`, Upid, { cores: limit.cpus, memory })
         if (vm.status !== "running") return
-        yield* pve.task(yield* pve.call("POST", `${path}/status/reboot`, Upid))
-        yield* pve.ready(yield* pve.address(vm.vmid), "root")
+        const rebooting = yield* pve.call("POST", `${path}/status/reboot`, Upid)
+        yield* pve.task(rebooting)
+        const host = yield* pve.address(vm.vmid)
+        yield* pve.ready(host, "root")
       })
     })
   )
@@ -37,7 +40,8 @@ export const PveSecretFiles = Layer.effect(
   Effect.map(Effect.service(Pve), (pve) =>
     SecretFiles.of({
       deliver: Effect.fn("PveSecretFiles.deliver")(function* (name, files) {
-        const vm = yield* Effect.fromOption(yield* pve.vm(name)).pipe(Effect.mapError(() => missing(name)))
+        const found = yield* pve.vm(name)
+        const vm = yield* Effect.fromOption(found).pipe(Effect.mapError(() => missing(name)))
         const host = yield* pve.address(vm.vmid)
         yield* Effect.forEach(
           files,

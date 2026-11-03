@@ -149,9 +149,9 @@ const github = Layer.mergeAll(
     "/github/repos/:owner/:repo/pulls/:number/reviews",
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(PullPath)
-      const found = Option.flatMap(findRepo(yield* (yield* World).state, path.owner, path.repo), (repo) =>
-        findPull(repo, path.number)
-      )
+      const world = yield* World
+      const state = yield* world.state
+      const found = Option.flatMap(findRepo(state, path.owner, path.repo), (repo) => findPull(repo, path.number))
       return HttpServerResponse.jsonUnsafe(
         Array.map(Option.match(found, { onNone: () => [], onSome: (pull) => pull.reviews ?? [] }), (review) => ({
           id: review.id,
@@ -167,9 +167,9 @@ const github = Layer.mergeAll(
     "/github/repos/:owner/:repo/pulls/:number/reviews/:review/comments",
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(ReviewPath)
-      const found = Option.flatMap(findRepo(yield* (yield* World).state, path.owner, path.repo), (repo) =>
-        findPull(repo, path.number)
-      )
+      const world = yield* World
+      const state = yield* world.state
+      const found = Option.flatMap(findRepo(state, path.owner, path.repo), (repo) => findPull(repo, path.number))
       const review = Option.flatMap(found, (pull) =>
         Array.findFirst(pull.reviews ?? [], (item) => item.id === path.review)
       )
@@ -306,7 +306,8 @@ const github = Layer.mergeAll(
         Schema.Struct({ labels: Schema.Array(Schema.Union([Schema.String, Schema.Finite])) })
       )
       const world = yield* World
-      const found = findRepo(yield* world.state, path.owner, path.repo)
+      const current = yield* world.state
+      const found = findRepo(current, path.owner, path.repo)
       if (Option.isNone(found)) return notFound(`${path.owner}/${path.repo}`)
       const known = found.value.labels
       const body = {

@@ -58,9 +58,10 @@ const chatApi = (socketUrl: string, posts: Ref.Ref<ReadonlyArray<string>>) =>
         const answer = String.endsWith("apps.connections.open")(request.url)
           ? { ok: true, url: socketUrl }
           : { ok: true }
+        const encoded = yield* encode(answer)
         return HttpClientResponse.fromWeb(
           request,
-          new Response(yield* encode(answer), { headers: { "content-type": "application/json" } })
+          new Response(encoded, { headers: { "content-type": "application/json" } })
         )
       })
     )
@@ -230,7 +231,8 @@ describe("chat listeners", () => {
         listening({ slack: Option.none(), discord: Option.none() }, posts, "ws://unused")
       )
 
-      expect(yield* Ref.get(posts)).toEqual([])
+      const sentPosts = yield* Ref.get(posts)
+      expect(sentPosts).toEqual([])
     }).pipe(Effect.scoped)
   )
 })

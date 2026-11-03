@@ -39,6 +39,15 @@
     "house/no-gen-wrapper": "error",
     "house/boundaries": "error",
     "house/theme-values-only": "error",
+    "effecttsgo/effect-try-without-catch": "error",
+    "effecttsgo/map-map-error-to-map-both": "error",
+    "effecttsgo/provide-merge-all-to-array": "error",
+    "effecttsgo/type-union-to-schema-union": "error",
+    "effecttsgo/yield-in-call-argument": "error",
+    // In plain code the only rewrite is a sync Schema codec, which schema-sync forbids; global-json-in-effect covers Effect code.
+    "effecttsgo/global-json": "off",
+    "effecttsgo/global-json-in-effect": "error",
+    "effecttsgo/prefer-effect-string": "error",
     "typescript/consistent-return": "off"
   },
   "overrides": [

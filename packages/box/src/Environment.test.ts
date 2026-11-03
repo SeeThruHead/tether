@@ -172,8 +172,10 @@ describe("Environment", () => {
         )
         const [credentials] = yield* Ref.get(world.admitted)
 
+        const calls = yield* Ref.get(world.calls)
+
         expect(sandbox.name).toBe("box")
-        expect(yield* Ref.get(world.calls)).toEqual([
+        expect(calls).toEqual([
           "start box",
           "limit box 2/4",
           "read-only box /work/.gitea",
@@ -194,8 +196,10 @@ describe("Environment", () => {
         fresh: false
       }).pipe(Effect.scoped, Effect.provide(world.services))
 
-      expect(yield* Ref.get(world.admitted)).toEqual([[]])
-      expect(yield* Ref.get(world.calls)).toEqual(["start box"])
+      const admitted = yield* Ref.get(world.admitted)
+      const calls = yield* Ref.get(world.calls)
+      expect(admitted).toEqual([[]])
+      expect(calls).toEqual(["start box"])
     })
   )
 
@@ -238,7 +242,8 @@ describe("Environment", () => {
       expect(readOnly.message).toContain("cannot provide read-only paths")
       expect(holding.message).toContain("cannot provide secret files")
       expect(unknown.message).toBe("could not find the secret x: no secret has that name")
-      expect(yield* Ref.get(world.calls)).toEqual([])
+      const calls = yield* Ref.get(world.calls)
+      expect(calls).toEqual([])
     })
   )
 })

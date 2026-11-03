@@ -122,11 +122,10 @@ const keyFromFile = Effect.gen(function* () {
   const file = yield* keyFilePath.pipe(
     Effect.mapError((cause) => new BoatNotConfigured({ detail: "HOME is not set, so there is no key file", cause }))
   )
-  const key = Str.trim(
-    yield* fs
-      .readFileString(file)
-      .pipe(Effect.mapError((cause) => new BoatNotConfigured({ detail: `cannot read ${file}`, cause })))
-  )
+  const contents = yield* fs
+    .readFileString(file)
+    .pipe(Effect.mapError((cause) => new BoatNotConfigured({ detail: `cannot read ${file}`, cause })))
+  const key = Str.trim(contents)
   if (key.length === 0) return yield* new BoatNotConfigured({ detail: `${file} is empty`, cause: null })
 
   return Redacted.make(key)

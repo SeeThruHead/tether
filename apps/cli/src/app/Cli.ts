@@ -99,7 +99,7 @@ const stop = Command.make(
   { box },
   Effect.fn("Cli.stop")(function* (input) {
     const devbox = yield* Devbox
-    yield* printBox(yield* devbox.stop(input.box))
+    yield* Effect.flatMap(devbox.stop(input.box), printBox)
   }, Effect.mapError(failed))
 ).pipe(Command.withDescription("Snapshot a box and stop paying for it"))
 
@@ -108,7 +108,7 @@ const resume = Command.make(
   { box },
   Effect.fn("Cli.resume")(function* (input) {
     const devbox = yield* Devbox
-    yield* printBox(yield* devbox.resume(input.box))
+    yield* Effect.flatMap(devbox.resume(input.box), printBox)
   }, Effect.mapError(failed))
 ).pipe(Command.withDescription("Start a stopped box from its snapshot"))
 
@@ -117,7 +117,7 @@ const fork = Command.make(
   { box, labels },
   Effect.fn("Cli.fork")(function* (input) {
     const devbox = yield* Devbox
-    yield* printBox(yield* devbox.fork(input.box, { ...input.labels, ...ownerLabel }))
+    yield* Effect.flatMap(devbox.fork(input.box, { ...input.labels, ...ownerLabel }), printBox)
   }, Effect.mapError(failed))
 ).pipe(Command.withDescription("Start a copy of a box from its latest snapshot"))
 

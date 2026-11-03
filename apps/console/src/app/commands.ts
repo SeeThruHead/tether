@@ -3,6 +3,11 @@ import * as Command from "foldkit/command"
 import * as Navigation from "foldkit/navigation"
 import { Message } from "./messages.ts"
 
+class ClipboardRefused extends Schema.TaggedError<ClipboardRefused, { readonly brand: unique symbol }>()(
+  "ClipboardRefused",
+  { cause: Schema.Defect() }
+) {}
+
 export const runHash = (id: string): string => `#/runs/${id}`
 
 export const PushRunUrl = Command.define("PushRunUrl", {
@@ -15,8 +20,8 @@ export const CopyText = Command.define("CopyText", {
   args: { text: Schema.String },
   messages: [Message.CompletedCopyText],
   execute: ({ text }) =>
-    Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
-      Effect.ignore,
-      Effect.as(Message.CompletedCopyText())
-    )
+    Effect.tryPromise({
+      try: () => navigator.clipboard.writeText(text),
+      catch: (cause) => new ClipboardRefused({ cause })
+    }).pipe(Effect.ignore, Effect.as(Message.CompletedCopyText()))
 })

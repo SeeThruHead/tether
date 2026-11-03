@@ -99,7 +99,7 @@ export const makeBoatDevbox = (timings: BoatTimings) =>
       const get = Effect.fn("BoatDevbox.get")(function* (id: BoxId) {
         yield* Effect.annotateCurrentSpan({ "box.id": id })
 
-        return boxOf(yield* api.get(id).pipe(Effect.mapError(devboxError(Option.some(id)))))
+        return yield* api.get(id).pipe(Effect.mapBoth({ onFailure: devboxError(Option.some(id)), onSuccess: boxOf }))
       })
 
       const waitFor = Effect.fnUntraced(function* (id: BoxId, target: "Ready" | "Stopped", within: Duration.Duration) {

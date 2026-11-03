@@ -146,12 +146,11 @@ describe("a step with a retry policy", () => {
                 onSome: ({ attempts }) => attempts.map((attempt) => [attempt.n, attempt.reason, attempt.status])
               })
             )
-          return {
-            retried,
-            refused: refused.message,
-            flaky: yield* attemptsOf(yield* Flaky.executionId({ requestId: `flaky-${tag}`, retryable: true })),
-            fatal: yield* attemptsOf(yield* Flaky.executionId({ requestId: `fatal-${tag}`, retryable: false }))
-          }
+          const flakyId = yield* Flaky.executionId({ requestId: `flaky-${tag}`, retryable: true })
+          const fatalId = yield* Flaky.executionId({ requestId: `fatal-${tag}`, retryable: false })
+          const flaky = yield* attemptsOf(flakyId)
+          const fatal = yield* attemptsOf(fatalId)
+          return { retried, refused: refused.message, flaky, fatal }
         })
       )
 
@@ -414,7 +413,8 @@ describe("Chat", () => {
       expect(strange.message).toContain("chat could not chat.postMessage")
       expect(tokenless.message).toBe("chat could not chat.postMessage: no chat.postMessage token configured")
       expect(socket).toBe("wss://slack")
-      expect(yield* Ref.get(seen)).toEqual(["done"])
+      const handled = yield* Ref.get(seen)
+      expect(handled).toEqual(["done"])
     })
   )
 })

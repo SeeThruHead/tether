@@ -69,7 +69,7 @@ const startAttempt = (step: string, input: unknown, startedAt: number) =>
   Effect.gen(function* () {
     const repo = yield* RunsRepo
     const instance = yield* WorkflowEngine.WorkflowInstance
-    return Option.some(yield* repo.attemptStart({ runId: instance.executionId, step, input, startedAt }))
+    return yield* Effect.asSome(repo.attemptStart({ runId: instance.executionId, step, input, startedAt }))
   }).pipe(Effect.catch((error) => Effect.as(Effect.logWarning(error.message), Option.none<number>())))
 
 const endAttempt = (step: string, attempt: Option.Option<number>, end: Omit<AttemptEnd, "runId" | "step" | "n">) =>

@@ -19,10 +19,8 @@ export const makeDockerLimits = (binary: string) =>
     Effect.map(dockerCli(binary), (docker) =>
       Limits.of({
         apply: Effect.fn("DockerLimits.apply")(function* (name, limit) {
-          yield* succeed(
-            `limit ${name} to ${limit.cpus} CPUs and ${limit.memoryGiB} GiB`,
-            yield* docker(["update", ...limitArgs(limit), name], Option.none())
-          )
+          const updated = yield* docker(["update", ...limitArgs(limit), name], Option.none())
+          yield* succeed(`limit ${name} to ${limit.cpus} CPUs and ${limit.memoryGiB} GiB`, updated)
         })
       })
     )
@@ -37,13 +35,11 @@ export const makeDockerSecretFiles = (binary: string) =>
           yield* Effect.forEach(
             files,
             Effect.fnUntraced(function* (file) {
-              yield* succeed(
-                `put a secret at ${file.path} in ${name}`,
-                yield* docker(
-                  ["exec", "-i", name, "sh", "-c", writeSecret, "sh", file.path],
-                  Option.some(Redacted.value(file.value))
-                )
+              const written = yield* docker(
+                ["exec", "-i", name, "sh", "-c", writeSecret, "sh", file.path],
+                Option.some(Redacted.value(file.value))
               )
+              yield* succeed(`put a secret at ${file.path} in ${name}`, written)
             }),
             { discard: true }
           )

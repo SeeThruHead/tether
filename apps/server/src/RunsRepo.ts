@@ -324,26 +324,28 @@ export class RunsRepo extends Context.Service<
           sql`insert into tether_inbox (run_id, message, source) values (${runId}, ${message}, ${source})
               on conflict (run_id, source) do nothing returning message`.pipe(
             Effect.flatMap(decodeMessages),
-            Effect.map((rows) => rows.length > 0),
-            Effect.mapError(failure("deliver a message"))
+            Effect.mapBoth({ onSuccess: (rows) => rows.length > 0, onFailure: failure("deliver a message") })
           ),
         listening: (runId) =>
           sql`select detail as message from tether_events where run_id = ${runId} and kind = 'listening' order by at desc, id desc limit 1`.pipe(
             Effect.flatMap(decodeMessages),
-            Effect.map((rows) => Option.map(Option.fromNullishOr(rows[0]), (row) => row.message)),
-            Effect.mapError(failure("find what a run is waiting for"))
+            Effect.mapBoth({
+              onSuccess: (rows) => Option.map(Option.fromNullishOr(rows[0]), (row) => row.message),
+              onFailure: failure("find what a run is waiting for")
+            })
           ),
         take: (runId) =>
           sql`update tether_inbox set taken = true where run_id = ${runId} and not taken returning message`.pipe(
             Effect.flatMap(decodeMessages),
-            Effect.map((rows) => rows.map((row) => row.message)),
-            Effect.mapError(failure("read the inbox"))
+            Effect.mapBoth({
+              onSuccess: (rows) => rows.map((row) => row.message),
+              onFailure: failure("read the inbox")
+            })
           ),
         exists: (runId) =>
           sql`select boot from tether_runs where id = ${runId} and ended_at is null`.pipe(
             Effect.flatMap(decodeBoots),
-            Effect.map((rows) => rows.length > 0),
-            Effect.mapError(failure("look up a run"))
+            Effect.mapBoth({ onSuccess: (rows) => rows.length > 0, onFailure: failure("look up a run") })
           ),
         search: (query, limit) =>
           (String.trim(query) === ""

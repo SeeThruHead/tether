@@ -75,7 +75,8 @@ const located = (diagnostic: Schema.Schema.Type<typeof Report>["diagnostics"][nu
 layer(BunServices.layer)("house rules", (it) => {
   it.effect("each rule reports exactly the fixture lines it should, and clean code reports nothing", () =>
     Effect.gen(function* () {
-      const report = yield* Schema.decodeEffect(Report)(yield* lintFixtures).pipe(
+      const output = yield* lintFixtures
+      const report = yield* Schema.decodeEffect(Report)(output).pipe(
         Effect.catchTag("SchemaError", () =>
           Effect.die(
             "oxlint produced no report; the @effect/tsgo patch is missing, run `bun run patch` at the repo root"

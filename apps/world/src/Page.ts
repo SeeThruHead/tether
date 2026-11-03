@@ -156,7 +156,9 @@ export const Page = Layer.mergeAll(
     "GET",
     "/state",
     Effect.gen(function* () {
-      return HttpServerResponse.jsonUnsafe(yield* (yield* World).state)
+      const world = yield* World
+      const state = yield* world.state
+      return HttpServerResponse.jsonUnsafe(state)
     })
   )
 )

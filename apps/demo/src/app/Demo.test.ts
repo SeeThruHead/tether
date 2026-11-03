@@ -45,7 +45,7 @@ const logged = (reused: boolean, args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     yield* Command.runWith(makeDemo(boxes(reused)), { version: "0" })(args)
     return (yield* TestConsole.logLines).join("\n")
-  }).pipe(Effect.provide(Layer.mergeAll(TestConsole.layer, BunServices.layer)))
+  }).pipe(Effect.provide([TestConsole.layer, BunServices.layer]))
 
 describe("ward demo", () => {
   it.live("runs every step in the box and prints what the ward decided", () =>
@@ -62,7 +62,8 @@ describe("ward demo", () => {
 
   it.live("says when the image and box were reused", () =>
     Effect.gen(function* () {
-      expect(yield* logged(true, [])).toContain("box tether-ward-demo: image tether-sandbox:abc found, box reattached")
+      const output = yield* logged(true, [])
+      expect(output).toContain("box tether-ward-demo: image tether-sandbox:abc found, box reattached")
     })
   )
 })

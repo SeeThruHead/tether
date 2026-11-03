@@ -127,7 +127,8 @@ export class Ward extends Context.Service<
 
         const intercept = Effect.fnUntraced(function* (gate: Gate) {
           const request = yield* HttpServerRequest.HttpServerRequest
-          const body = new Uint8Array(yield* request.arrayBuffer)
+          const bytes = yield* request.arrayBuffer
+          const body = new Uint8Array(bytes)
           const url = yield* Effect.fromOption(HttpServerRequest.toURL(request))
           const host = url.hostname
           const path = url.pathname

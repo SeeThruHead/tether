@@ -110,6 +110,7 @@ const pveProvisioner = Effect.fnUntraced(function* (config: Config.Success<typeo
   const token = yield* Effect.fromOption(config.pveToken).pipe(
     Effect.mapError(() => new SandboxError({ action: "start Proxmox boxes", detail: "TETHER_PVE_TOKEN is not set" }))
   )
+  const publicKey = yield* fs.readFileString(`${directory}/box-key.pub`)
 
   return makePveProvisioner({
     api: config.pveApi,
@@ -125,7 +126,7 @@ const pveProvisioner = Effect.fnUntraced(function* (config: Config.Success<typeo
       binary: "ssh",
       scp: "scp",
       key: `${directory}/box-key`,
-      publicKey: String.trim(yield* fs.readFileString(`${directory}/box-key.pub`))
+      publicKey: String.trim(publicKey)
     },
     wait: { tries: 90, every: "2 seconds" }
   })

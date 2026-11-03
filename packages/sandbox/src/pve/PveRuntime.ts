@@ -76,13 +76,15 @@ export const PveRuntime = Layer.effect(
     const keys = encodeURIComponent(ssh.publicKey)
 
     const existing = Effect.fnUntraced(function* (name: string) {
-      return yield* Effect.fromOption(yield* pve.vm(name)).pipe(
+      const found = yield* pve.vm(name)
+      return yield* Effect.fromOption(found).pipe(
         Effect.mapError(() => new SandboxError({ action: `find ${name}`, detail: "no such box on Proxmox" }))
       )
     })
 
     const power = Effect.fnUntraced(function* (vm: Vm, action: "start" | "stop" | "shutdown" | "reboot") {
-      yield* pve.task(yield* pve.call("POST", vmPath(vm.vmid, `/status/${action}`), Upid))
+      const upid = yield* pve.call("POST", vmPath(vm.vmid, `/status/${action}`), Upid)
+      yield* pve.task(upid)
     })
 
     const reachable = Effect.fnUntraced(function* (vm: Vm, user: string) {
@@ -97,8 +99,10 @@ export const PveRuntime = Layer.effect(
         1
       )(
         Effect.gen(function* () {
-          const vmid = Number(yield* pve.call("GET", "/cluster/nextid", Schema.String))
-          yield* pve.task(yield* pve.call("POST", vmPath(from, "/clone"), Upid, { newid: vmid, name, pool, full: 0 }))
+          const next = yield* pve.call("GET", "/cluster/nextid", Schema.String)
+          const vmid = Number(next)
+          const cloning = yield* pve.call("POST", vmPath(from, "/clone"), Upid, { newid: vmid, name, pool, full: 0 })
+          yield* pve.task(cloning)
           yield* pve.call("PUT", vmPath(vmid, "/config"), Upid, {
             sshkeys: keys,
             ipconfig0: "ip=dhcp",
@@ -111,7 +115,8 @@ export const PveRuntime = Layer.effect(
 
     const destroy = Effect.fnUntraced(function* (vm: Vm) {
       yield* vm.status === "running" ? power(vm, "stop") : Effect.void
-      yield* pve.task(yield* pve.call("DELETE", vmPath(vm.vmid, "?purge=1&destroy-unreferenced-disks=1"), Upid))
+      const deleting = yield* pve.call("DELETE", vmPath(vm.vmid, "?purge=1&destroy-unreferenced-disks=1"), Upid)
+      yield* pve.task(deleting)
     })
 
     const build = Effect.fnUntraced(function* (spec: Spec, name: string) {
@@ -124,14 +129,16 @@ export const PveRuntime = Layer.effect(
         succeed(`build ${name}`)
       )
       yield* power(vm, "shutdown")
-      yield* pve.task(yield* pve.call("POST", vmPath(vm.vmid, "/template"), Upid))
+      const converting = yield* pve.call("POST", vmPath(vm.vmid, "/template"), Upid)
+      yield* pve.task(converting)
     })
 
     const image = Effect.fn("PveRuntime.image")(function* (spec: Spec, tag: string) {
       const name = templateName(tag)
 
       return yield* Effect.gen(function* () {
-        if (isTemplate(yield* pve.vm(name))) return { built: false }
+        const found = yield* pve.vm(name)
+        if (isTemplate(found)) return { built: false }
         yield* build(spec, name)
         return { built: true }
       }).pipe(Effect.withSpan("PveRuntime.build"), Semaphore.withPermits(buildLock, 1))
@@ -198,7 +205,8 @@ export const PveRuntime = Layer.effect(
     })
 
     const exec = Effect.fn("PveRuntime.exec")(function* (name: SandboxName, command: string) {
-      return yield* pve.ssh(yield* hostOf(name), "root", "bash -s", Option.some(command))
+      const host = yield* hostOf(name)
+      return yield* pve.ssh(host, "root", "bash -s", Option.some(command))
     })
 
     const remove = Effect.fn("PveRuntime.remove")(function* (name: SandboxName) {
@@ -206,11 +214,13 @@ export const PveRuntime = Layer.effect(
     })
 
     const upload = Effect.fn("PveRuntime.upload")(function* (name: SandboxName, from: string, to: string) {
-      yield* Effect.flatMap(pve.copy(from, yield* hostOf(name), to), succeed(`copy ${from} into ${name}`))
+      const host = yield* hostOf(name)
+      yield* Effect.flatMap(pve.copy(from, host, to), succeed(`copy ${from} into ${name}`))
     })
 
     const attach = Effect.fn("PveRuntime.attach")(function* (name: SandboxName, command: ReadonlyArray<string>) {
-      return [...pve.sshArgs(yield* hostOf(name), "root"), ...command]
+      const host = yield* hostOf(name)
+      return [...pve.sshArgs(host, "root"), ...command]
     })
 
     const rename = Effect.fn("PveRuntime.rename")(function* (from: SandboxName, to: SandboxName) {
@@ -224,7 +234,8 @@ export const PveRuntime = Layer.effect(
         Effect.mapError(() => new SandboxError({ action: `find ${name}'s ward rule`, detail: "it has none" }))
       )
       yield* pve.call("PUT", vmPath(vmid, `/firewall/rules/${rule.pos}`), Upid, { enable })
-      yield* settled(name, yield* pve.address(vmid), enable === 1)
+      const host = yield* pve.address(vmid)
+      yield* settled(name, host, enable === 1)
     })
 
     const settled = (name: SandboxName, host: string, open: boolean) =>

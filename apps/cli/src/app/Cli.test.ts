@@ -59,13 +59,12 @@ const logged = Effect.gen(function* () {
   return (yield* TestConsole.logLines).map(String)
 })
 
-const withSim = Effect.fnUntraced(function* (change: (state: SimState) => SimState) {
-  yield* Ref.update(yield* BoatSim, change)
-})
+const withSim = (change: (state: SimState) => SimState) =>
+  Effect.flatMap(Effect.service(BoatSim), (sim) => Ref.update(sim, change))
 
-const sandboxIds = Effect.gen(function* () {
-  return (yield* Ref.get(yield* BoatSim)).sandboxes.map((sandbox) => sandbox.id)
-})
+const simState = Effect.flatMap(Effect.service(BoatSim), Ref.get)
+
+const sandboxIds = Effect.map(simState, (state) => state.sandboxes.map((sandbox) => sandbox.id))
 
 const failureOf = (exit: Exit.Exit<void, unknown>): string => (exit._tag === "Failure" ? causeMessage(exit.cause) : "")
 
@@ -110,7 +109,8 @@ describe("tether box", () => {
     Effect.gen(function* () {
       yield* run(["box", "ls"])
 
-      assert.deepStrictEqual(yield* logged, ["no boxes"])
+      const lines = yield* logged
+      assert.deepStrictEqual(lines, ["no boxes"])
     }).pipe(Effect.provide(TestEnv))
   )
 
@@ -138,9 +138,10 @@ describe("tether box", () => {
       const { exit } = yield* run(["box", "exec", id, "--cwd", "repo", "--timeout", "30", "echo", "hi"])
 
       assert.strictEqual(exit._tag, "Success")
-      assert.include(yield* logged, "hi")
+      const lines = yield* logged
+      assert.include(lines, "hi")
       assert.include((yield* TestConsole.errorLines).map(String), "warn")
-      const sent = (yield* Ref.get(yield* BoatSim)).requests.find((request) => Str.endsWith("/commands")(request.path))
+      const sent = (yield* simState).requests.find((request) => Str.endsWith("/commands")(request.path))
       assert.deepStrictEqual(sent?.body, { command: "echo hi", timeoutSeconds: 30, cwd: "repo" })
     }).pipe(Effect.provide(TestEnv))
   )
@@ -180,7 +181,8 @@ describe("tether box", () => {
 
       assert.strictEqual(exit._tag, "Success")
       const knownHosts = path.join(state, "tether", "known_hosts", id)
-      assert.strictEqual(yield* fs.readFileString(knownHosts), `tether-${id} ssh-ed25519 HOSTKEY\n`)
+      const pinned = yield* fs.readFileString(knownHosts)
+      assert.strictEqual(pinned, `tether-${id} ssh-ed25519 HOSTKEY\n`)
       assert.deepStrictEqual(spawned, [
         {
           command: "ssh",
@@ -201,7 +203,7 @@ describe("tether box", () => {
           ]
         }
       ])
-      const sent = (yield* Ref.get(yield* BoatSim)).requests.find((request) => Str.endsWith("/sshkey")(request.path))
+      const sent = (yield* simState).requests.find((request) => Str.endsWith("/sshkey")(request.path))
       assert.deepStrictEqual(sent?.body, { key: "ssh-ed25519 AAAAC3Nza shane@mac" })
     }).pipe(Effect.provide(TestEnv))
   )
@@ -239,7 +241,8 @@ describe("tether box", () => {
 
       assert.strictEqual(failureOf(missing.exit), `cannot read the public key ${path.join(keys, "nope")}.pub`)
       assert.strictEqual(failureOf(malformed.exit), `${bad}.pub is not an OpenSSH public key`)
-      assert.deepStrictEqual((yield* Ref.get(yield* BoatSim)).requests, [])
+      const { requests } = yield* simState
+      assert.deepStrictEqual(requests, [])
     }).pipe(Effect.provide(TestEnv))
   )
 
@@ -265,7 +268,7 @@ describe("startup failures", () => {
 
       assert.strictEqual(failureOf(first), "set BOAT_API_KEY")
       assert.include(failureOf(second), "42")
-    }).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, TestConsole.layer)))
+    }).pipe(Effect.provide([BunServices.layer, TestConsole.layer]))
   )
 })
 

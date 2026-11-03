@@ -15,7 +15,7 @@ BunRuntime.runMain(
   Command.run(makeTether(services), { version }).pipe(
     Effect.tapError(report),
     Effect.tapDefect((defect) => Console.error(defect)),
-    Effect.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layerSecureRandom))
+    Effect.provide([BunServices.layer, BunCrypto.layerSecureRandom])
   ),
   { disableErrorReporting: true }
 )

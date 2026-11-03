@@ -46,7 +46,8 @@ export class Sandbox extends Context.Service<
     const spec = warded(options.spec, egress.authority)
     const image = `tether-box:${yield* Effect.orDie(Spec.hash(spec))}`
     const { built } = yield* runtime.image(spec, image)
-    const found = Option.filter(yield* runtime.find(options.name), (box) => box.image === image)
+    const existing = yield* runtime.find(options.name)
+    const found = Option.filter(existing, (box) => box.image === image)
     const token = yield* Option.match(found, {
       onNone: () => Effect.orDie(Effect.flatMap(random.uuidV4(), Schema.decodeEffect(Token))),
       onSome: (box) => Effect.succeed(box.token)

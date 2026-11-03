@@ -35,7 +35,8 @@ describe("PveProvisioner", () => {
           Array.map((vm) => (vm.name === box ? { ...vm, status: "stopped" } : vm))
         )
         yield* limits.apply(box, { cpus: 4, memoryGiB: 4 })
-        const vm = Array.findFirst(yield* Ref.get(fake.vms), (found) => found.name === box)
+        const vms = yield* Ref.get(fake.vms)
+        const vm = Array.findFirst(vms, (found) => found.name === box)
         const calls = yield* Ref.get(fake.calls)
         const missing = yield* Effect.flip(limits.apply(SandboxName.make("nobody"), { cpus: 1, memoryGiB: 1 }))
 

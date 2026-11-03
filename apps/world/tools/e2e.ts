@@ -148,7 +148,8 @@ const finished = (found: Found) => String.startsWith("done")(found.run) && found
 const isFound = (error: unknown): error is Found => Predicate.isObject(error) && "run" in error
 
 const verifyRun = Effect.fnUntraced(function* (check: Check, fired: unknown, started: number) {
-  const runs = list(yield* json(HttpClientRequest.get(`${tether}/console/api/runs`)))
+  const listed = yield* json(HttpClientRequest.get(`${tether}/console/api/runs`))
+  const runs = list(listed)
   const run = Array.findFirst(runs, matches(check, runId(fired), started))
   if (Option.isNone(run)) return missingRun
   const id = text(field(run.value, "id"))

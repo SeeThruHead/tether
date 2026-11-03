@@ -50,8 +50,10 @@ describe("DockerRuntime", () => {
         expect(Option.map(resumed, (box) => box.running)).toEqual(Option.some(true))
         expect(copied.stdout).toBe("copied\n")
         expect(confined.stdout).toBe("10100\nCapEff:0000000000000000\nread-only\nwritable\n")
-        expect(yield* runtime.attach(name, ["true"])).toEqual(["docker", "exec", "-i", name, "true"])
-        expect(yield* runtime.find(name)).toEqual(Option.none())
+        const argv = yield* runtime.attach(name, ["true"])
+        const gone = yield* runtime.find(name)
+        expect(argv).toEqual(["docker", "exec", "-i", name, "true"])
+        expect(gone).toEqual(Option.none())
       }).pipe(Effect.provide(testLayer)),
     120_000
   )

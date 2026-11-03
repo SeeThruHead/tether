@@ -157,46 +157,40 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
       const ensureNetwork = Effect.fn("DockerRuntime.ensureNetwork")(function* () {
         const found = yield* docker(["network", "inspect", egress.network], Option.none())
         if (found.exitCode === 0) return
-        yield* succeed(
-          `create the box network ${egress.network}`,
-          yield* docker(["network", "create", "--internal", egress.network], Option.none())
-        )
+        const created = yield* docker(["network", "create", "--internal", egress.network], Option.none())
+        yield* succeed(`create the box network ${egress.network}`, created)
       })
 
       const startGate = Effect.fn("DockerRuntime.startGate")(function* () {
         yield* docker(["rm", "-f", egress.gate], Option.none())
-        yield* succeed(
-          `start the ward gate ${egress.gate}`,
-          yield* docker(
-            [
-              "run",
-              "-d",
-              "--name",
-              egress.gate,
-              "--restart",
-              "unless-stopped",
-              "--label",
-              `tether.gate=${gateLabel(egress)}`,
-              "--user",
-              "65534:65534",
-              "--cap-drop",
-              "ALL",
-              "--security-opt",
-              "no-new-privileges",
-              "--read-only",
-              "--add-host",
-              "host.docker.internal:host-gateway",
-              egress.gateImage,
-              `TCP-LISTEN:${egress.ward.port},fork,reuseaddr`,
-              `TCP:${gateTarget(egress)}`
-            ],
-            Option.none()
-          )
+        const started = yield* docker(
+          [
+            "run",
+            "-d",
+            "--name",
+            egress.gate,
+            "--restart",
+            "unless-stopped",
+            "--label",
+            `tether.gate=${gateLabel(egress)}`,
+            "--user",
+            "65534:65534",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--read-only",
+            "--add-host",
+            "host.docker.internal:host-gateway",
+            egress.gateImage,
+            `TCP-LISTEN:${egress.ward.port},fork,reuseaddr`,
+            `TCP:${gateTarget(egress)}`
+          ],
+          Option.none()
         )
-        yield* succeed(
-          `connect ${egress.gate} to ${egress.network}`,
-          yield* docker(["network", "connect", egress.network, egress.gate], Option.none())
-        )
+        yield* succeed(`start the ward gate ${egress.gate}`, started)
+        const connected = yield* docker(["network", "connect", egress.network, egress.gate], Option.none())
+        yield* succeed(`connect ${egress.gate} to ${egress.network}`, connected)
       })
 
       const ensureGate = Effect.fn("DockerRuntime.ensureGate")(function* () {
@@ -261,7 +255,8 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
       })
 
       const resume = Effect.fn("DockerRuntime.resume")(function* (name: SandboxName) {
-        yield* succeed(`resume box ${name}`, yield* docker(["start", name], Option.none()))
+        const resumed = yield* docker(["start", name], Option.none())
+        yield* succeed(`resume box ${name}`, resumed)
       })
 
       const exec = Effect.fn("DockerRuntime.exec")(function* (name: SandboxName, command: string) {
@@ -273,11 +268,13 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
       })
 
       const upload = Effect.fn("DockerRuntime.upload")(function* (name: SandboxName, from: string, to: string) {
-        yield* succeed(`copy ${from} into ${name}`, yield* docker(["cp", from, `${name}:${to}`], Option.none()))
+        const copied = yield* docker(["cp", from, `${name}:${to}`], Option.none())
+        yield* succeed(`copy ${from} into ${name}`, copied)
       })
 
       const rename = Effect.fn("DockerRuntime.rename")(function* (from: SandboxName, to: SandboxName) {
-        yield* succeed(`rename ${from} to ${to}`, yield* docker(["rename", from, to], Option.none()))
+        const renamed = yield* docker(["rename", from, to], Option.none())
+        yield* succeed(`rename ${from} to ${to}`, renamed)
       })
 
       const seal = Effect.fn("DockerRuntime.seal")(function* (name: SandboxName) {

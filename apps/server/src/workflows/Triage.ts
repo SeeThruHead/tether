@@ -87,19 +87,19 @@ export const TriageLayer = Triage.toLayer(
       const decision = yield* Schema.decodeUnknownEffect(Decision)(decided.value.decision).pipe(
         Effect.mapError((error) => new RunFailed({ step: "agent", detail: `no usable decision: ${error.message}` }))
       )
-      const diff = Option.isSome(cloned)
-        ? Option.some(
-            yield* run(
+      const diff = yield* Option.isSome(cloned)
+        ? Effect.asSome(
+            run(
               box,
               "collect the patch",
               "cd repo && git add -A && git diff --cached --stat && git diff --cached",
               true
             )
           )
-        : Option.none()
-      const verified = Option.isSome(cloned)
-        ? Option.some(yield* run(box, "run the tests on the patch", "cd repo && bun test 2>&1 | tail -15", true))
-        : Option.none()
+        : Effect.succeedNone
+      const verified = yield* Option.isSome(cloned)
+        ? Effect.asSome(run(box, "run the tests on the patch", "cd repo && bun test 2>&1 | tail -15", true))
+        : Effect.succeedNone
       const patch = Option.match(diff, { onNone: () => "", onSome: (done) => String.trim(done.value.stdout) })
       const passes = Option.match(verified, { onNone: () => false, onSome: (done) => done.value.exitCode === 0 })
       const usage = usageOf(input.model, decided.value)

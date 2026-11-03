@@ -89,7 +89,8 @@ describe("PveRuntime", () => {
         const failed = yield* Effect.flip(runtime.image(spec, image))
         yield* Ref.set(fake.failures, [])
         yield* runtime.image(spec, image)
-        const named = Array.filter(yield* Ref.get(fake.vms), (vm) => vm.name === "tether-sandbox-abc")
+        const vms = yield* Ref.get(fake.vms)
+        const named = Array.filter(vms, (vm) => vm.name === "tether-sandbox-abc")
 
         expect(failed.message).toBe("could not build tether-sandbox-abc: it broke")
         expect(named).toHaveLength(1)
@@ -104,10 +105,8 @@ describe("PveRuntime", () => {
         const found = yield* runtime.find(box)
         const vm = yield* vmNamed(fake, box)
         const calls = yield* Ref.get(fake.calls)
-        const environment = Array.findFirst(
-          yield* Ref.get(fake.shells),
-          (shell) => shell.remote === "cat >> /etc/environment"
-        )
+        const shells = yield* Ref.get(fake.shells)
+        const environment = Array.findFirst(shells, (shell) => shell.remote === "cat >> /etc/environment")
 
         expect(found).toEqual(Option.some({ image, token, running: true }))
         expect(Option.map(vm, (one) => one.rules.map((rule) => rule.comment))).toEqual(Option.some(["tether", "ward"]))
@@ -129,7 +128,8 @@ describe("PveRuntime", () => {
         )
         yield* runtime.start({ name: box, image, token, proxy })
         const missing = yield* Effect.flip(runtime.start({ name: box, image: "tether-sandbox:none", token, proxy }))
-        const boxes = Array.filter(yield* Ref.get(fake.vms), (vm) => vm.name === box)
+        const vms = yield* Ref.get(fake.vms)
+        const boxes = Array.filter(vms, (vm) => vm.name === box)
 
         expect(boxes).toHaveLength(0)
         expect(missing.message).toBe("could not find tether-sandbox-none: no such box on Proxmox")
@@ -167,10 +167,10 @@ describe("PveRuntime", () => {
           }
         ])
 
-        expect(yield* runtime.find(SandboxName.make("nobody"))).toEqual(Option.none())
-        expect(yield* runtime.find(SandboxName.make("tether-sandbox-abc"))).toEqual(Option.none())
-        expect(yield* runtime.find(SandboxName.make("stranger"))).toEqual(Option.none())
-        expect(yield* runtime.find(SandboxName.make("blank"))).toEqual(Option.none())
+        const found = yield* Effect.forEach(["nobody", "tether-sandbox-abc", "stranger", "blank"], (name) =>
+          runtime.find(SandboxName.make(name))
+        )
+        expect(found).toEqual([Option.none(), Option.none(), Option.none(), Option.none()])
       })
     )
   )
@@ -187,16 +187,18 @@ describe("PveRuntime", () => {
         yield* runtime.resume(renamed)
         yield* runtime.remove(renamed)
         yield* runtime.remove(renamed)
-        const last = Array.last(
-          yield* Ref.get(fake.shells).pipe(Effect.map(Array.filter((shell) => shell.remote === "bash -s")))
-        )
+        const shells = yield* Ref.get(fake.shells)
+        const last = Array.last(Array.filter(shells, (shell) => shell.remote === "bash -s"))
+        const copies = yield* Ref.get(fake.copies)
+        const gone = yield* vmNamed(fake, renamed)
+        const calls = yield* Ref.get(fake.calls)
 
         expect(ran.stdout).toBe("ran bash -s")
         expect(Option.map(last, (shell) => shell.stdin)).toEqual(Option.some("bun test"))
-        expect(yield* Ref.get(fake.copies)).toEqual(["/host/pi-env 10.0.0.101:/usr/local/bin/pi-env"])
+        expect(copies).toEqual(["/host/pi-env 10.0.0.101:/usr/local/bin/pi-env"])
         expect(argv).toEqual(["ssh", "root@10.0.0.101", "/usr/local/bin/pi-env"])
-        expect(yield* vmNamed(fake, renamed)).toEqual(Option.none())
-        expect(yield* Ref.get(fake.calls)).toContain("POST /nodes/pve1/qemu/101/status/stop")
+        expect(gone).toEqual(Option.none())
+        expect(calls).toContain("POST /nodes/pve1/qemu/101/status/stop")
       })
     )
   )
@@ -221,9 +223,13 @@ describe("PveRuntime", () => {
         yield* started(runtime)
         yield* Ref.set(fake.lag, 1)
         yield* runtime.seal(box)
-        const sealed = Option.map(yield* vmNamed(fake, box), (vm) => vm.rules.map((rule) => rule.enable))
+        const sealed = yield* vmNamed(fake, box).pipe(
+          Effect.map(Option.map((vm) => vm.rules.map((rule) => rule.enable)))
+        )
         yield* runtime.unseal(box)
-        const unsealed = Option.map(yield* vmNamed(fake, box), (vm) => vm.rules.map((rule) => rule.enable))
+        const unsealed = yield* vmNamed(fake, box).pipe(
+          Effect.map(Option.map((vm) => vm.rules.map((rule) => rule.enable)))
+        )
         yield* Ref.set(fake.lag, 5)
         const stuck = yield* Effect.flip(runtime.seal(box))
         yield* Ref.set(fake.lag, 5)

@@ -42,7 +42,9 @@ export const ConsoleRoutes = (options: { readonly assets: string }) =>
       "/console/api/runs",
       Effect.gen(function* () {
         const query = yield* HttpServerRequest.schemaSearchParams(Query)
-        return HttpServerResponse.jsonUnsafe(yield* (yield* RunsRepo).search(query.q ?? "", 200))
+        const repo = yield* RunsRepo
+        const runs = yield* repo.search(query.q ?? "", 200)
+        return HttpServerResponse.jsonUnsafe(runs)
       }).pipe(Effect.catch(failed))
     )
   )

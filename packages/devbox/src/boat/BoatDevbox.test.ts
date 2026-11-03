@@ -29,9 +29,10 @@ const withSim = Effect.fnUntraced(function* (change: (state: SimState) => SimSta
   yield* Ref.update(sim, change)
 })
 
-const requests = Effect.gen(function* () {
-  return (yield* Ref.get(yield* BoatSim)).requests
-})
+const requests = Effect.service(BoatSim).pipe(
+  Effect.flatMap(Ref.get),
+  Effect.map((sim) => sim.requests)
+)
 
 const sentTo = (suffix: string) =>
   requests.pipe(Effect.map((all) => all.find((request) => Str.endsWith(suffix)(request.path))))
@@ -236,7 +237,8 @@ describe("BoatDevbox", () => {
 
       assert.include(tooLong.message, "at most 600 seconds")
       assert.include(none.message, "at least one second")
-      assert.deepStrictEqual(yield* requests, [])
+      const sent = yield* requests
+      assert.deepStrictEqual(sent, [])
     }).pipe(Effect.provide(TestDevbox))
   )
 

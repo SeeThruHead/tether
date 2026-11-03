@@ -92,7 +92,8 @@ const slackSession = Effect.fnUntraced(function* (model: string) {
 
   const handle = Effect.fnUntraced(function* (envelope: typeof SlackEnvelope.Type) {
     if (envelope.envelope_id !== undefined) {
-      yield* write.write(yield* encodeJson({ envelope_id: envelope.envelope_id }))
+      const ack = yield* encodeJson({ envelope_id: envelope.envelope_id })
+      yield* write.write(ack)
     }
     const event = envelope.payload?.event
     if (event !== undefined) yield* slackEvent(event, model)
@@ -166,7 +167,8 @@ const discordSession = Effect.fnUntraced(function* (gateway: string, token: Reda
 
   const created = Effect.fnUntraced(function* (data: unknown) {
     const message = yield* Schema.decodeUnknownEffect(Message)(data)
-    if (!addressedTo(message, yield* Ref.get(me))) return
+    const self = yield* Ref.get(me)
+    if (!addressedTo(message, self)) return
 
     yield* Effect.forkDetach(
       reply({

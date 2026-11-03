@@ -81,7 +81,8 @@ export const fakePve = Effect.gen(function* () {
     rest: string,
     body: Readonly<Record<string, unknown>>
   ) {
-    const vm = yield* Effect.fromOption(yield* byId(vmid)).pipe(
+    const known = yield* byId(vmid)
+    const vm = yield* Effect.fromOption(known).pipe(
       Effect.mapError(() => new SandboxError({ action: `${method} ${vmid}`, detail: "no such VM" }))
     )
     if (method === "POST" && rest === "/clone") {
