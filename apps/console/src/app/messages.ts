@@ -1,7 +1,7 @@
 import { RunDetail, RunSummary } from "@tether/api"
 import { Schema } from "effect"
 import { defineMessageUnion } from "foldkit/message"
-import { Filter, HistoryView, Tab } from "./model.ts"
+import { Filter, HistoryView, Since, Tab } from "./model.ts"
 
 export const Message = defineMessageUnion({
   Navigated: { hash: Schema.String },
@@ -11,6 +11,7 @@ export const Message = defineMessageUnion({
   Searched: { query: Schema.String },
   Filtered: { filter: Filter },
   PickedWorkflow: { workflow: Schema.String },
+  PickedSince: { since: Since },
   GotRuns: { runs: Schema.Array(RunSummary) },
   GotRun: { detail: Schema.NullOr(RunDetail) },
   TogglePaused: {},

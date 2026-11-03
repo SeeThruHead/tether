@@ -43,6 +43,8 @@ export const update = (model: Model, message: Message): Return => {
       return just({ ...model, filter: message.filter })
     case "PickedWorkflow":
       return just({ ...model, workflow: message.workflow })
+    case "PickedSince":
+      return just({ ...model, since: message.since })
     case "GotRuns":
       return just({ ...model, runs: message.runs })
     case "GotRun":

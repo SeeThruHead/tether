@@ -3,7 +3,12 @@ title: Runs list
 sidebar_position: 2
 ---
 
+import { Example } from "@site/src/components/Example"
+import { Props } from "@site/src/components/Props"
+
 # Runs list
+
+<Example story="workflow-runs--all-runs" caption="Every run, newest first, grouped by day" />
 
 A table of runs with:
 - status counts that filter when clicked;
@@ -18,3 +23,7 @@ Taken from Temporal's list:
 - selecting runs to act on several at once.
 
 Deliberately left out: Temporal's query language as the main way to search. Plain search, plus filters for status, workflow, trigger and "has retried", covers what tether's runs need.
+
+## Props
+
+<Props file="workflow/Runs.ts" />

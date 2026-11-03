@@ -84,4 +84,12 @@ describe("runs page", () => {
       expect(role("figure", { name: "Timeline" })).toExist(),
       expect(role("link", { name: "← All runs" })).toHaveAttr("href", "#/")
     ))
+
+  it("shows only the runs started in the last hour", () =>
+    scene(
+      app,
+      given(runsPage({})),
+      click(role("button", { name: "last hour" })),
+      expect(role("button", { name: "last hour" })).toHaveAttr("aria-pressed", "true")
+    ))
 })

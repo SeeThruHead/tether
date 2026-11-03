@@ -1,6 +1,6 @@
 import { type RowTint, duration } from "@tether/ui"
 import type { RunDetail, RunSummary, StepView } from "@tether/api"
-import type { Filter } from "../app/model.ts"
+import type { Filter, Since } from "../app/model.ts"
 import { runEnd, stateOf } from "../lib/view.ts"
 
 export const filters: ReadonlyArray<Filter> = ["all", "running", "waiting", "done", "failed"]
@@ -17,6 +17,11 @@ export const workflows = (runs: ReadonlyArray<RunSummary>): ReadonlyArray<string
   "all",
   ...new Set(runs.map((run) => run.workflow))
 ]
+
+const windows: Readonly<Record<Since, number>> = { "all time": Infinity, today: 86_400_000, "last hour": 3_600_000 }
+
+export const recent = (runs: ReadonlyArray<RunSummary>, since: Since, now: number): ReadonlyArray<RunSummary> =>
+  runs.filter((run) => now - run.startedAt <= windows[since])
 
 export const shown = (runs: ReadonlyArray<RunSummary>, filter: Filter, workflow: string): ReadonlyArray<RunSummary> =>
   runs.filter(

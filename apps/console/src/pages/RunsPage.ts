@@ -1,110 +1,43 @@
-import {
-  Badge,
-  Card,
-  Chip,
-  EmptyState,
-  LiveDot,
-  Mono,
-  PageHeader,
-  SearchField,
-  Select,
-  Stack,
-  StatusBadge,
-  Table,
-  clock
-} from "@tether/ui"
-import { String } from "effect"
+import { RunList } from "@tether/ui"
+import type { RunSummary } from "@tether/api"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { Message } from "../app/messages.ts"
 import type { Model } from "../app/model.ts"
-import { stateOf } from "../lib/view.ts"
-import { counts, filters, nowOrResult, shown, took, workflows } from "./props.ts"
+import { runEnd, stateOf } from "../lib/view.ts"
+import { counts, nowOrResult, recent, shown, took, workflows } from "./props.ts"
+
+const row = (run: RunSummary, now: number) => ({
+  id: run.id,
+  workflow: run.workflow,
+  status: stateOf(run),
+  live: run.endedAt === null,
+  trigger: run.trigger,
+  startedAt: run.startedAt,
+  took: took(run, now),
+  tookMs: runEnd(run, now) - run.startedAt,
+  steps: run.steps,
+  restarts: run.resumes,
+  spend: run.cost === null ? null : `$${run.cost.toFixed(4)}`,
+  now: nowOrResult(run),
+  onOpen: Message.Opened({ id: run.id })
+})
 
 export const RunsPage = (model: Model, h: HtmlBuilder<Message>): Html => {
-  const runs = model.runs ?? []
-  const tally = counts(runs)
-  const visible = shown(runs, model.filter, model.workflow)
-
-  return Stack(h, {
-    gap: 14,
-    children: [
-      PageHeader(h, {
-        title: [`${runs.length} runs`, LiveDot(h, { paused: false })],
-        actions: [
-          SearchField(h, {
-            label: "Search runs",
-            value: model.typed,
-            placeholder: "Search runs, steps, transcripts, tool calls, events…",
-            onInput: (text) => Message.Typed({ text })
-          })
-        ]
-      }),
-      Stack(h, {
-        direction: "row",
-        gap: 8,
-        children: [
-          ...filters.map((filter) =>
-            Chip(h, {
-              label: filter,
-              count: tally[filter],
-              pressed: model.filter === filter,
-              onPress: Message.Filtered({ filter })
-            })
-          ),
-          Select(h, {
-            label: "Filter by workflow",
-            value: model.workflow,
-            options: workflows(runs).map((name) => ({ value: name, label: name === "all" ? "all workflows" : name })),
-            onChange: (workflow) => Message.PickedWorkflow({ workflow })
-          })
-        ]
-      }),
-      model.runs === null
-        ? EmptyState(h, { text: "Connecting…" })
-        : visible.length === 0
-          ? EmptyState(h, { text: "No runs match." })
-          : Card(h, {
-              flush: true,
-              children: [
-                Table(h, {
-                  label: "Runs",
-                  columns: [
-                    { label: "State" },
-                    { label: "Workflow" },
-                    { label: "Trigger" },
-                    { label: "Started" },
-                    { label: "Took", align: "number" },
-                    { label: "Steps", align: "number" },
-                    { label: "Model", align: "number" },
-                    { label: "Now / result", align: "clip" }
-                  ],
-                  rows: visible.map((run) => ({
-                    key: run.id,
-                    onOpen: Message.Opened({ id: run.id }),
-                    cells: [
-                      Stack(h, {
-                        direction: "row",
-                        gap: 6,
-                        children: [
-                          StatusBadge(h, { status: stateOf(run), live: stateOf(run) === "running" }),
-                          ...(run.resumes > 0 ? [Badge(h, { text: `resumed ${run.resumes}×`, tone: "alarm" })] : [])
-                        ]
-                      }),
-                      Stack(h, {
-                        gap: 2,
-                        children: [h.span([], [run.workflow]), Mono(h, { text: String.slice(0, 12)(run.id) })]
-                      }),
-                      run.trigger,
-                      clock(run.startedAt),
-                      took(run, model.now),
-                      run.steps.toString(),
-                      run.cost === null ? "" : `$${run.cost.toFixed(4)}`,
-                      nowOrResult(run)
-                    ]
-                  }))
-                })
-              ]
-            })
-    ]
+  const runs = recent(model.runs ?? [], model.since, model.now)
+  return RunList(h, {
+    total: runs.length,
+    counts: counts(runs),
+    filter: model.filter,
+    onFilter: (filter) => Message.Filtered({ filter }),
+    since: model.since,
+    onSince: (since) => Message.PickedSince({ since }),
+    workflows: workflows(runs),
+    workflow: model.workflow,
+    onWorkflow: (workflow) => Message.PickedWorkflow({ workflow }),
+    query: model.typed,
+    onQuery: (text) => Message.Typed({ text }),
+    rows: shown(runs, model.filter, model.workflow).map((run) => row(run, model.now)),
+    now: model.now,
+    loading: model.runs === null
   })
 }

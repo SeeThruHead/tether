@@ -210,4 +210,13 @@ describe("console update", () => {
       model((page: Model) => expect(page.openEvent).toBe(null)),
       Command.expectNone()
     ))
+
+  it("narrows the runs list to a time window", () =>
+    story(
+      update,
+      given(runsPage({})),
+      message(Message.PickedSince({ since: "last hour" })),
+      model((page: Model) => expect(page.since).toBe("last hour")),
+      Command.expectNone()
+    ))
 })

@@ -10,6 +10,9 @@ export type Filter = typeof Filter.Type
 export const Tab = Schema.Literals(["timeline", "steps", "history", "agent", "related", "json"])
 export type Tab = typeof Tab.Type
 
+export const Since = Schema.Literals(["all time", "today", "last hour"])
+export type Since = typeof Since.Type
+
 export const HistoryView = Schema.Literals(["events", "steps", "json"])
 export type HistoryView = typeof HistoryView.Type
 
@@ -19,6 +22,7 @@ export const Model = Schema.Struct({
   query: Schema.String,
   filter: Filter,
   workflow: Schema.String,
+  since: Since,
   runs: Schema.NullOr(Schema.Array(RunSummary)),
   detail: Schema.NullOr(RunDetail),
   loaded: Schema.Boolean,
@@ -47,6 +51,7 @@ export const initial = (hash: string, now: number): Model => ({
   query: "",
   filter: "all",
   workflow: "all",
+  since: "all time",
   runs: null,
   detail: null,
   loaded: false,
