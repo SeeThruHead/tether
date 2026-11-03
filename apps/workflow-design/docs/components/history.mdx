@@ -3,9 +3,8 @@ title: History
 sidebar_position: 6
 ---
 
-import { Specimen } from "@site/src/components/Basics"
-import { History } from "@site/src/components/Run"
-import { review, now } from "@site/src/data/fixtures"
+import { Example } from "@site/src/components/Example"
+import { Props } from "@site/src/components/Props"
 
 # History
 
@@ -14,9 +13,7 @@ The run as numbered events, in three views:
 - **By step**: one row per step.
 - **JSON**: the journal.
 
-<Specimen label="Click a row to open it; switch views with the tabs">
-  <History run={review} now={now} />
-</Specimen>
+<Example story="workflow-run--history-events" caption="Events: click a row to open it; switch views with the tabs" />
 
 ## Rules
 
@@ -24,3 +21,7 @@ The run as numbered events, in three views:
 - The inline field is chosen per event kind: a failure shows its tag and message; a success, its result; an attempt start, its number, reason and process.
 - Event numbers are permanent. A link to `#event-12` always reaches the same event.
 - The engine's own bookkeeping (task scheduling, replays) isn't in Events. It can be seen in JSON.
+
+## Props
+
+<Props file="workflow/Run.ts" />

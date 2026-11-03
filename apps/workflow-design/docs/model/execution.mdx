@@ -3,9 +3,11 @@ title: What the UI needs recorded
 sidebar_position: 1
 ---
 
+import { Props } from "@site/src/components/Props"
+
 # What the UI needs recorded
 
-The UI can only show what the engine keeps. This page is the contract: what any Effect workflow engine has to record for every screen in this system to work. The types are in `src/data/model.ts`.
+The UI can only show what the engine keeps. This page is the contract: what any Effect workflow engine has to record for every screen in this system to work. The types are in `packages/ui/src/workflow/model.ts`, and every component in this system takes them.
 
 ## Execution
 
@@ -40,3 +42,7 @@ Anything with its own lane: an activity, a durable clock, a deferred, a child wo
 One numbered thing that happened, for the history views. Each event has a `key`: the single most useful field, shown inline (the failure message, the result, the attempt and process). Its full `fields` show when the row is opened. This is Temporal's best history idea.
 
 Events are derived from groups, attempts and boots. They're the readable story of the run, not the engine's internal messages.
+
+## Types
+
+<Props file="workflow/model.ts" />

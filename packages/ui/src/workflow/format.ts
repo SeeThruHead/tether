@@ -1,7 +1,8 @@
-import type { Status } from "../data/model"
+import { DateTime } from "effect"
+import type { Status } from "./model.ts"
 
-export const duration = (ms: number): string => {
-  if (ms < 1000) return `${Math.round(ms)}ms`
+export const span = (ms: number): string => {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`
   if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`
   const minutes = Math.floor(ms / 60_000)
   const seconds = Math.round((ms % 60_000) / 1000)
@@ -9,11 +10,16 @@ export const duration = (ms: number): string => {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-export const clock = (at: number): string =>
-  new Date(at).toLocaleTimeString("en-CA", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "America/Toronto" })
+export const time = (at: number): string =>
+  DateTime.formatLocal(DateTime.makeUnsafe(at), {
+    locale: "en-GB",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit"
+  })
 
 export const stamp = (at: number): string =>
-  `${new Date(at).toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "America/Toronto" })}, ${clock(at)}`
+  `${DateTime.formatLocal(DateTime.makeUnsafe(at), { locale: "en-GB", month: "short", day: "numeric" })}, ${time(at)}`
 
 export const statusLabel: Readonly<Record<Status, string>> = {
   queued: "Queued",
@@ -40,3 +46,6 @@ export const statusMeaning: Readonly<Record<Status, string>> = {
   compensating: "Undoing earlier steps after a failure",
   suspended: "Paused by the engine until something resumes it"
 }
+
+export const pretty = (value: unknown): string =>
+  typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "null")

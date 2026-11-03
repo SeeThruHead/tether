@@ -3,9 +3,8 @@ title: Run header
 sidebar_position: 2
 ---
 
-import { Specimen } from "@site/src/components/Basics"
-import { RunHeader } from "@site/src/components/Run"
-import { review, now } from "@site/src/data/fixtures"
+import { Example } from "@site/src/components/Example"
+import { Props } from "@site/src/components/Props"
 
 # Run header
 
@@ -16,9 +15,7 @@ Everything needed to orient in a run, above the fold, in one block:
 - eight facts;
 - the input and result.
 
-<Specimen label="A live run that survived a restart">
-  <RunHeader run={review} now={now} />
-</Specimen>
+<Example story="workflow-run--header" caption="A live run that survived a restart" />
 
 ## Parts
 
@@ -28,3 +25,7 @@ Everything needed to orient in a run, above the fold, in one block:
 | Current details | A sentence the workflow sets, in markdown. Only shown when set. This beats "latest event", because the workflow knows what it's waiting for |
 | Facts | Started, Ended, Duration, Trigger, Steps (with attempts and retries), Running on (boot), Events, and one extension fact (Model spend, from Pi Durable) |
 | Input and result | Side by side, with copy buttons. A failed run shows its [failure panel](/components/payload-and-failure) in place of the result |
+
+## Props
+
+<Props file="workflow/Run.ts" />

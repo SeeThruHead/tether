@@ -3,13 +3,16 @@
   "private": true,
   "description": "The design system for tether's workflow UI: a viewer for any Effect workflow, with an extension for Pi Durable agents. A Docusaurus site with live specimens in light and dark.",
   "scripts": {
-    "start": "docusaurus start --port 3220 --no-open",
-    "build": "docusaurus build",
+    "storybook": "sh scripts/storybook.sh",
+    "props": "bun tools/props.ts",
+    "start": "sh scripts/start.sh",
+    "build": "bun run storybook && bun run props && docusaurus build",
     "serve": "docusaurus serve --port 3220 --no-open"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
     "@docusaurus/preset-classic": "3.10.2",
+    "@docusaurus/theme-common": "3.10.2",
     "@mdx-js/react": "3.1.1",
     "clsx": "2.1.1",
     "react": "19.3.1",

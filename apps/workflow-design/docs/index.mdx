@@ -4,10 +4,8 @@ sidebar_position: 0
 slug: /
 ---
 
-import { Specimen } from "@site/src/components/Basics"
-import { RunHeader, History } from "@site/src/components/Run"
-import { Timeline } from "@site/src/components/Timeline"
-import { review, now } from "@site/src/data/fixtures"
+import { Example } from "@site/src/components/Example"
+import { Props } from "@site/src/components/Props"
 
 # tether workflow UI
 
@@ -19,15 +17,9 @@ It started from a study of Temporal's Web UI: about 130 runs against a deliberat
 
 ## A run, start to finish
 
-This is the nightly Review on sth-life, drawn from the [model](/model/execution). The clone failed once on a reset connection. Typecheck failed, and the workflow carried on with that failure on purpose. The server died while the agent was working, and the next one resumed the run from its journal. The agent then ran out of tokens and waited two minutes on a durable clock. Opening the pull request hit a 502, then a 429 that asked for 20 seconds. Now the run is waiting for a review. Click any lane.
+This is the nightly Review on sth-life, drawn from the [model](/model/execution). The clone failed once on a reset connection. Typecheck failed, and the workflow carried on with that failure on purpose. The server died while the agent was working, and the next one resumed the run from its journal. The agent then ran out of tokens and waited two minutes on a durable clock. Opening the pull request hit a 502, then a 429 that asked for 20 seconds. Now the run is waiting for a review. Click any lane, and any history row.
 
-<Specimen label="Run page, dark or light (toggle at the top right)">
-  <RunHeader run={review} now={now} />
-  <div style={{ height: 16 }} />
-  <Timeline groups={review.groups} range={{ start: review.startedAt, end: now }} now={now} boots={review.boots} selected="open-pr" />
-  <div style={{ height: 16 }} />
-  <History run={review} now={now} />
-</Specimen>
+<Example story="workflow-run--run-page" caption="The Review run: header, timeline and history. Click a lane or a history row" />
 
 ## What is in here
 
@@ -41,4 +33,4 @@ This is the nightly Review on sth-life, drawn from the [model](/model/execution)
 | [Pi Durable](/extensions/pi-durable) | The agent extension, and how any extension plugs into the core |
 | [Pages](/pages/run-page) | How the run page and the runs list are put together |
 
-The tokens are CSS custom properties (`--wf-*`) defined for both themes in `src/css/tokens.css`. The specimens here are React, so they can render inside this site. The console is Foldkit and StyleX, and reads the same tokens. Nothing here depends on React.
+Every example is a Foldkit component from `packages/ui` (`@tether/ui`), shown through its Storybook story. There are no React components in this system: the pages are Docusaurus, and each example is the component itself running in a frame, with a light/dark and desktop/phone switch. The tokens are StyleX variables in `packages/ui/src/theme/tokens.stylex.ts`; this site's own chrome reads matching `--wf-*` variables from `src/css/tokens.css`.

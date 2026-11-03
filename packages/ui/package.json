@@ -11,7 +11,9 @@
     "lint": "oxlint --type-aware --deny-warnings -c ../lint/oxlintrc.json src",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "test": "bun --bun vitest run"
+    "test": "bun --bun vitest run",
+    "storybook": "storybook dev --port 6008 --no-open",
+    "storybook:build": "storybook build --output-dir dist/storybook"
   },
   "dependencies": {
     "@stylexjs/stylex": "0.19.1",
@@ -21,13 +23,17 @@
   "devDependencies": {
     "@effect/tsgo": "0.63.0",
     "@effect/vitest": "4.1.2",
+    "@storybook/html-vite": "10.6.2",
+    "@stylexjs/unplugin": "0.19.1",
     "@tether/lint": "workspace:*",
     "@types/bun": "1.4.4",
     "@vitest/coverage-istanbul": "5.0.5",
     "oxfmt": "0.75.0",
     "oxlint": "1.90.0",
     "oxlint-tsgolint": "7.0.2005",
+    "storybook": "10.6.2",
     "typescript": "7.0.2",
+    "vite": "8.3.4",
     "vitest": "5.0.5"
   }
 }

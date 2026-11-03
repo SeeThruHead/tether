@@ -3,7 +3,8 @@ title: Banners and actions
 sidebar_position: 7
 ---
 
-import { Specimen, StuckBanner, ActionBar } from "@site/src/components/Basics"
+import { Example } from "@site/src/components/Example"
+import { Props } from "@site/src/components/Props"
 
 # Banners and actions
 
@@ -11,22 +12,15 @@ import { Specimen, StuckBanner, ActionBar } from "@site/src/components/Basics"
 
 It goes above the timeline when a run needs a person, or when a person would wonder why it isn't moving. A banner has a title that names the state, a sentence on what's happening and why, and the actions that fix it. The full list of states is in [stuck runs](/patterns/stuck-runs).
 
-<Specimen>
-  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-    <StuckBanner tone="failed" title="No process holds this run" actions={["Show server logs"]}>The last boot (6180d949) stopped heartbeating 3m 12s ago and no other process has picked the run up. It will resume from its journal when the server starts.</StuckBanner>
-    <StuckBanner tone="retrying" title="open pull request is retrying" actions={["Retry now", "Pause retries"]}>Attempt 3 of 5 in 14s. The last two attempts failed differently: a 502 from gitea, then a 429 that asked for 20s.</StuckBanner>
-    <StuckBanner tone="waiting" title="Out of model tokens until 07:06:32">The ChatGPT usage limit was reached. The agent's conversation is saved and carries on when the limit resets; nothing needs doing.</StuckBanner>
-    <StuckBanner tone="interrupted" title="Interrupt requested by shane at 07:09:10">Running steps were told to stop. Two compensations will run before the run ends.</StuckBanner>
-  </div>
-</Specimen>
+<Example story="workflow-run--banners" caption="Stuck-run banners" />
 
 ## Actions
 
 Actions depend on the run's state. A live run can be sent a message or interrupted. A finished one can be run again with the same input, or retried from a failed step. Anything that changes the world asks first, and says what will happen ("Interrupt… two compensations will run").
 
-<Specimen label="Live">
-  <ActionBar live />
-</Specimen>
-<Specimen label="Finished">
-  <ActionBar live={false} />
-</Specimen>
+<Example story="workflow-run--actions-live" caption="Live" />
+<Example story="workflow-run--actions-finished" caption="Finished" />
+
+## Props
+
+<Props file="workflow/Basics.ts" />

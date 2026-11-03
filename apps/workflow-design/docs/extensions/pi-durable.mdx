@@ -3,10 +3,8 @@ title: Pi Durable
 sidebar_position: 1
 ---
 
-import { Specimen } from "@site/src/components/Basics"
-import { AgentSummary, Transcript } from "@site/src/components/Agent"
-import { AttemptList } from "@site/src/components/Attempts"
-import { reviewGroups, now } from "@site/src/data/fixtures"
+import { Example } from "@site/src/components/Example"
+import { Props } from "@site/src/components/Props"
 
 # Pi Durable
 
@@ -24,16 +22,14 @@ The core knows nothing about agents. The Pi Durable extension teaches it: an age
 | Header fact | Model spend, summed over every attempt |
 | History kinds | out of tokens, waiting, woke |
 
-<Specimen label="Agent drawer">
-  <AgentSummary />
-  <div style={{ height: 12 }} />
-  <AttemptList group={reviewGroups[5]} now={now} />
-  <div style={{ height: 12 }} />
-  <Transcript />
-</Specimen>
+<Example story="workflow-pi-durable--agent-drawer" caption="Agent drawer" />
 
 ## Rules
 
 - One conversation spans the agent's attempts. The transcript doesn't restart at attempt 2; it shows the restart and the wait inline.
 - A failed tool call is outlined in red but doesn't fail the step. The agent decides what to do with it.
 - Spend and tokens are counted from every attempt, including interrupted ones. That money was spent.
+
+## Props
+
+<Props file="workflow/Agent.ts" />
