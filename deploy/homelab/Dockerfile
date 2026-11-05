@@ -9,9 +9,9 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/loca
 WORKDIR /app
 COPY . .
 RUN bun install --frozen-lockfile --filter '@tether/server' --filter '@tether/console' \
-  && bun run --cwd apps/console build
+  && bun run --cwd tether/apps/console build
 ARG REVISION=dev
 ENV TETHER_REVISION=$REVISION HOME=/data
 USER bun
-WORKDIR /app/apps/server
+WORKDIR /app/tether/apps/server
 CMD ["bun", "tools/server.ts"]

@@ -3,8 +3,13 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "provisioner/apps/*",
+    "provisioner/packages/*",
+    "tether/apps/*",
+    "tether/packages/*",
+    "workflow-ui/apps/*",
+    "workflow-ui/packages/*",
+    "shared/packages/*"
   ],
   "scripts": {
     "patch": "effect-tsgo patch --oxlint",

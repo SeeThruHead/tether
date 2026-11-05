@@ -1,6 +1,11 @@
 $schema: https://moonrepo.dev/schemas/workspace.json
 projects:
-  - apps/*
-  - packages/*
+  - provisioner/apps/*
+  - provisioner/packages/*
+  - tether/apps/*
+  - tether/packages/*
+  - workflow-ui/apps/*
+  - workflow-ui/packages/*
+  - shared/packages/*
 vcs:
   defaultBranch: main

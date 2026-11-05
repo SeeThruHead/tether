@@ -12,8 +12,8 @@ directly.
 
 - `bun run check`: format check, lint, typecheck and tests for every project (`moon run :check`).
 - `bun run setup`: patch TypeScript and oxlint with the Effect language service, install the git hooks.
-- `bun run --cwd apps/cli tether box --help`: the devbox CLI. Commands that reach boat need `BOAT_API_KEY`.
-- `GITHUB_TOKEN=$(gh auth token) bun run --cwd apps/demo ward-demo [--fresh]`: starts a Docker sandbox behind the
+- `bun run --cwd tether/apps/cli tether box --help`: the devbox CLI. Commands that reach boat need `BOAT_API_KEY`.
+- `GITHUB_TOKEN=$(gh auth token) bun run --cwd provisioner/apps/demo ward-demo [--fresh]`: starts a Docker sandbox behind the
   ward and runs reads, a push to main, `gh pr create` and an unlisted host through it, printing each decision. Needs
   Docker; writes the ward's certificate authority to `~/.local/state/tether/ward`.
 
@@ -34,7 +34,7 @@ the coverage of what it names when you touch that code. A failing test still fai
   and Slack and Discord tokens from `~/.config/tether/{slack-bot-token,slack-app-token,discord-token}` when present.
   Model credentials (Sign in with ChatGPT) live in `~/.config/tether/credentials.json`; Pi's conversations in
   `~/.local/state/tether/agent/<execution id>`.
-- `bun run --cwd apps/cli tether run inspect --repo <git url>`: clone, count and test in a fresh box, no model.
+- `bun run --cwd tether/apps/cli tether run inspect --repo <git url>`: clone, count and test in a fresh box, no model.
 - Boxes are Docker containers unless `TETHER_PROVISIONER=pve`, which makes them VMs on pve1. That needs
   `TETHER_PVE_TOKEN` (the `tether@pve!tether` API token), `~/.config/tether/pve-ca.pem` (pve1's CA),
   `~/.config/tether/box-key{,.pub}` (the SSH key boxes trust), `TETHER_PVE_WARD` (the ward's address on the LAN, which
@@ -42,17 +42,30 @@ the coverage of what it names when you touch that code. A failing test still fai
   `TETHER_BOX_CPUS` and `TETHER_BOX_MEMORY_GIB` size every box. pve1's side is set up by the homelab repo's
   `hosts/pve1/tether-boxes/setup.sh`. Bun on the Mac cannot reach pve1 (macOS refuses it the local network), so the
   Proxmox runtime runs from the homelab.
-- `bun run --cwd apps/cli tether run ask --prompt "..." [--repo <git url>] [--model gpt-6-luna]`: an agent in a box.
-- `bun run --cwd apps/cli tether run label --pr <n>`: label a pull request on `sth/tether-playground`.
+- `bun run --cwd tether/apps/cli tether run ask --prompt "..." [--repo <git url>] [--model gpt-6-luna]`: an agent in a box.
+- `bun run --cwd tether/apps/cli tether run label --pr <n>`: label a pull request on `sth/tether-playground`.
 - `--request <id>` on any run returns the same execution instead of starting another, also after a server restart.
 
 ## Layout
 
-- `packages/devbox`: `Devbox`, a provider-neutral service (create, get, list, stop, resume, fork, exec,
+Four folders, each its own project with its own `apps/` and `packages/`, and a lint rule that keeps the direction:
+
+- `provisioner/`: boxes on any infrastructure and the ward in front of them. It knows nothing about agents and stands
+  alone on `shared/`; tether, developer boxes and agents on a laptop all use it.
+- `tether/`: the durable agent framework (Effect workflows, Pi Durable, the provisioner), plus what is built on it in
+  this repo for now: the workflows, adapters, chat front door, console and the fake world.
+- `workflow-ui/`: the workflow design system and its site, meant to become a viewer for any Effect workflow. It stands
+  alone on `shared/`.
+- `shared/`: what all of them use: the contract module, the lint plugin and the git hooks.
+
+Only `tether/` may import from `provisioner/` and `workflow-ui/`; nothing imports `tether/`. Package names all use the
+`@tether/` scope for now.
+
+- `provisioner/packages/devbox`: `Devbox`, a provider-neutral service (create, get, list, stop, resume, fork, exec,
   authorizeSsh), and `BoatDevbox`, its boat.dev implementation over `BoatApi`, an HTTP client checked against boat's
   OpenAPI spec (`https://docs.boat.dev/openapi/boat-v1.yaml`). `@tether/devbox/testing` is an in-memory boat used by
   every test that needs one.
-- `packages/ward`: the policy and the proxy.
+- `provisioner/packages/ward`: the policy and the proxy.
   - `Policy.ts`: a policy is data: hosts to decrypt, hosts to tunnel, and rules. `decide` is pure; deny wins over
     allow, and a call no rule mentions is denied with a message naming it. Rules take the run's context, so a message
     can say "push to tether/x".
@@ -64,11 +77,11 @@ the coverage of what it names when you touch that code. A failing test still fai
     credential and the request's own content type; `decisions` streams every outcome.
   - `Connect.ts` reads the CONNECT head; `Exchange.ts` shapes forwarded headers and denials; `Certificates.ts` runs
     openssl.
-- `packages/sandbox`: `Spec` (a box described as data: base image, packages, env, files, setup; tweak with `pipe`),
+- `provisioner/packages/sandbox`: `Spec` (a box described as data: base image, packages, env, files, setup; tweak with `pipe`),
   `Sandbox.make` and `Sandbox.layer` (finds or builds the image named by the spec's hash, admits the box to the ward,
   finds or starts the box by name), and `Runtime` with its Docker implementation (`attach` gives the argv that talks
   to a process in the box over stdio).
-- `packages/box`: generic building blocks for running something in a box, which tether is one user of (a CI runner or
+- `provisioner/packages/box`: generic building blocks for running something in a box, which tether is one user of (a CI runner or
   a task runner could be another). Three layers, each built with a pipe:
   - `Box`: what is inside. `Box.image(spec)` with `install`, `setup`, `env`, `file`, `readOnly` (paths it may not
     write) and `secret` (a secret written into the box as a file, for what a proxy cannot carry: database passwords,
@@ -81,22 +94,23 @@ the coverage of what it names when you touch that code. A failing test still fai
   `SecretFiles`), so a provisioner that cannot meet one does not compile; a placed box built any other way is checked
   when it is provisioned and refused before it starts. `DockerProvisioner` is the Docker runtime, limits through
   `docker update` and secret files written with `docker exec`; it does not enforce read-only paths yet.
-  `EgressProxy` lives in `packages/sandbox`; `EgressProxy.ward` is tether's ward behind it. `makePveProvisioner` is
-  the same on Proxmox: `PveRuntime` (`packages/sandbox/src/pve`) makes each box a linked clone of a template built
+  `EgressProxy` lives in `provisioner/packages/sandbox`; `EgressProxy.ward` is tether's ward behind it. `makePveProvisioner` is
+  the same on Proxmox: `PveRuntime` (`provisioner/packages/sandbox/src/pve`) makes each box a linked clone of a template built
   from its spec (a Debian 13 cloud image, `tether-base`, VM 9000 on pve1), reached over SSH as root with tether's
   key, behind a per-VM firewall that lets in tether's SSH and out only the ward (sealing turns that rule off and
   waits until it applies); limits are the VM's cores and memory, and secret files go in over SSH.
-- `packages/agent`: `Agent`, Pi Durable as an Effect service. Each agent step opens a Harness over JSONL storage keyed
+- `tether/packages/agent`: `Agent`, Pi Durable as an Effect service. Each agent step opens a Harness over JSONL storage keyed
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
   file, login, the `decide` tool for structured answers).
-- `packages/api`: the contracts and their schemas. `Contract.ts` is the one module that turns a contract into its
-  transports: `Contract.call` gives a contract's RPC and its MCP tool from one definition (name, description, payload,
-  success, error), `Contract.stream` a streaming RPC (MCP tools cannot stream), and `Contract.rpcs` and
-  `Contract.tools` derive the RPC group and the toolkit. `Runs.ts` holds the run contracts the CLI calls (inspect,
+- `shared/packages/contract`: `Contract.ts`, the one module that turns a contract into its transports: `Contract.call`
+  gives a contract's RPC and its MCP tool from one definition (name, description, payload, success, error),
+  `Contract.stream` a streaming RPC (MCP tools cannot stream), and `Contract.rpcs` and `Contract.tools` derive the RPC
+  group and the toolkit.
+- `tether/packages/api`: tether's contracts and their schemas, declared through `@tether/contract`. `Runs.ts` holds the run contracts the CLI calls (inspect,
   ask, label, change, review) as `Runs` and `RunTools`; `Console.ts` the console's live streams (`watchRuns`,
   `watchRun`) as `ConsoleRpcs`.
-- `apps/server`: the orchestrator. `tools/server.ts` wires it; `src/JournalRepo.ts` is the Postgres-backed workflow
+- `tether/apps/server`: the orchestrator. `tools/server.ts` wires it; `src/JournalRepo.ts` is the Postgres-backed workflow
   engine (Effect cluster's SingleRunner); `src/Boxes.ts` opens boxes, keeping a warm pool of two that a run renames
   and re-admits under its own policy; `src/Steps.ts` turns commands, agent calls and API calls into journaled
   activities that record their time (a command a workflow lets fail records its step as `accepted` when it exits
@@ -120,7 +134,7 @@ the coverage of what it names when you touch that code. A failing test still fai
   close ends it). The shared loop is `pullLoop` in `workflows/Change.ts`.
 - `deploy/homelab/Dockerfile` is the server image; `.gitea/workflows/server.yml` publishes it on a push to main and pins
   its digest in the homelab repo's `tether` stack on ubuntu-docker, which deploys it.
-- `apps/console`: the run console, a Foldkit app (`bun run --cwd apps/console dev`, port 5180, proxying its RPC
+- `tether/apps/console`: the run console, a Foldkit app (`bun run --cwd tether/apps/console dev`, port 5180, proxying its RPC
   socket to the server on 7700). In dev it shows Foldkit's DevTools panel (the DEV badge) and runs the DevTools MCP
   relay on loopback; `.mcp.json` starts `@foldkit/devtools-mcp`, whose `foldkit_*` tools read the Model and Message
   history of a console open in a browser tab and dispatch Messages. The clock's `Ticked` is kept out of history.
@@ -138,33 +152,33 @@ the coverage of what it names when you touch that code. A failing test still fai
   Its tests are `foldkit/story` stories (`src/app/update.test.ts`) and the pages' are `foldkit/scene` scenes
   (`src/pages/*.test.ts`) that find elements by role and name; both start from the named sample pages in
   `src/sample/pages.ts`, which the Storybook stories share. Vitest swaps StyleX for `src/testing/stylex.ts`.
-- `apps/design`: the console's design system as a Docusaurus site (`bun run --cwd apps/design start`, port 3210). Its
-  live examples are the console's Storybook stories, built by `bun run --cwd apps/console design:examples`.
-- `packages/ui` (`@tether/ui`): Foldkit components and StyleX tokens. `src/workflow/` is the workflow design
+- `tether/apps/design`: the console's design system as a Docusaurus site (`bun run --cwd tether/apps/design start`, port 3210). Its
+  live examples are the console's Storybook stories, built by `bun run --cwd tether/apps/console design:examples`.
+- `workflow-ui/packages/ui` (`@tether/ui`): Foldkit components and StyleX tokens. `src/workflow/` is the workflow design
   system, for any Effect workflow: its model (`Execution`, `Group`, `Attempt`, `Failure`, `WfEvent`), status badges for
   ten statuses, payloads with copy, failure panels with cause chains, attempt lists, the pending-retry card, the
   timeline, the run header, the numbered history, banners, actions, related runs, and the Pi Durable agent summary and
-  transcript. Every component has Storybook stories (`bun run --cwd packages/ui storybook`, port 6008) on a harness
+  transcript. Every component has Storybook stories (`bun run --cwd workflow-ui/packages/ui storybook`, port 6008) on a harness
   that applies the scheme global with the explicit `light` and `dark` themes in `src/theme/themes.ts`. Tokens are in
   `src/theme/tokens.stylex.ts`, light and dark by `prefers-color-scheme`; pages never use StyleX directly. Vitest
   swaps StyleX for `src/testing/stylex.ts`.
-- `apps/workflow-design`: that design system as a Docusaurus site, tether's own look (not sth-ui's or sth-life's).
-  `bun run --cwd apps/workflow-design start` (port 3220; `HOST` and `PORT` override) builds the kit's Storybook into
-  `static/storybook` and the Props blocks from `packages/ui/src/workflow`, and each MDX page embeds stories with
+- `workflow-ui/apps/workflow-design`: that design system as a Docusaurus site, tether's own look (not sth-ui's or sth-life's).
+  `bun run --cwd workflow-ui/apps/workflow-design start` (port 3220; `HOST` and `PORT` override) builds the kit's Storybook into
+  `static/storybook` and the Props blocks from `workflow-ui/packages/ui/src/workflow`, and each MDX page embeds stories with
   `<Example story=…/>` (an iframe with light/dark and desktop/phone switches). No React components: the only React is
   Docusaurus and that embed.
-- `apps/demo`: the ward demo. `src/boxes.ts` and `src/policies.ts` show composing specs and policies;
+- `provisioner/apps/demo`: the ward demo. `src/boxes.ts` and `src/policies.ts` show composing specs and policies;
   `tools/demo.ts` wires the real ward and Docker.
-- `apps/cli`: `tether box ...` and `tether run ...`. `src/app/Cli.ts` is the command tree; `src/features/ssh` pins
+- `tether/apps/cli`: `tether box ...` and `tether run ...`. `src/app/Cli.ts` is the command tree; `src/features/ssh` pins
   boat's host key under the alias `tether-<box id>` and hands the terminal to `ssh`; `src/features/runs` calls the
   server over RPC and exports its spans, so a trace starts at the command; `tools/tether.ts` is the entry point.
-- `packages/lint`: the oxlint house rules. `packages/hooks`: the attribution check.
+- `shared/packages/lint`: the oxlint house rules. `shared/packages/hooks`: the attribution check.
 
 ## How the program starts
 
 `tools/tether.ts` builds the CLI with `makeTether(services)`. Services are provided per command, so `--help` and
 argument errors never read config; a command that needs boat builds `BoatDevbox` then, and a missing key is reported
-as one line. `apps/demo` follows the same shape with `makeDemo(boxes)`. `apps/server/tools/server.ts` reads config
+as one line. `provisioner/apps/demo` follows the same shape with `makeDemo(boxes)`. `tether/apps/server/tools/server.ts` reads config
 once, builds every layer and launches the HTTP server, the workflows, the Gitea watcher and the chat listeners.
 
 ## Decisions
@@ -191,7 +205,7 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   then the agent works with no network at all. A sealed agent can still read docs through `read_web_page`, a Pi tool
   that runs on the host, fetches only https pages on the run's reading list (redirects are followed only while they stay
   on it), returns plain text cut to a limit, and refuses anything else with an instruction. The rules are in
-  `packages/agent/src/Web.ts`.
+  `tether/packages/agent/src/Web.ts`.
 - Denials are instructions: each says why, what to do instead and what it is not ("not a permission problem"), because
   the agent reads the error at the moment it matters.
 - tether never needs the raw Docker socket. In the homelab it talks to Docker through a socket proxy that allows only
@@ -222,8 +236,8 @@ the 100% bar). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the 
 
 oxlint with the Effect presets and the house rules: no loops, `let`, mutation, comments, nested ifs, multi-line
 logical chains, casts or `Effect.gen` wrappers; `Effect.run*` only in `src/app/server.ts` and `tools/`; app and
-package boundaries; SQL only in `*Repo.ts`; `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and `HttpApi*` only in
-`packages/api/src/Contract.ts`, so a feature declares its contract once and never builds a procedure or tool itself.
+package boundaries, and the project direction above; SQL only in `*Repo.ts`; `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and `HttpApi*` only in
+`shared/packages/contract/src/Contract.ts`, so a feature declares its contract once and never builds a procedure or tool itself.
 
 ## What reviewers check instead
 

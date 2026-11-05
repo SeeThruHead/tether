@@ -9,6 +9,6 @@ for pair in SLACK_BOT_TOKEN:slack-bot-token SLACK_APP_TOKEN:slack-app-token DISC
   value="$(secret ~/.config/tether/${pair#*:})"
   if [ -n "$value" ]; then export "TETHER_${pair%%:*}=$value"; fi
 done
-bun run --cwd apps/console build >/dev/null
+bun run --cwd tether/apps/console build >/dev/null
 export TETHER_CHECK_IN_SECONDS="${TETHER_CHECK_IN_SECONDS:-60}"
-exec bun run --cwd apps/server server
+exec bun run --cwd tether/apps/server server
