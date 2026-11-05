@@ -48,18 +48,19 @@ the coverage of what it names when you touch that code. A failing test still fai
 
 ## Layout
 
-Four folders, each its own project with its own `apps/` and `packages/`, and a lint rule that keeps the direction:
+Three projects, each with its own `apps/` and `packages/` so it can leave as its own repo, plus the monorepo's tooling:
 
-- `provisioner/`: boxes on any infrastructure and the ward in front of them. It knows nothing about agents and stands
-  alone on `shared/`; tether, developer boxes and agents on a laptop all use it.
+- `provisioner/`: boxes on any infrastructure and the ward in front of them. It knows nothing about agents and imports
+  nothing from the other projects; tether, developer boxes and agents on a laptop all use it.
 - `tether/`: the durable agent framework (Effect workflows, Pi Durable, the provisioner), plus what is built on it in
   this repo for now: the workflows, adapters, chat front door, console and the fake world.
-- `workflow-ui/`: the workflow design system and its site, meant to become a viewer for any Effect workflow. It stands
-  alone on `shared/`.
-- `shared/`: what all of them use: the contract module, the lint plugin and the git hooks.
+- `workflow-ui/`: the workflow design system and its site, meant to become a viewer for any Effect workflow. It
+  imports nothing from the other projects.
+- `tooling/`: the lint plugin and the git hooks. Development tooling for the monorepo, never a dependency: a package
+  only points its lint script at `tooling/lint/oxlintrc.json`.
 
-Only `tether/` may import from `provisioner/` and `workflow-ui/`; nothing imports `tether/`. Package names all use the
-`@tether/` scope for now.
+There is no shared package. Projects share types by installing each other's packages, and only `tether/` installs from
+`provisioner/` and `workflow-ui/`; lint enforces it. Package names all use the `@tether/` scope for now.
 
 - `provisioner/packages/devbox`: `Devbox`, a provider-neutral service (create, get, list, stop, resume, fork, exec,
   authorizeSsh), and `BoatDevbox`, its boat.dev implementation over `BoatApi`, an HTTP client checked against boat's
@@ -103,7 +104,7 @@ Only `tether/` may import from `provisioner/` and `workflow-ui/`; nothing import
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
   file, login, the `decide` tool for structured answers).
-- `shared/packages/contract`: `Contract.ts`, the one module that turns a contract into its transports: `Contract.call`
+- `provisioner/packages/contract`: `Contract.ts`, the one module that turns a contract into its transports: `Contract.call`
   gives a contract's RPC and its MCP tool from one definition (name, description, payload, success, error),
   `Contract.stream` a streaming RPC (MCP tools cannot stream), and `Contract.rpcs` and `Contract.tools` derive the RPC
   group and the toolkit.
@@ -172,7 +173,7 @@ Only `tether/` may import from `provisioner/` and `workflow-ui/`; nothing import
 - `tether/apps/cli`: `tether box ...` and `tether run ...`. `src/app/Cli.ts` is the command tree; `src/features/ssh` pins
   boat's host key under the alias `tether-<box id>` and hands the terminal to `ssh`; `src/features/runs` calls the
   server over RPC and exports its spans, so a trace starts at the command; `tools/tether.ts` is the entry point.
-- `shared/packages/lint`: the oxlint house rules. `shared/packages/hooks`: the attribution check.
+- `tooling/lint`: the oxlint house rules. `tooling/hooks`: the attribution check.
 
 ## How the program starts
 
@@ -237,7 +238,7 @@ the 100% bar). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the 
 oxlint with the Effect presets and the house rules: no loops, `let`, mutation, comments, nested ifs, multi-line
 logical chains, casts or `Effect.gen` wrappers; `Effect.run*` only in `src/app/server.ts` and `tools/`; app and
 package boundaries, and the project direction above; SQL only in `*Repo.ts`; `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and `HttpApi*` only in
-`shared/packages/contract/src/Contract.ts`, so a feature declares its contract once and never builds a procedure or tool itself.
+`provisioner/packages/contract/src/Contract.ts`, so a feature declares its contract once and never builds a procedure or tool itself.
 
 ## What reviewers check instead
 

@@ -121,14 +121,13 @@ const projectsBeside = (root: string): ReadonlyArray<string> => {
     .filter((dir) => existsSync(`${dir}/packages`))
 }
 
-const sharedPackages = (root: string): ReadonlySet<string> =>
+const workspacePackages = (root: string): ReadonlySet<string> =>
   new Set([...packagesIn(root), ...projectsBeside(root).flatMap(packagesIn)])
 
 const reachableProjects: Readonly<Record<string, ReadonlyArray<string>>> = {
-  provisioner: ["provisioner", "shared"],
-  "workflow-ui": ["workflow-ui", "shared"],
-  shared: ["shared"],
-  tether: ["tether", "provisioner", "workflow-ui", "shared"]
+  provisioner: ["provisioner"],
+  "workflow-ui": ["workflow-ui"],
+  tether: ["tether", "provisioner", "workflow-ui"]
 }
 
 const projectOfPackage = (root: string, name: string): string | undefined => {
@@ -149,7 +148,7 @@ const projectViolation = (file: string, specifier: string): string | undefined =
   if (target === undefined) return undefined
   if (reachable.includes(target)) return undefined
 
-  return `${from} must not depend on ${target}: the provisioner and the workflow UI stand alone on shared/, and only tether brings them together`
+  return `${from} must not depend on ${target}: the provisioner and the workflow UI each stand alone, and only tether installs from them`
 }
 
 const packageTarget = (specifier: string): string | undefined => {
@@ -211,7 +210,7 @@ const importsApp = (file: string, specifier: string): string | undefined => {
   const member = memberOf(file)
   if (member === undefined) return undefined
   const name = found[1] ?? ""
-  if (sharedPackages(member.root).has(name)) return undefined
+  if (workspacePackages(member.root).has(name)) return undefined
 
   return composesApp(member, found[2]) ? undefined : name
 }
@@ -367,7 +366,7 @@ const runtimes = new Set(["Effect", "BunRuntime", "NodeRuntime"])
 
 const transportMakers = new Set(["Rpc", "RpcGroup", "Tool", "Toolkit"])
 
-const contractModule = /\/shared\/packages\/contract\/src\/Contract\.ts$/
+const contractModule = /\/provisioner\/packages\/contract\/src\/Contract\.ts$/
 
 const buildsTransport = (parts: ReturnType<typeof memberParts>): boolean => {
   if (parts.object === undefined) return false
@@ -515,7 +514,7 @@ const rules: Readonly<Record<string, Rule>> = {
         context.report({
           node,
           message:
-            "RPCs, MCP tools and HTTP APIs are built only in shared/packages/contract/src/Contract.ts; declare the contract with Contract.call or Contract.stream and derive the group with Contract.rpcs or Contract.tools"
+            "RPCs, MCP tools and HTTP APIs are built only in provisioner/packages/contract/src/Contract.ts; declare the contract with Contract.call or Contract.stream and derive the group with Contract.rpcs or Contract.tools"
         })
       }
     }

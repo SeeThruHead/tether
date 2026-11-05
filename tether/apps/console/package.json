@@ -10,7 +10,7 @@
     "design:examples": "vite build --config vite.design.config.ts",
     "design:workflow": "vite build --config vite.workflow.config.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "oxlint --type-aware --deny-warnings -c ../../../shared/packages/lint/oxlintrc.json src",
+    "lint": "oxlint --type-aware --deny-warnings -c ../../../tooling/lint/oxlintrc.json src",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "bun --bun vitest run"
@@ -31,7 +31,6 @@
     "@foldkit/vite-plugin": "0.29.0",
     "@storybook/html-vite": "10.6.2",
     "@stylexjs/unplugin": "0.19.1",
-    "@tether/lint": "workspace:*",
     "@types/bun": "1.4.4",
     "@vitest/coverage-istanbul": "5.0.5",
     "oxfmt": "0.75.0",

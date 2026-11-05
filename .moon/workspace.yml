@@ -6,6 +6,6 @@ projects:
   - tether/packages/*
   - workflow-ui/apps/*
   - workflow-ui/packages/*
-  - shared/packages/*
+  - tooling/*
 vcs:
   defaultBranch: main

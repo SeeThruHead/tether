@@ -6,7 +6,7 @@ pre-commit:
 commit-msg:
   commands:
     attribution:
-      run: bun shared/packages/hooks/tools/attribution-hook.ts {1}
+      run: bun tooling/hooks/tools/attribution-hook.ts {1}
 
 pre-push:
   commands:
