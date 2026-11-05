@@ -50,7 +50,12 @@ const expected = [
   "packages/ui/src/parts/Raw.ts house(theme-values-only) 8",
   "packages/ui/src/parts/Raw.ts house(theme-values-only) 8",
   "run.ts house(run-at-entry-only) 2",
-  "suite/src/app/server.ts house(boundaries) 2"
+  "suite/src/app/server.ts house(boundaries) 2",
+  "transports.ts house(one-contract-module) 10",
+  "transports.ts house(one-contract-module) 6",
+  "transports.ts house(one-contract-module) 7",
+  "transports.ts house(one-contract-module) 8",
+  "transports.ts house(one-contract-module) 9"
 ]
 
 const lintFixtures = Effect.gen(function* () {

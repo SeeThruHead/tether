@@ -327,6 +327,16 @@ const rawIn = (node: Node): boolean => {
 
 const runtimes = new Set(["Effect", "BunRuntime", "NodeRuntime"])
 
+const transportMakers = new Set(["Rpc", "RpcGroup", "Tool", "Toolkit"])
+
+const contractModule = /\/packages\/api\/src\/Contract\.ts$/
+
+const buildsTransport = (parts: ReturnType<typeof memberParts>): boolean => {
+  if (parts.object === undefined) return false
+  if (parts.object.startsWith("HttpApi")) return true
+  return transportMakers.has(parts.object) && parts.property === "make"
+}
+
 const rules: Readonly<Record<string, Rule>> = {
   "no-loops": rule((context) => {
     const report = reportAll(context, "no loops; use Array methods, Effect.forEach or recursion")
@@ -453,6 +463,22 @@ const rules: Readonly<Record<string, Rule>> = {
                 "no raw values in kit styles; use a theme token (space, size, box, radius, type, shadow, colors, stacking, opacity, motion)"
             })
           )
+      }
+    }
+  }),
+
+  "one-contract-module": rule((context) => {
+    if (contractModule.test(posix(context.filename))) return {}
+
+    return {
+      MemberExpression: (node) => {
+        if (!buildsTransport(memberParts(node))) return
+
+        context.report({
+          node,
+          message:
+            "RPCs, MCP tools and HTTP APIs are built only in packages/api/src/Contract.ts; declare the contract with Contract.call or Contract.stream and derive the group with Contract.rpcs or Contract.tools"
+        })
       }
     }
   }),

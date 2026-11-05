@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Rpc, RpcGroup } from "effect/rpc"
+import * as Contract from "./Contract.ts"
 
 export class RunFailed extends Schema.TaggedError<RunFailed, { readonly brand: unique symbol }>()("RunFailed", {
   step: Schema.String,
@@ -90,10 +90,43 @@ export const ReviewInput = Schema.Struct({
 
 export const Started = Schema.Struct({ runId: Schema.String })
 
-export class Runs extends RpcGroup.make(
-  Rpc.make("inspect", { payload: InspectInput, success: InspectResult, error: RunFailed }),
-  Rpc.make("ask", { payload: AskInput, success: AskResult, error: RunFailed }),
-  Rpc.make("label", { payload: LabelInput, success: LabelResult, error: RunFailed }),
-  Rpc.make("change", { payload: ChangeInput, success: Started }),
-  Rpc.make("review", { payload: ReviewInput, success: Started })
-) {}
+export const Inspect = Contract.call("inspect", {
+  description: "Clone a repository into a fresh box, count its files and run its tests, with no model.",
+  payload: InspectInput,
+  success: InspectResult,
+  error: RunFailed
+})
+
+export const Ask = Contract.call("ask", {
+  description: "Ask an agent working in a box, on a repository when one is given, and get its answer.",
+  payload: AskInput,
+  success: AskResult,
+  error: RunFailed
+})
+
+export const Label = Contract.call("label", {
+  description: "Have an agent read a pull request and choose its labels, which tether then applies.",
+  payload: LabelInput,
+  success: LabelResult,
+  error: RunFailed
+})
+
+export const Change = Contract.call("change", {
+  description:
+    "Start a Change run: an agent makes the change in a box, opens a pull request and answers its review comments until it is merged or closed.",
+  payload: ChangeInput,
+  success: Started,
+  error: Schema.Never
+})
+
+export const Review = Contract.call("review", {
+  description:
+    "Start a Review run of a repository: its checks, an architecture review against its AGENTS.md, small safe fixes and a pull request.",
+  payload: ReviewInput,
+  success: Started,
+  error: Schema.Never
+})
+
+export class Runs extends Contract.rpcs(Inspect, Ask, Label, Change, Review) {}
+
+export const RunTools = Contract.tools(Inspect, Ask, Label, Change, Review)

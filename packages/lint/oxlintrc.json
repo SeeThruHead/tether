@@ -38,6 +38,7 @@
     "house/run-at-entry-only": "error",
     "house/no-gen-wrapper": "error",
     "house/boundaries": "error",
+    "house/one-contract-module": "error",
     "house/theme-values-only": "error",
     "effecttsgo/effect-try-without-catch": "error",
     "effecttsgo/map-map-error-to-map-both": "error",

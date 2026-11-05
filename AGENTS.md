@@ -90,7 +90,12 @@ the coverage of what it names when you touch that code. A failing test still fai
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
   file, login, the `decide` tool for structured answers).
-- `packages/api`: the `Runs` RPC group the CLI calls (inspect, ask, label, change, review) and its schemas.
+- `packages/api`: the contracts and their schemas. `Contract.ts` is the one module that turns a contract into its
+  transports: `Contract.call` gives a contract's RPC and its MCP tool from one definition (name, description, payload,
+  success, error), `Contract.stream` a streaming RPC (MCP tools cannot stream), and `Contract.rpcs` and
+  `Contract.tools` derive the RPC group and the toolkit. `Runs.ts` holds the run contracts the CLI calls (inspect,
+  ask, label, change, review) as `Runs` and `RunTools`; `Console.ts` the console's live streams (`watchRuns`,
+  `watchRun`) as `ConsoleRpcs`.
 - `apps/server`: the orchestrator. `tools/server.ts` wires it; `src/JournalRepo.ts` is the Postgres-backed workflow
   engine (Effect cluster's SingleRunner); `src/Boxes.ts` opens boxes, keeping a warm pool of two that a run renames
   and re-admits under its own policy; `src/Steps.ts` turns commands, agent calls and API calls into journaled
@@ -217,7 +222,8 @@ the 100% bar). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the 
 
 oxlint with the Effect presets and the house rules: no loops, `let`, mutation, comments, nested ifs, multi-line
 logical chains, casts or `Effect.gen` wrappers; `Effect.run*` only in `src/app/server.ts` and `tools/`; app and
-package boundaries; SQL only in `*Repo.ts`.
+package boundaries; SQL only in `*Repo.ts`; `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and `HttpApi*` only in
+`packages/api/src/Contract.ts`, so a feature declares its contract once and never builds a procedure or tool itself.
 
 ## What reviewers check instead
 

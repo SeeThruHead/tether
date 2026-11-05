@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Rpc, RpcGroup } from "effect/rpc"
+import * as Contract from "./Contract.ts"
 
 export const RunSummary = Schema.Struct({
   id: Schema.String,
@@ -67,7 +67,17 @@ export const RunDetail = Schema.Struct({
 })
 export type RunDetail = typeof RunDetail.Type
 
-export class ConsoleRpcs extends RpcGroup.make(
-  Rpc.make("watchRuns", { payload: { query: Schema.String }, success: Schema.Array(RunSummary), stream: true }),
-  Rpc.make("watchRun", { payload: { id: Schema.String }, success: Schema.NullOr(RunDetail), stream: true })
-) {}
+export const WatchRuns = Contract.stream("watchRuns", {
+  description: "The runs that match a search, sent again whenever one of them changes.",
+  payload: Schema.Struct({ query: Schema.String }),
+  success: Schema.Array(RunSummary)
+})
+
+export const WatchRun = Contract.stream("watchRun", {
+  description:
+    "One run in full, its steps, attempts and events, sent again whenever it changes; null when there is no such run.",
+  payload: Schema.Struct({ id: Schema.String }),
+  success: Schema.NullOr(RunDetail)
+})
+
+export class ConsoleRpcs extends Contract.rpcs(WatchRuns, WatchRun) {}
