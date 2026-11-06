@@ -20,6 +20,11 @@ directly.
 Hooks: pre-commit runs typecheck, lint and format check on affected projects; commit-msg rejects AI attribution;
 pre-push runs the affected tests.
 
+Coverage is measured on every test run against a bar of 100% (each `vitest.config.ts`'s `bar`), but a file under the
+bar never fails a task, locally or in CI. `coverageWarning` (`packages/lint/coverage.ts`) prints the files and
+metrics under it after the tests, and a `::warning::` line per file when `CI=true`, so the Actions run shows it. Raise
+the coverage of what it names when you touch that code. A failing test still fails.
+
 ## Running the server locally
 
 - `docker compose -f deploy/local/compose.yaml up -d --wait`: Postgres on 5433 (the workflow journal) and Grafana's
@@ -206,7 +211,7 @@ More network levels (internal: only named services; watched: an agent approves u
 tokens that live only while a box is awake. Boxes on the box network can still reach each other. Disk limits on boxes,
 and read-only paths in the Docker provisioner. Boat as a sandbox runtime. Proxmox boxes do not pin SSH host keys yet. Messages on allowed calls
 (through the agent's conversation, not the response). Tests for the server, agent and api packages (coverage is below
-the 100% threshold). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the server polls).
+the 100% bar). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the server polls).
 
 ## What the linter enforces
 

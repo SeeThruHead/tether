@@ -26,6 +26,6 @@ tasks:
   test:
     command: bun run test
     deps: ["^:test"]
-    inputs: ["@group(sources)", "@group(shared)", "vitest.config.ts", "project://^?group=sources"]
+    inputs: ["@group(sources)", "@group(shared)", "vitest.config.ts", "/packages/lint/coverage.ts", "project://^?group=sources"]
   check:
     deps: ["^:check", typecheck, lint, format-check, test]

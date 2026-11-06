@@ -1,16 +1,23 @@
+import { resolve } from "node:path"
 import { defineConfig } from "vitest/config"
+import { coverageWarning } from "@tether/lint/coverage"
+
+const bar = { lines: 100, branches: 100, functions: 100, statements: 100 }
 
 export default defineConfig({
   test: {
     name: "ward",
     include: ["src/**/*.test.ts"],
+    reporters: [
+      "default",
+      coverageWarning(bar, { root: resolve(import.meta.dirname, "../.."), inCi: process.env["CI"] === "true" })
+    ],
     coverage: {
       enabled: true,
       provider: "istanbul",
       include: ["src/**"],
       exclude: ["**/*.test.ts", "**/*.fixtures.ts", "src/index.ts"],
-      reporter: ["text-summary", "json-summary"],
-      thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 }
+      reporter: ["text-summary", "json-summary"]
     }
   }
 })
