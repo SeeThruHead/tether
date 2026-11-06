@@ -6,7 +6,7 @@ const bar = { lines: 100, branches: 100, functions: 100, statements: 100 }
 
 export default defineConfig({
   test: {
-    name: "api",
+    name: "provisioner-client",
     include: ["src/**/*.test.ts"],
     reporters: [
       "default",

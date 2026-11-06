@@ -1,4 +1,4 @@
-import { RunFailed, Step, Usage } from "@tether/api"
+import { RunFailed, Step, Usage } from "@tether/client"
 import { Array, Effect, Option, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { Jira } from "../Jira.ts"

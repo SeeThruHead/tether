@@ -1,4 +1,4 @@
-import { RunDetail, RunSummary } from "@tether/api"
+import { RunDetail, RunSummary } from "@tether/client"
 import { Schema } from "effect"
 
 export const Route = Schema.Union([Schema.TaggedStruct("Runs", {}), Schema.TaggedStruct("Run", { id: Schema.String })])

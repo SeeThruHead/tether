@@ -11,7 +11,7 @@ import {
   Runs,
   type Step,
   type Usage
-} from "@tether/api"
+} from "@tether/client"
 import { Array, Clock, Console, Context, Effect, Layer, Option, String } from "effect"
 import { Command, Flag } from "effect/cli"
 import { FetchHttpClient } from "effect/http"

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
-import { RunFailed } from "@tether/api"
+import { RunFailed } from "@tether/client"
 import { DateTime, Effect, Layer, Option, Random, Redacted, Ref, Schema, String } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Workflow, WorkflowEngine } from "effect/workflow"

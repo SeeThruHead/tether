@@ -104,13 +104,15 @@ There is no shared package. Projects share types by installing each other's pack
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
   file, login, the `decide` tool for structured answers).
-- `provisioner/packages/contract`: `Contract.ts`, the one module that turns a contract into its transports: `Contract.call`
-  gives a contract's RPC and its MCP tool from one definition (name, description, payload, success, error),
-  `Contract.stream` a streaming RPC (MCP tools cannot stream), and `Contract.rpcs` and `Contract.tools` derive the RPC
-  group and the toolkit.
-- `tether/packages/api`: tether's contracts and their schemas, declared through `@tether/contract`. `Runs.ts` holds the run contracts the CLI calls (inspect,
-  ask, label, change, review) as `Runs` and `RunTools`; `Console.ts` the console's live streams (`watchRuns`,
+- `provisioner/packages/client` (`@tether/provisioner-client`): the provisioner's public client, what other apps install
+  to use it, like an SDK. It holds `Endpoint.ts` so far; the box calls come next.
+- `tether/packages/client` (`@tether/client`): tether's public client. `Runs.ts` holds the run calls the CLI makes
+  (inspect, ask, label, change, review) as `Runs` and `RunTools`; `Console.ts` the console's live streams (`watchRuns`,
   `watchRun`) as `ConsoleRpcs`.
+- Each client has its own `Endpoint.ts`, the only place a call becomes a transport: `Endpoint.call` gives a call's RPC
+  and its MCP tool from one definition (name, description, payload, success, error), `Endpoint.stream` a streaming RPC
+  (MCP tools cannot stream), and `Endpoint.group` and `Endpoint.toolkit` derive the RPC group and the toolkit. Each
+  project keeps its own copy so neither needs the other for it.
 - `tether/apps/server`: the orchestrator. `tools/server.ts` wires it; `src/JournalRepo.ts` is the Postgres-backed workflow
   engine (Effect cluster's SingleRunner); `src/Boxes.ts` opens boxes, keeping a warm pool of two that a run renames
   and re-admits under its own policy; `src/Steps.ts` turns commands, agent calls and API calls into journaled
@@ -237,8 +239,8 @@ the 100% bar). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the 
 
 oxlint with the Effect presets and the house rules: no loops, `let`, mutation, comments, nested ifs, multi-line
 logical chains, casts or `Effect.gen` wrappers; `Effect.run*` only in `src/app/server.ts` and `tools/`; app and
-package boundaries, and the project direction above; SQL only in `*Repo.ts`; `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and `HttpApi*` only in
-`provisioner/packages/contract/src/Contract.ts`, so a feature declares its contract once and never builds a procedure or tool itself.
+package boundaries, and the project direction above; SQL only in `*Repo.ts`; `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and `HttpApi*` only in a
+client's `src/Endpoint.ts`, so a call is declared once and a feature never builds a procedure or tool itself.
 
 ## What reviewers check instead
 

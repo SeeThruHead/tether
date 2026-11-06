@@ -1,5 +1,5 @@
 {
-  "name": "@tether/contract",
+  "name": "@tether/client",
   "private": true,
   "type": "module",
   "exports": {

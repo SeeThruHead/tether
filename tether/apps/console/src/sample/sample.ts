@@ -1,4 +1,4 @@
-import type { AttemptView, RunDetail, RunSummary, StepView } from "@tether/api"
+import type { AttemptView, RunDetail, RunSummary, StepView } from "@tether/client"
 
 export const now = Date.parse("2026-11-01T14:30:00Z")
 

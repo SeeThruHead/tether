@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   test: {
-    name: "contract",
+    name: "client",
     include: ["src/**/*.test.ts"],
     coverage: {
       enabled: true,

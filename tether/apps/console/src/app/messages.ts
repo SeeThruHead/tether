@@ -1,4 +1,4 @@
-import { RunDetail, RunSummary } from "@tether/api"
+import { RunDetail, RunSummary } from "@tether/client"
 import { Schema } from "effect"
 import { defineMessageUnion } from "foldkit/message"
 import { Filter, HistoryView, Since, Tab } from "./model.ts"

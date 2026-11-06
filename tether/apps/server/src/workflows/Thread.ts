@@ -1,4 +1,4 @@
-import { RunFailed } from "@tether/api"
+import { RunFailed } from "@tether/client"
 import { Duration, Effect, Schema } from "effect"
 import { DurableClock, DurableDeferred, Workflow } from "effect/workflow"
 import { Chat, Place } from "../chat/Chat.ts"

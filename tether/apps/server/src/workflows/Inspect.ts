@@ -1,4 +1,4 @@
-import { InspectInput, InspectResult, RunFailed } from "@tether/api"
+import { InspectInput, InspectResult, RunFailed } from "@tether/client"
 import { Array, Effect, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { boxFor, closeBox, closeOnFailure, recorded, openBox, run } from "../Steps.ts"

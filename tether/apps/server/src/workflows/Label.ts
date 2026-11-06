@@ -1,4 +1,4 @@
-import { LabelInput, LabelResult, RunFailed } from "@tether/api"
+import { LabelInput, LabelResult, RunFailed } from "@tether/client"
 import { Array, Effect, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { Forges } from "../Forge.ts"

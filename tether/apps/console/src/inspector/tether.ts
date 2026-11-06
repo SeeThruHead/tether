@@ -1,4 +1,4 @@
-import type { AttemptView, EventView, RunDetail, StepView } from "@tether/api"
+import type { AttemptView, EventView, RunDetail, StepView } from "@tether/client"
 import { String } from "effect"
 import { stateOf, stepStatus, transcriptOf, type Turn } from "../lib/view.ts"
 import type { Execution, Group, Outage, Point, Try } from "./model.ts"

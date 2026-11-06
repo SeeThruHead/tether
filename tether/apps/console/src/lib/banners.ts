@@ -1,5 +1,5 @@
 import { type BannerTone, duration } from "@tether/ui"
-import type { AttemptView, RunDetail } from "@tether/api"
+import type { AttemptView, RunDetail } from "@tether/client"
 import { String } from "effect"
 
 export type Banner = { readonly key: string; readonly tone: BannerTone; readonly title: string; readonly text: string }

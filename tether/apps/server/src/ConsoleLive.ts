@@ -1,4 +1,4 @@
-import { AttemptView, ConsoleRpcs, type RunDetail, type RunSummary } from "@tether/api"
+import { AttemptView, ConsoleRpcs, type RunDetail, type RunSummary } from "@tether/client"
 import { Effect, Option, Predicate, Schema, Stream } from "effect"
 import { type AttemptRow, type RunRow, RunsRepo } from "./RunsRepo.ts"
 

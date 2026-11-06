@@ -54,8 +54,8 @@
         "vitest": "5.0.5",
       },
     },
-    "provisioner/packages/contract": {
-      "name": "@tether/contract",
+    "provisioner/packages/client": {
+      "name": "@tether/provisioner-client",
       "dependencies": {
         "effect": "4.1.2",
       },
@@ -133,7 +133,7 @@
       },
       "dependencies": {
         "@effect/platform-bun": "4.1.2",
-        "@tether/api": "workspace:*",
+        "@tether/client": "workspace:*",
         "@tether/devbox": "workspace:*",
         "effect": "4.1.2",
       },
@@ -154,7 +154,7 @@
       "dependencies": {
         "@effect/platform-browser": "4.1.2",
         "@stylexjs/stylex": "0.19.1",
-        "@tether/api": "workspace:*",
+        "@tether/client": "workspace:*",
         "@tether/ui": "workspace:*",
         "effect": "4.1.2",
         "foldkit": "0.170.0",
@@ -201,8 +201,8 @@
         "@effect/platform-bun": "4.1.2",
         "@effect/sql-pg": "4.1.2",
         "@tether/agent": "workspace:*",
-        "@tether/api": "workspace:*",
         "@tether/box": "workspace:*",
+        "@tether/client": "workspace:*",
         "@tether/sandbox": "workspace:*",
         "@tether/ward": "workspace:*",
         "effect": "4.1.2",
@@ -259,10 +259,9 @@
         "vitest": "5.0.5",
       },
     },
-    "tether/packages/api": {
-      "name": "@tether/api",
+    "tether/packages/client": {
+      "name": "@tether/client",
       "dependencies": {
-        "@tether/contract": "workspace:*",
         "effect": "4.1.2",
       },
       "devDependencies": {
@@ -1354,15 +1353,13 @@
 
     "@tether/agent": ["@tether/agent@workspace:tether/packages/agent"],
 
-    "@tether/api": ["@tether/api@workspace:tether/packages/api"],
-
     "@tether/box": ["@tether/box@workspace:provisioner/packages/box"],
 
     "@tether/cli": ["@tether/cli@workspace:tether/apps/cli"],
 
-    "@tether/console": ["@tether/console@workspace:tether/apps/console"],
+    "@tether/client": ["@tether/client@workspace:tether/packages/client"],
 
-    "@tether/contract": ["@tether/contract@workspace:provisioner/packages/contract"],
+    "@tether/console": ["@tether/console@workspace:tether/apps/console"],
 
     "@tether/demo": ["@tether/demo@workspace:provisioner/apps/demo"],
 
@@ -1373,6 +1370,8 @@
     "@tether/hooks": ["@tether/hooks@workspace:tooling/hooks"],
 
     "@tether/lint": ["@tether/lint@workspace:tooling/lint"],
+
+    "@tether/provisioner-client": ["@tether/provisioner-client@workspace:provisioner/packages/client"],
 
     "@tether/sandbox": ["@tether/sandbox@workspace:provisioner/packages/sandbox"],
 

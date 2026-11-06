@@ -1,4 +1,4 @@
-import { RunFailed } from "@tether/api"
+import { RunFailed } from "@tether/client"
 import { Effect, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { ForgeKind } from "../Forge.ts"

@@ -1,3 +1,3 @@
 import { agent } from "@tether/agent"
-import { Contract } from "@tether/contract"
-export const leak = [agent, Contract]
+import { Endpoint } from "@tether/client"
+export const leak = [agent, Endpoint]

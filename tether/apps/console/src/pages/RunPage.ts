@@ -13,7 +13,7 @@ import {
   Timeline,
   duration
 } from "@tether/ui"
-import type { RunDetail, StepView } from "@tether/api"
+import type { RunDetail, StepView } from "@tether/client"
 import { String } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { Message } from "../app/messages.ts"

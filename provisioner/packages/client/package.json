@@ -1,5 +1,5 @@
 {
-  "name": "@tether/api",
+  "name": "@tether/provisioner-client",
   "private": true,
   "type": "module",
   "exports": {
@@ -13,7 +13,6 @@
     "test": "bun --bun vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@tether/contract": "workspace:*",
     "effect": "4.1.2"
   },
   "devDependencies": {

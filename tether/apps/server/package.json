@@ -14,8 +14,8 @@
     "@effect/platform-bun": "4.1.2",
     "@effect/sql-pg": "4.1.2",
     "@tether/agent": "workspace:*",
-    "@tether/api": "workspace:*",
     "@tether/box": "workspace:*",
+    "@tether/client": "workspace:*",
     "@tether/sandbox": "workspace:*",
     "@tether/ward": "workspace:*",
     "effect": "4.1.2"

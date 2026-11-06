@@ -1,4 +1,4 @@
-import { RunFailed } from "@tether/api"
+import { RunFailed } from "@tether/client"
 import { Duration, Effect, Schema, String } from "effect"
 import type { Agent } from "@tether/agent"
 import { DurableClock, DurableDeferred, Workflow, type WorkflowEngine } from "effect/workflow"

@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
-import { RunFailed, Runs } from "@tether/api"
+import { RunFailed, Runs } from "@tether/client"
 import { Effect, Layer, Ref, String } from "effect"
 import { Command } from "effect/cli"
 import { FetchHttpClient, HttpRouter } from "effect/http"

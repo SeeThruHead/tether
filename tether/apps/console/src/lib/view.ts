@@ -1,4 +1,4 @@
-import type { RunDetail, RunSummary, StepView } from "@tether/api"
+import type { RunDetail, RunSummary, StepView } from "@tether/client"
 import { json } from "@tether/ui"
 import { Array, DateTime, Predicate, String } from "effect"
 

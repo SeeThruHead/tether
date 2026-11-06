@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@effect/platform-bun": "4.1.2",
-    "@tether/api": "workspace:*",
+    "@tether/client": "workspace:*",
     "@tether/devbox": "workspace:*",
     "effect": "4.1.2"
   },

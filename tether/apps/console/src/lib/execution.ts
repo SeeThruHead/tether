@@ -1,6 +1,6 @@
 import type { Attempt, Execution, Failure, Group, Outcome, WfEvent } from "@tether/ui"
 import { json } from "@tether/ui"
-import type { AttemptView, FailureView, RunDetail, StepView } from "@tether/api"
+import type { AttemptView, FailureView, RunDetail, StepView } from "@tether/client"
 import { Predicate, String } from "effect"
 import { stateOf, stepStatus } from "./view.ts"
 

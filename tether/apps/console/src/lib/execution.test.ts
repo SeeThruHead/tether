@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import type { AttemptView, RunDetail, StepView } from "@tether/api"
+import type { AttemptView, RunDetail, StepView } from "@tether/client"
 import { crashed, failed, waiting } from "../sample/sample.ts"
 import { bootsOf, eventsOf, toExecution } from "./execution.ts"
 

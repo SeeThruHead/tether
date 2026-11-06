@@ -1,4 +1,4 @@
-import type { RunDetail } from "@tether/api"
+import type { RunDetail } from "@tether/client"
 import { initial, type Model, type Tab } from "../app/model.ts"
 import { now, runs, waiting } from "./sample.ts"
 

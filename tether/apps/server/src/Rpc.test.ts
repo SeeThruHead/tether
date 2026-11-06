@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { ConsoleRpcs, Runs } from "@tether/api"
+import { ConsoleRpcs, Runs } from "@tether/client"
 import { Effect, Layer, Option, Random, Ref, Stream, String } from "effect"
 import { RpcTest } from "effect/rpc"
 import { ConsoleHandlers } from "./ConsoleLive.ts"

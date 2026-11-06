@@ -1,5 +1,5 @@
 import { Agent, type Answer, type OutOfTokens, type Reading } from "@tether/agent"
-import { RunFailed, Step, type Usage } from "@tether/api"
+import { RunFailed, Step, type Usage } from "@tether/client"
 import { Array, Cause, Clock, Duration, Effect, Metric, Option, Predicate, Schedule, Schema, String } from "effect"
 import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
 import { attemptStatus, failureOf } from "./Failure.ts"

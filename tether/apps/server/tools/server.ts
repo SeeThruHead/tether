@@ -1,7 +1,7 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent } from "@tether/agent"
-import { ConsoleRpcs, Runs } from "@tether/api"
+import { ConsoleRpcs, Runs } from "@tether/client"
 import { Credentials, EgressProxy, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
 import { SandboxError, defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"

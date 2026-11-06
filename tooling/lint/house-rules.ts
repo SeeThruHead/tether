@@ -366,7 +366,7 @@ const runtimes = new Set(["Effect", "BunRuntime", "NodeRuntime"])
 
 const transportMakers = new Set(["Rpc", "RpcGroup", "Tool", "Toolkit"])
 
-const contractModule = /\/provisioner\/packages\/contract\/src\/Contract\.ts$/
+const endpointModule = /\/packages\/client\/src\/Endpoint\.ts$/
 
 const buildsTransport = (parts: ReturnType<typeof memberParts>): boolean => {
   if (parts.object === undefined) return false
@@ -504,8 +504,8 @@ const rules: Readonly<Record<string, Rule>> = {
     }
   }),
 
-  "one-contract-module": rule((context) => {
-    if (contractModule.test(posix(context.filename))) return {}
+  "endpoints-in-client": rule((context) => {
+    if (endpointModule.test(posix(context.filename))) return {}
 
     return {
       MemberExpression: (node) => {
@@ -514,7 +514,7 @@ const rules: Readonly<Record<string, Rule>> = {
         context.report({
           node,
           message:
-            "RPCs, MCP tools and HTTP APIs are built only in provisioner/packages/contract/src/Contract.ts; declare the contract with Contract.call or Contract.stream and derive the group with Contract.rpcs or Contract.tools"
+            "RPCs, MCP tools and HTTP APIs are built only in a project's packages/client/src/Endpoint.ts; declare the call with Endpoint.call or Endpoint.stream and derive the group with Endpoint.group or Endpoint.toolkit"
         })
       }
     }

@@ -1,25 +1,25 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Schema } from "effect"
-import * as Contract from "./Contract.ts"
+import * as Endpoint from "./Endpoint.ts"
 
 class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()("Refused", {
   reason: Schema.String
 }) {}
 
-const Ping = Contract.call("ping", {
+const Ping = Endpoint.call("ping", {
   description: "Answer with the text it was sent.",
   payload: Schema.Struct({ text: Schema.String }),
   success: Schema.String,
   error: Refused
 })
 
-const Watch = Contract.stream("watch", {
+const Watch = Endpoint.stream("watch", {
   description: "Every change to a thing, as it happens.",
   payload: Schema.Struct({ id: Schema.String }),
   success: Schema.Finite
 })
 
-describe("a contract declared once", () => {
+describe("an endpoint declared once", () => {
   it("gives its RPC and its MCP tool the same name, payload, success and error", () => {
     expect(Ping.rpc._tag).toBe("ping")
     expect(Ping.tool.name).toBe("ping")
@@ -34,9 +34,9 @@ describe("a contract declared once", () => {
     expect(Object.keys(Watch)).not.toContain("tool")
   })
 
-  it("derives the RPC group and the toolkit from the same contracts", () => {
-    const group = Contract.rpcs(Ping, Watch)
-    const toolkit = Contract.tools(Ping)
+  it("derives the RPC group and the toolkit from the same endpoints", () => {
+    const group = Endpoint.group(Ping, Watch)
+    const toolkit = Endpoint.toolkit(Ping)
 
     expect([...group.requests.keys()]).toEqual(["ping", "watch"])
     expect(Object.keys(toolkit.tools)).toEqual(["ping"])

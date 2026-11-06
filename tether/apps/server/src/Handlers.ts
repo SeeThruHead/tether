@@ -1,4 +1,4 @@
-import { Runs } from "@tether/api"
+import { Runs } from "@tether/client"
 import { Effect } from "effect"
 import { Ask } from "./workflows/Ask.ts"
 import { Change } from "./workflows/Change.ts"

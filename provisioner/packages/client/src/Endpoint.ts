@@ -47,8 +47,8 @@ export const stream = <const Name extends string, P extends Payload, Success ext
   rpc: Rpc.make(name, { payload: options.payload, success: options.success, stream: true })
 })
 
-export const rpcs = <const Contracts extends ReadonlyArray<{ readonly rpc: Rpc.Any }>>(...contracts: Contracts) =>
-  RpcGroup.make(...contracts.map((contract): Contracts[number]["rpc"] => contract.rpc))
+export const group = <const Endpoints extends ReadonlyArray<{ readonly rpc: Rpc.Any }>>(...endpoints: Endpoints) =>
+  RpcGroup.make(...endpoints.map((endpoint): Endpoints[number]["rpc"] => endpoint.rpc))
 
-export const tools = <const Contracts extends ReadonlyArray<{ readonly tool: Tool.Any }>>(...contracts: Contracts) =>
-  Toolkit.make(...contracts.map((contract): Contracts[number]["tool"] => contract.tool))
+export const toolkit = <const Endpoints extends ReadonlyArray<{ readonly tool: Tool.Any }>>(...endpoints: Endpoints) =>
+  Toolkit.make(...endpoints.map((endpoint): Endpoints[number]["tool"] => endpoint.tool))

@@ -1,4 +1,4 @@
-import { ConsoleRpcs } from "@tether/api"
+import { ConsoleRpcs } from "@tether/client"
 import { Clock, Effect, Layer, Schedule, Schema, Stream, String } from "effect"
 import { Runtime } from "foldkit"
 import * as Subscription from "foldkit/subscription"

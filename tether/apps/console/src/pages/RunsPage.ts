@@ -1,5 +1,5 @@
 import { RunList } from "@tether/ui"
-import type { RunSummary } from "@tether/api"
+import type { RunSummary } from "@tether/client"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { Message } from "../app/messages.ts"
 import type { Model } from "../app/model.ts"

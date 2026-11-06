@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Contract } from "@tether/contract"
+import * as Endpoint from "./Endpoint.ts"
 
 export const RunSummary = Schema.Struct({
   id: Schema.String,
@@ -67,17 +67,17 @@ export const RunDetail = Schema.Struct({
 })
 export type RunDetail = typeof RunDetail.Type
 
-export const WatchRuns = Contract.stream("watchRuns", {
+export const WatchRuns = Endpoint.stream("watchRuns", {
   description: "The runs that match a search, sent again whenever one of them changes.",
   payload: Schema.Struct({ query: Schema.String }),
   success: Schema.Array(RunSummary)
 })
 
-export const WatchRun = Contract.stream("watchRun", {
+export const WatchRun = Endpoint.stream("watchRun", {
   description:
     "One run in full, its steps, attempts and events, sent again whenever it changes; null when there is no such run.",
   payload: Schema.Struct({ id: Schema.String }),
   success: Schema.NullOr(RunDetail)
 })
 
-export class ConsoleRpcs extends Contract.rpcs(WatchRuns, WatchRun) {}
+export class ConsoleRpcs extends Endpoint.group(WatchRuns, WatchRun) {}
