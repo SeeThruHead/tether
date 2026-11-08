@@ -16,6 +16,11 @@ directly.
 - `GITHUB_TOKEN=$(gh auth token) bun run --cwd provisioner/apps/demo ward-demo [--fresh]`: starts a Docker sandbox behind the
   ward and runs reads, a push to main, `gh pr create` and an unlisted host through it, printing each decision. Needs
   Docker; writes the ward's certificate authority to `~/.local/state/tether/ward`.
+- `deploy/floci/up.sh`, then `source deploy/floci/env.sh` and `bun run --cwd provisioner/apps/demo aws-demo --port 7701`
+  or `bun run --cwd tether/apps/server aws-e2e`: the AWS runtime against Floci, a local AWS emulator (EC2 instances are
+  Docker containers, security groups are enforced). `aws-e2e` checks the whole path: journal on RDS with its address in
+  Secrets Manager, an EC2 box behind the ward, Pi's conversation in S3 across a box stop and resume, teardown.
+  `docs/aws.md` has the design, the real-account setup and the costs.
 
 Hooks: pre-commit runs typecheck, lint and format check on affected projects; commit-msg rejects AI attribution;
 pre-push runs the affected tests.
@@ -42,6 +47,9 @@ the coverage of what it names when you touch that code. A failing test still fai
   `TETHER_BOX_CPUS` and `TETHER_BOX_MEMORY_GIB` size every box. pve1's side is set up by the homelab repo's
   `hosts/pve1/tether-boxes/setup.sh`. Bun on the Mac cannot reach pve1 (macOS refuses it the local network), so the
   Proxmox runtime runs from the homelab.
+- `TETHER_PROVISIONER=aws` makes boxes EC2 instances (`docs/aws.md` lists the `TETHER_AWS_*` settings).
+  `TETHER_STATE_BUCKET` mirrors Pi's conversations to S3 and `TETHER_SECRETS` names a Secrets Manager secret of
+  settings read under the environment; both work with any provisioner.
 - `bun run --cwd tether/apps/cli tether run ask --prompt "..." [--repo <git url>] [--model gpt-6-luna]`: an agent in a box.
 - `bun run --cwd tether/apps/cli tether run label --pr <n>`: label a pull request on `sth/tether-playground`.
 - `--request <id>` on any run returns the same execution instead of starting another, also after a server restart.
@@ -100,10 +108,17 @@ There is no shared package. Projects share types by installing each other's pack
   from its spec (a Debian 13 cloud image, `tether-base`, VM 9000 on pve1), reached over SSH as root with tether's
   key, behind a per-VM firewall that lets in tether's SSH and out only the ward (sealing turns that rule off and
   waits until it applies); limits are the VM's cores and memory, and secret files go in over SSH.
+  `makeAwsProvisioner` is the same on EC2: `AwsRuntime` (`provisioner/packages/sandbox/src/aws`) bakes an AMI per spec on a
+  builder instance and launches each box from it, tagged with its name, image and ward token; `Ec2` wraps the SDK and
+  on startup imports the box key and reconciles three security groups (`tether-box`: in SSH from the control plane, out
+  only the ward; `tether-sealed`: nothing out; `tether-build`: out anywhere, for bakes). Sealing moves a box between
+  groups; limits pick the smallest instance type that fits (`instanceType`), stopping the box to change it.
 - `tether/packages/agent`: `Agent`, Pi Durable as an Effect service. Each agent step opens a Harness over JSONL storage keyed
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
   daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
-  file, login, the `decide` tool for structured answers).
+  file, login, the `decide` tool for structured answers). `Mirror` restores a conversation's directory from S3 before a
+  step on a machine that has never seen it and saves it after every step, also a failed one; `Mirror.none` keeps it
+  local.
 - `provisioner/packages/client` (`@tether/provisioner-client`): the provisioner's public client, what other apps install
   to use it, like an SDK. It holds `Endpoint.ts` so far; the box calls come next.
 - `tether/packages/client` (`@tether/client`): tether's public client. `Runs.ts` holds the run calls the CLI makes
@@ -126,7 +141,7 @@ There is no shared package. Projects share types by installing each other's pack
   Review; `src/Watch.ts` polls Gitea for open pull requests and tells a Change or Review run about comments, merges
   and closes on its PR; `src/Nightly.ts` starts a Review of each repo in `TETHER_REVIEW_REPOS` on `TETHER_REVIEW_CRON`
   (skipping a repo whose last review is still going); `src/Hooks.ts` takes Gitea webhooks; `src/chat/` is the Slack
-  (Socket Mode) and Discord (Gateway) front door.
+  (Socket Mode) and Discord (Gateway) front door; `src/Secrets.ts` reads `TETHER_SECRETS` from Secrets Manager.
 - Agent steps survive running out of model tokens: `Agent.ask` fails with `OutOfTokens` (with the wait the model asked
   for) on a ChatGPT usage limit or a rate limit, and `think` in `Steps.ts` sleeps on a durable clock, then sends "carry
   on" into the same Pi conversation under a new request id, up to 40 times. The waits show as `out of tokens` and
@@ -231,7 +246,8 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
 
 More network levels (internal: only named services; watched: an agent approves unusual calls) and an outbox for actions the agent asks for. Box
 tokens that live only while a box is awake. Boxes on the box network can still reach each other. Disk limits on boxes,
-and read-only paths in the Docker provisioner. Boat as a sandbox runtime. Proxmox boxes do not pin SSH host keys yet. Messages on allowed calls
+and read-only paths in the Docker provisioner. Boat as a sandbox runtime. Proxmox and EC2 boxes do not pin SSH host keys yet. The AWS
+runtime has only run against Floci, never a real account (IAM, real AMI bakes, spot interruptions). Messages on allowed calls
 (through the agent's conversation, not the response). Tests for the server, agent and api packages (coverage is below
 the 100% bar). Gitea webhooks (Gitea's allow list refuses LAN addresses, so the server polls).
 

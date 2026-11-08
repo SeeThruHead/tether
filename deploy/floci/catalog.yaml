@@ -1,0 +1,20 @@
+defaultDockerImage: public.ecr.aws/docker/library/debian:12
+
+images:
+  - imageId: ami-tether-debian13
+    dockerImage: tether/floci-debian:13
+    name: debian-13-amd64-tether-floci
+    description: Debian 13 with systemd and sshd, standing in for the official Debian AMI on Floci
+    ownerId: "136693071363"
+    architecture: x86_64
+    rootDeviceType: ebs
+    virtualizationType: hvm
+    creationDate: "2026-11-01T00:00:00.000Z"
+    guestRuntime: systemd
+
+  - imageId: ami-debian12
+    dockerImage: public.ecr.aws/docker/library/debian:12
+    name: debian-12-amd64-20230411
+    description: Debian 12 AMI
+    architecture: x86_64
+    creationDate: "2023-04-11T00:00:00.000Z"

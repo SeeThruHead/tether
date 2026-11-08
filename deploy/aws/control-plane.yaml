@@ -1,0 +1,64 @@
+#cloud-config
+package_update: true
+packages: [git, curl, unzip, postgresql, openssh-client, ca-certificates]
+users:
+  - name: tether
+    shell: /bin/bash
+    system: true
+    homedir: /var/lib/tether
+write_files:
+  - path: /etc/tether/env
+    permissions: "0600"
+    content: |
+      TETHER_PROVISIONER=aws
+      TETHER_SECRETS=tether/server
+      TETHER_STATE_BUCKET=BUCKET
+      TETHER_AWS_VPC=VPC
+      TETHER_AWS_SUBNET=BOX_SUBNET
+      TETHER_AWS_BASE_IMAGE=BASE_IMAGE
+      TETHER_AWS_BASE_USER=admin
+      TETHER_AWS_ADDRESS=private
+      TETHER_POOL=0
+      TETHER_DATABASE_URL=postgres://tether:tether@localhost:5432/tether
+  - path: /etc/systemd/system/tether.service
+    content: |
+      [Unit]
+      Description=tether server, ward and provisioner
+      After=network-online.target postgresql.service
+      Wants=network-online.target
+      [Service]
+      User=tether
+      WorkingDirectory=/var/lib/tether/tether
+      EnvironmentFile=/etc/tether/env
+      EnvironmentFile=/run/tether/instance
+      Environment=HOME=/var/lib/tether
+      ExecStartPre=+/usr/local/bin/tether-instance-env
+      ExecStart=/usr/local/bin/bun run --cwd tether/apps/server server
+      Restart=always
+      [Install]
+      WantedBy=multi-user.target
+  - path: /usr/local/bin/tether-instance-env
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      token=$(curl -sX PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
+      meta() { curl -s -H "X-aws-ec2-metadata-token: $token" "http://169.254.169.254/latest/meta-data/$1"; }
+      mac=$(meta mac)
+      mkdir -p /run/tether
+      {
+        echo "AWS_REGION=$(meta placement/region)"
+        echo "TETHER_AWS_WARD=$(meta local-ipv4)"
+        echo "TETHER_WARD_GATE=$(meta local-ipv4)"
+        echo "TETHER_AWS_SOURCE=$(meta network/interfaces/macs/$mac/security-group-ids | head -1)"
+      } > /run/tether/instance
+runcmd:
+  - sudo -u postgres psql -c "create user tether with password 'tether'" || true
+  - sudo -u postgres createdb -O tether tether || true
+  - curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash
+  - sudo -u tether git clone REPO /var/lib/tether/tether
+  - sudo -u tether sh -c 'cd /var/lib/tether/tether && bun install'
+  - sudo -u tether mkdir -p /var/lib/tether/.config/tether
+  - sudo -u tether ssh-keygen -q -t ed25519 -N '' -C tether-box -f /var/lib/tether/.config/tether/box-key
+  - systemctl daemon-reload
+  - systemctl enable --now tether
