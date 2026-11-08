@@ -143,7 +143,7 @@ export class Boxes extends Context.Service<
           })
           if (!claimed.reused.box) {
             const daemon = yield* fs.readFile(agent.daemon).pipe(Effect.mapError(failed("read the agent's daemon")))
-            yield* boxes.upload(claimed.name, daemonPath, daemon)
+            yield* boxes.upload(claimed.name, daemonPath, daemon, true)
           }
 
           return handle(claimed)

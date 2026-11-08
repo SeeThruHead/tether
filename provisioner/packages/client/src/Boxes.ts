@@ -82,8 +82,13 @@ export const exec = Endpoint.call("exec", {
 })
 
 export const upload = Endpoint.call("upload", {
-  description: "Write a file into a box.",
-  payload: Schema.Struct({ name: BoxName, path: Schema.String, content: Schema.Uint8ArrayFromBase64 }),
+  description: "Write a file into a box, executable when asked, as for a daemon to run there.",
+  payload: Schema.Struct({
+    name: BoxName,
+    path: Schema.String,
+    content: Schema.Uint8ArrayFromBase64,
+    executable: Schema.Boolean
+  }),
   success: Schema.Void,
   error: ProvisionerError
 })

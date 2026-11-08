@@ -70,9 +70,15 @@ export const BoxesHandlers = Boxes.toLayer(
     }, Effect.mapError(refused))
 
     const upload = Effect.fn("BoxesHandlers.upload")(
-      function* (input: { readonly name: BoxName; readonly path: string; readonly content: Uint8Array }) {
+      function* (input: {
+        readonly name: BoxName
+        readonly path: string
+        readonly content: Uint8Array
+        readonly executable: boolean
+      }) {
         const local = yield* fs.makeTempFileScoped()
         yield* fs.writeFile(local, input.content)
+        if (input.executable) yield* fs.chmod(local, 0o755)
         yield* runtime.upload(nameOf(input.name), local, input.path)
       },
       Effect.scoped,

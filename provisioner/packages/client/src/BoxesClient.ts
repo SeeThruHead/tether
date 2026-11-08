@@ -26,7 +26,7 @@ export class BoxesClient extends Context.Service<
     claim(request: ClaimRequest): Call<Claimed>
     find(name: BoxName): Call<Found | null>
     exec(name: BoxName, command: string): Call<ExecResult>
-    upload(name: BoxName, path: string, content: Uint8Array): Call<void>
+    upload(name: BoxName, path: string, content: Uint8Array, executable: boolean): Call<void>
     resume(name: BoxName): Call<void>
     seal(name: BoxName): Call<void>
     unseal(name: BoxName): Call<void>
@@ -40,7 +40,7 @@ export class BoxesClient extends Context.Service<
       claim: (request) => reached(client.claim(request)),
       find: (name) => reached(client.find({ name })),
       exec: (name, command) => reached(client.exec({ name, command })),
-      upload: (name, path, content) => reached(client.upload({ name, path, content })),
+      upload: (name, path, content, executable) => reached(client.upload({ name, path, content, executable })),
       resume: (name) => reached(client.resume({ name })),
       seal: (name) => reached(client.seal({ name })),
       unseal: (name) => reached(client.unseal({ name })),

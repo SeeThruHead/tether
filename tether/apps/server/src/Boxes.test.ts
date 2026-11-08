@@ -72,7 +72,8 @@ const machine = Effect.fnUntraced(function* (options: {
           return box === undefined ? null : { name, ...box }
         }),
       exec: (name, command) => Effect.succeed({ exitCode: 0, stdout: `${name}: ${command}`, stderr: "" }),
-      upload: (name, path, content) => note(`upload ${name}:${path} ${content.length}`),
+      upload: (name, path, content, executable) =>
+        note(`upload ${name}:${path} ${content.length}${executable ? " executable" : ""}`),
       resume: (name) => note(`resume ${name}`),
       seal: (name) => note(`seal ${name}`),
       unseal: (name) => note(`unseal ${name}`),
@@ -148,7 +149,7 @@ describe("Boxes", () => {
       expect(all).toContain("start tether-pool-0")
       expect(all).toContain("rename tether-pool-0 tether-run-1")
       expect(all).toContain("reattach tether-run-1")
-      expect(all).toContain("upload tether-pool-0:/home/box/pi-env 3")
+      expect(all).toContain("upload tether-pool-0:/home/box/pi-env 3 executable")
       expect(all).toContain("seal tether-run-1")
       expect(all).toContain("unseal tether-run-1")
       expect(all).toContain("release tether-run-1")

@@ -17,7 +17,8 @@ const stub = (seen: Ref.Ref<ReadonlyArray<string>>) =>
         input.command === "fail"
           ? Effect.fail(new ProvisionerError({ action: "run fail", detail: "no" }))
           : Effect.succeed({ exitCode: 0, stdout: input.command, stderr: "" }),
-      upload: (input) => Ref.update(seen, (all) => [...all, `upload ${input.path} ${input.content.length}`]),
+      upload: (input) =>
+        Ref.update(seen, (all) => [...all, `upload ${input.path} ${input.content.length} ${input.executable}`]),
       resume: (input) => Ref.update(seen, (all) => [...all, `resume ${input.name}`]),
       seal: (input) => Ref.update(seen, (all) => [...all, `seal ${input.name}`]),
       unseal: (input) => Ref.update(seen, (all) => [...all, `unseal ${input.name}`]),
@@ -47,7 +48,7 @@ describe("BoxesClient", () => {
         const missing = yield* boxes.find(BoxName.make("nobody"))
         const ran = yield* boxes.exec(box, "echo hi")
         const failed = yield* Effect.flip(boxes.exec(box, "fail"))
-        yield* boxes.upload(box, "/home/box/pi-env", new Uint8Array([1, 2, 3]))
+        yield* boxes.upload(box, "/home/box/pi-env", new Uint8Array([1, 2, 3]), true)
         yield* boxes.resume(box)
         yield* boxes.seal(box)
         yield* boxes.unseal(box)
@@ -65,7 +66,7 @@ describe("BoxesClient", () => {
       expect(result.failed.message).toBe("could not run fail: no")
       expect(result.argv).toEqual(["ssh", "tether-run", "pi-env"])
       expect(calls).toEqual([
-        "upload /home/box/pi-env 3",
+        "upload /home/box/pi-env 3 true",
         "resume tether-run",
         "seal tether-run",
         "unseal tether-run",

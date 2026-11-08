@@ -114,7 +114,12 @@ describe("the provisioner's Boxes calls", () => {
         const claimed = yield* client.claim(request)
         const found = yield* client.find({ name: box })
         const ran = yield* client.exec({ name: box, command: "bun test" })
-        yield* client.upload({ name: box, path: "/home/box/pi-env", content: new TextEncoder().encode("daemon") })
+        yield* client.upload({
+          name: box,
+          path: "/home/box/pi-env",
+          content: new TextEncoder().encode("daemon"),
+          executable: true
+        })
         yield* client.seal({ name: box })
         yield* client.unseal({ name: box })
         yield* client.resume({ name: box })
@@ -140,7 +145,7 @@ describe("the provisioner's Boxes calls", () => {
       Effect.fnUntraced(function* (client: Client) {
         yield* client.claim(request)
         const failed = yield* Effect.flip(
-          client.upload({ name: box, path: "/x", content: new TextEncoder().encode("x") })
+          client.upload({ name: box, path: "/x", content: new TextEncoder().encode("x"), executable: false })
         )
 
         expect(failed.message).toContain("could not stage the upload")
@@ -159,6 +164,29 @@ describe("the provisioner's Boxes calls", () => {
         })
       )
     )
+  )
+
+  it.effect("stages an upload asked to be executable with mode 755, so the copy in the box can run", () =>
+    Effect.gen(function* () {
+      const modes = yield* Ref.make<ReadonlyArray<string>>([])
+      const staging = FileSystem.layerNoop({
+        makeTempFileScoped: () => Effect.succeed("/staged"),
+        writeFile: () => Effect.void,
+        chmod: (path, mode) => Ref.update(modes, (all) => [...all, `${path} ${mode.toString(8)}`])
+      })
+      yield* withClient(
+        Effect.fnUntraced(function* (client: Client) {
+          yield* client.claim(request)
+          const content = new TextEncoder().encode("x")
+          yield* client.upload({ name: box, path: "/home/box/pi-env", content, executable: true })
+          yield* client.upload({ name: box, path: "/home/box/notes", content, executable: false })
+        }),
+        Layer.mergeAll(BunServices.layer, staging)
+      )
+      const changed = yield* Ref.get(modes)
+
+      expect(changed).toEqual(["/staged 755"])
+    })
   )
 
   it.effect("locks paths read-only where the provisioner can", () =>
@@ -186,7 +214,7 @@ describe("the provisioner's Boxes calls", () => {
         yield* client.claim(request)
         yield* Ref.set(fake.failures, ["copy"])
         const failed = yield* Effect.flip(
-          client.upload({ name: box, path: "/x", content: new TextEncoder().encode("x") })
+          client.upload({ name: box, path: "/x", content: new TextEncoder().encode("x"), executable: false })
         )
 
         expect(failed.message).toMatch(/^could not copy .* into tether-run: scp failed$/)
