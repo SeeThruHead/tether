@@ -1,5 +1,6 @@
 import { Array, Context, Duration, Effect, Layer, Option, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { Mirror } from "./Mirror.ts"
 import * as Pi from "./pi/Pi.ts"
 import type { Reading } from "./Web.ts"
 
@@ -61,53 +62,64 @@ export class Agent extends Context.Service<
   static readonly layerWith =
     (pi: Pick<typeof Pi, "ask" | "daemonFor">) =>
     (options: { readonly directory: string; readonly credentials: string; readonly arch: "arm64" | "x64" }) =>
-      Layer.succeed(
+      Layer.effect(
         Agent,
-        Agent.of({
-          daemon: pi.daemonFor(options.arch),
-          ask: Effect.fn("Agent.ask")(function* (input) {
-            yield* Effect.annotateCurrentSpan({
-              "agent.model": input.model,
-              "agent.box": input.box?.id ?? "none",
-              "agent.tools": input.box === undefined ? "knowledge only" : "coding"
-            })
-            const fetch = yield* FetchHttpClient.Fetch
-            const answer = yield* Effect.tryPromise({
-              try: (signal) =>
-                pi.ask(
-                  {
-                    directory: `${options.directory}/${input.conversation ?? input.key}`,
-                    credentials: options.credentials,
-                    box: input.box,
-                    knowledge: input.knowledge === undefined ? undefined : { ...input.knowledge, fetch },
-                    reading: input.reading === undefined ? undefined : { ...input.reading, fetch },
-                    model: input.model,
-                    instructions: input.instructions,
-                    prompt: input.prompt,
-                    key: input.key,
-                    decision: input.decision
-                  },
-                  signal
-                ),
-              catch: fail
-            })
-            const span = yield* Effect.currentSpan.pipe(Effect.orDie)
-            const now = yield* Effect.clockWith((clock) => clock.currentTimeNanos)
-            Array.forEach(answer.tools, (tool) =>
-              span.event(`tool ${tool.name}`, now, { "tool.arguments": tool.arguments, "tool.failed": tool.failed })
-            )
-            yield* Effect.annotateCurrentSpan({
-              "agent.turns": answer.turns,
-              "agent.tool_calls": answer.tools.length,
-              "agent.tokens.input": answer.tokens.input,
-              "agent.tokens.output": answer.tokens.output,
-              "agent.tokens.cached": answer.tokens.cached,
-              "agent.cost_usd": answer.cost
-            })
+        Effect.map(Effect.service(Mirror), (mirror) =>
+          Agent.of({
+            daemon: pi.daemonFor(options.arch),
+            ask: Effect.fn("Agent.ask")(function* (input) {
+              const conversation = input.conversation ?? input.key
+              const directory = `${options.directory}/${conversation}`
+              yield* mirror
+                .restore(directory, conversation)
+                .pipe(Effect.catch((error) => Effect.logWarning(error.message)))
+              yield* Effect.annotateCurrentSpan({
+                "agent.model": input.model,
+                "agent.box": input.box?.id ?? "none",
+                "agent.tools": input.box === undefined ? "knowledge only" : "coding"
+              })
+              const fetch = yield* FetchHttpClient.Fetch
+              const answer = yield* Effect.tryPromise({
+                try: (signal) =>
+                  pi.ask(
+                    {
+                      directory,
+                      credentials: options.credentials,
+                      box: input.box,
+                      knowledge: input.knowledge === undefined ? undefined : { ...input.knowledge, fetch },
+                      reading: input.reading === undefined ? undefined : { ...input.reading, fetch },
+                      model: input.model,
+                      instructions: input.instructions,
+                      prompt: input.prompt,
+                      key: input.key,
+                      decision: input.decision
+                    },
+                    signal
+                  ),
+                catch: fail
+              }).pipe(
+                Effect.ensuring(
+                  mirror.save(directory, conversation).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
+                )
+              )
+              const span = yield* Effect.currentSpan.pipe(Effect.orDie)
+              const now = yield* Effect.clockWith((clock) => clock.currentTimeNanos)
+              Array.forEach(answer.tools, (tool) =>
+                span.event(`tool ${tool.name}`, now, { "tool.arguments": tool.arguments, "tool.failed": tool.failed })
+              )
+              yield* Effect.annotateCurrentSpan({
+                "agent.turns": answer.turns,
+                "agent.tool_calls": answer.tools.length,
+                "agent.tokens.input": answer.tokens.input,
+                "agent.tokens.output": answer.tokens.output,
+                "agent.tokens.cached": answer.tokens.cached,
+                "agent.cost_usd": answer.cost
+              })
 
-            return answer
+              return answer
+            })
           })
-        })
+        )
       )
 
   static readonly layer = Agent.layerWith(Pi)

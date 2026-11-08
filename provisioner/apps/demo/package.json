@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "ward-demo": "bun tools/demo.ts",
+    "aws-demo": "bun tools/aws-demo.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "oxlint --type-aware --deny-warnings -c ../../../tooling/lint/oxlintrc.json src tools",
     "format": "oxfmt",

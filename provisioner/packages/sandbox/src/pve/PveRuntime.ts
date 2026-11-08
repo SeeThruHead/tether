@@ -1,8 +1,9 @@
 import { Token } from "@tether/ward"
-import { Array, Effect, Layer, Option, Record, Schema, Semaphore, String } from "effect"
+import { Array, Effect, Layer, Option, Schema, Semaphore, String } from "effect"
 import { type ExecResult, Runtime, SandboxError, type SandboxName, type Start } from "../Runtime.ts"
 import type { Spec } from "../Spec.ts"
-import { Pve, type Vm, quote } from "./Pve.ts"
+import { proxyLines, specLines } from "../Shell.ts"
+import { Pve, type Vm } from "./Pve.ts"
 
 const Labels = Schema.fromJsonString(Schema.Struct({ image: Schema.String, token: Token }))
 
@@ -18,16 +19,6 @@ const isTemplate = (found: Option.Option<Vm>) => Option.exists(found, (vm) => vm
 
 export const templateName = (image: string): string => String.replaceAll(":", "-")(image)
 
-const heredoc = ([path, content]: readonly [string, string]) =>
-  `mkdir -p "$(dirname ${quote(path)})" && cat > ${quote(path)} <<'TETHER_FILE'\n${content}\nTETHER_FILE`
-
-const installs = (spec: Spec): ReadonlyArray<string> =>
-  Array.isReadonlyArrayNonEmpty(spec.packages)
-    ? [
-        `apt-get -o DPkg::Lock::Timeout=300 update -q && apt-get -o DPkg::Lock::Timeout=300 install -y -q --no-install-recommends ${Array.join(spec.packages, " ")}`
-      ]
-    : []
-
 export const buildScript = (spec: Spec): string =>
   Array.join(
     [
@@ -35,32 +26,14 @@ export const buildScript = (spec: Spec): string =>
       "export DEBIAN_FRONTEND=noninteractive",
       "cloud-init status --wait >/dev/null || true",
       "printf 'disable_root: false\\n' > /etc/cloud/cloud.cfg.d/99-tether.cfg",
-      ...installs(spec),
-      ...Array.map(Record.toEntries(spec.files), heredoc),
-      ...spec.setup,
-      ...Array.map(
-        Record.toEntries(spec.env),
-        ([name, value]) => `printf '%s\\n' ${quote(`${name}=${JSON.stringify(value)}`)} >> /etc/environment`
-      ),
+      ...specLines(spec),
       "mkdir -p /work /home/box",
       "cloud-init clean --logs --machine-id"
     ],
     "\n"
   )
 
-export const proxyLines = (proxy: string, ward: { readonly host: string; readonly port: number }): string => {
-  const parsed = new URL(proxy)
-  const url = `${parsed.protocol}//${parsed.username}:${parsed.password}@${ward.host}:${ward.port}`
-
-  return Array.join(
-    [
-      ...Array.map(["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"], (name) => `${name}=${url}`),
-      "NO_PROXY=localhost,127.0.0.1",
-      ""
-    ],
-    "\n"
-  )
-}
+export { proxyLines }
 
 const succeed = (action: string) => (result: ExecResult) =>
   result.exitCode === 0 ? Effect.void : Effect.fail(new SandboxError({ action, detail: String.trim(result.stderr) }))

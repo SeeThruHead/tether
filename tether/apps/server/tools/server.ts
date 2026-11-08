@@ -1,8 +1,8 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
-import { Agent } from "@tether/agent"
+import { Agent, Mirror } from "@tether/agent"
 import { ConsoleRpcs, Runs } from "@tether/client"
-import { Credentials, EgressProxy, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
+import { Credentials, EgressProxy, makeAwsProvisioner, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
 import { SandboxError, defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
 import { Array, Config, Effect, FileSystem, Layer, Option, Redacted, Stream, String } from "effect"
@@ -22,6 +22,7 @@ import { Routes } from "../src/Hooks.ts"
 import { Jira } from "../src/Jira.ts"
 import { database, journal } from "../src/JournalRepo.ts"
 import { RunsRepo } from "../src/RunsRepo.ts"
+import { settingsFromSecret } from "../src/Secrets.ts"
 import { NightlyReviews } from "../src/Nightly.ts"
 import { GiteaWatch } from "../src/Watch.ts"
 import { AskLayer } from "../src/workflows/Ask.ts"
@@ -67,6 +68,17 @@ const settings = Config.all({
   pveBase: Config.Number("TETHER_PVE_BASE").pipe(Config.withDefault(9000)),
   pveWard: Config.String("TETHER_PVE_WARD").pipe(Config.withDefault("192.168.0.29")),
   pveSource: Config.String("TETHER_PVE_SOURCE").pipe(Config.withDefault("192.168.0.29")),
+  awsRegion: Config.String("AWS_REGION").pipe(Config.withDefault("us-east-1")),
+  awsEndpoint: Config.option(Config.String("TETHER_AWS_ENDPOINT")),
+  awsVpc: Config.String("TETHER_AWS_VPC").pipe(Config.withDefault("")),
+  awsSubnet: Config.String("TETHER_AWS_SUBNET").pipe(Config.withDefault("")),
+  awsSource: Config.String("TETHER_AWS_SOURCE").pipe(Config.withDefault("")),
+  awsBaseImage: Config.String("TETHER_AWS_BASE_IMAGE").pipe(Config.withDefault("")),
+  awsBaseUser: Config.String("TETHER_AWS_BASE_USER").pipe(Config.withDefault("admin")),
+  awsWard: Config.String("TETHER_AWS_WARD").pipe(Config.withDefault("")),
+  awsAddress: Config.Literals(["private", "public"], "TETHER_AWS_ADDRESS").pipe(Config.withDefault("private")),
+  awsSpot: Config.Boolean("TETHER_AWS_SPOT").pipe(Config.withDefault(false)),
+  stateBucket: Config.option(Config.String("TETHER_STATE_BUCKET")),
   watch: Config.String("TETHER_WATCH").pipe(Config.withDefault("sth/tether-playground,sth/acme-billing")),
   checkInSeconds: Config.Number("TETHER_CHECK_IN_SECONDS").pipe(Config.withDefault(86400)),
   checkIns: Config.Number("TETHER_CHECK_INS").pipe(Config.withDefault(3)),
@@ -132,6 +144,55 @@ const pveProvisioner = Effect.fnUntraced(function* (config: Config.Success<typeo
   })
 })
 
+const awsProvisioner = Effect.fnUntraced(function* (config: Config.Success<typeof settings>) {
+  const fs = yield* FileSystem.FileSystem
+  const directory = `${config.home}/.config/tether`
+  const publicKey = yield* fs.readFileString(`${directory}/box-key.pub`)
+
+  return makeAwsProvisioner({
+    region: config.awsRegion,
+    endpoint: config.awsEndpoint,
+    credentials: Option.none(),
+    vpc: config.awsVpc,
+    subnet: config.awsSubnet,
+    source: config.awsSource,
+    base: { image: config.awsBaseImage, user: config.awsBaseUser },
+    ward: { host: config.awsWard, port: config.wardPort },
+    address: config.awsAddress,
+    spot: config.awsSpot,
+    size: { cpus: config.boxCpus, memoryGiB: config.boxMemoryGiB },
+    keyName: "tether-box",
+    ssh: { binary: "ssh", scp: "scp", key: `${directory}/box-key`, publicKey: String.trim(publicKey) },
+    wait: { tries: 150, every: "2 seconds" }
+  })
+})
+
+const docker = (config: Config.Success<typeof settings>) =>
+  makeDockerProvisioner("docker", {
+    ...defaultEgress,
+    gate: config.advertise,
+    ward: { host: "host.docker.internal", port: config.wardPort }
+  })
+
+const provisionerFor = (config: Config.Success<typeof settings>) => {
+  if (config.provisioner === "pve") return pveProvisioner(config)
+  if (config.provisioner === "aws") return awsProvisioner(config)
+  return Effect.succeed(docker(config))
+}
+
+const mirrorFor = (config: Config.Success<typeof settings>) =>
+  Option.match(config.stateBucket, {
+    onNone: () => Mirror.none,
+    onSome: (bucket) =>
+      Mirror.s3({
+        bucket,
+        prefix: "agent/",
+        region: config.awsRegion,
+        endpoint: config.awsEndpoint,
+        credentials: Option.none()
+      })
+  })
+
 const main = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* settings
@@ -158,7 +219,7 @@ const main = Layer.unwrap(
       directory: `${config.home}/.local/state/tether/agent`,
       credentials: `${config.home}/.config/tether/credentials.json`,
       arch: process.arch === "arm64" ? "arm64" : "x64"
-    })
+    }).pipe(Layer.provide(mirrorFor(config)))
 
     const forges = Forges.layer({
       gitea: { api: `https://${giteaHost}/api/v1`, cloneBase: `https://${giteaHost}`, token: config.gitea },
@@ -188,15 +249,7 @@ const main = Layer.unwrap(
     const sql = database(config.database)
     const runs = RunsRepo.layer.pipe(Layer.provide(sql), Layer.orDie)
 
-    const provisioner = yield* config.provisioner === "pve"
-      ? pveProvisioner(config)
-      : Effect.succeed(
-          makeDockerProvisioner("docker", {
-            ...defaultEgress,
-            gate: config.advertise,
-            ward: { host: "host.docker.internal", port: config.wardPort }
-          })
-        )
+    const provisioner = yield* provisionerFor(config)
 
     const boxes = Boxes.layer({
       pool: config.pool,
@@ -284,4 +337,8 @@ const main = Layer.unwrap(
   })
 )
 
-BunRuntime.runMain(Layer.launch(main.pipe(Layer.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layer)))))
+BunRuntime.runMain(
+  Layer.launch(
+    main.pipe(Layer.provide(settingsFromSecret), Layer.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layer)))
+  )
+)

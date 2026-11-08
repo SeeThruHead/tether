@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Option } from "effect"
+import { Effect, Layer, Option, Ref } from "effect"
 import { Agent, outOfTokens } from "./Agent.ts"
+import { Mirror, MirrorError } from "./Mirror.ts"
 import type { Answer, Ask } from "./pi/Pi.ts"
 
 const answer: Answer = {
@@ -29,7 +30,9 @@ describe("Agent", () => {
         Agent.layerWith({
           daemonFor: (arch) => `/daemons/linux-${arch}`,
           ask: (request: Ask) => Promise.resolve({ ...answer, text: `${request.directory} ${request.key}` })
-        })({ directory: "/state/agent", credentials: "/config/credentials.json", arch: "arm64" })
+        })({ directory: "/state/agent", credentials: "/config/credentials.json", arch: "arm64" }).pipe(
+          Layer.provide(Mirror.none)
+        )
       )
       const got = yield* agent.ask(input)
 
@@ -56,7 +59,7 @@ describe("Agent", () => {
                 request.reading?.fetch === globalThis.fetch
               ].join(" ")
             })
-        })({ directory: "/state/agent", credentials: "/c", arch: "arm64" })
+        })({ directory: "/state/agent", credentials: "/c", arch: "arm64" }).pipe(Layer.provide(Mirror.none))
       )
       const { box: _, ...withoutBox } = input
       const got = yield* agent.ask({
@@ -77,7 +80,7 @@ describe("Agent", () => {
         Agent.layerWith({
           daemonFor: () => "",
           ask: () => Promise.reject(new Error("model_not_found"))
-        })({ directory: "/d", credentials: "/c", arch: "x64" })
+        })({ directory: "/d", credentials: "/c", arch: "x64" }).pipe(Layer.provide(Mirror.none))
       )
       const error = yield* Effect.flip(agent.ask(input))
 
@@ -93,7 +96,7 @@ describe("Agent", () => {
           directory: "/d",
           credentials: "/c",
           arch: "x64"
-        })
+        }).pipe(Layer.provide(Mirror.none))
       )
 
       expect((yield* Effect.flip(agent.ask(input))).detail).toBe("socket closed")
@@ -112,7 +115,7 @@ describe("Agent", () => {
                 'the agent did not answer: {"status":"unanswered","reason":"model_error","detail":"You have hit your ChatGPT usage limit (plus plan). Try again in ~42 min."}'
               )
             )
-        })({ directory: "/state/agent", credentials: "/c", arch: "x64" })
+        })({ directory: "/state/agent", credentials: "/c", arch: "x64" }).pipe(Layer.provide(Mirror.none))
       )
       const error = yield* Effect.flip(agent.ask(input))
 
@@ -130,7 +133,7 @@ describe("Agent", () => {
           directory: "/state/agent",
           credentials: "/c",
           arch: "x64"
-        })
+        }).pipe(Layer.provide(Mirror.none))
       )
       const error = yield* Effect.flip(agent.ask(input))
 
@@ -144,4 +147,50 @@ describe("Agent", () => {
     expect(Option.map(outOfTokens("429 Too Many Requests"), (limit) => limit.retryInMs)).toEqual(Option.some(120_000))
     expect(outOfTokens("exit 1: no such file")).toEqual(Option.none())
   })
+
+  it.effect(
+    "restores the conversation from the mirror before a turn and saves it after, even when the turn fails",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* Ref.make<ReadonlyArray<string>>([])
+        const note = (what: string) => Ref.update(seen, (all) => [...all, what])
+        const mirror = Layer.succeed(
+          Mirror,
+          Mirror.of({
+            restore: (directory, conversation) =>
+              Effect.andThen(
+                note(`restore ${directory} ${conversation}`),
+                conversation === "thread-7"
+                  ? Effect.void
+                  : Effect.fail(new MirrorError({ action: "list agent/run-1/", detail: "no network" }))
+              ),
+            save: (directory, conversation) =>
+              Effect.andThen(
+                note(`save ${directory} ${conversation}`),
+                Effect.fail(new MirrorError({ action: "store main.jsonl", detail: "the bucket is gone" }))
+              )
+          })
+        )
+        const agent = yield* Effect.provide(
+          Agent,
+          Agent.layerWith({
+            daemonFor: () => "",
+            ask: (request: Ask) =>
+              request.prompt === "fail" ? Promise.reject(new Error("model down")) : Promise.resolve(answer)
+          })({ directory: "/state/agent", credentials: "/c", arch: "x64" }).pipe(Layer.provide(mirror))
+        )
+        yield* agent.ask({ ...input, conversation: "thread-7" })
+        const failed = yield* Effect.flip(agent.ask({ ...input, prompt: "fail" }))
+
+        expect(failed.message).toBe("the agent failed: model down")
+        const calls = yield* Ref.get(seen)
+
+        expect(calls).toEqual([
+          "restore /state/agent/thread-7 thread-7",
+          "save /state/agent/thread-7 thread-7",
+          "restore /state/agent/run-1 run-1",
+          "save /state/agent/run-1 run-1"
+        ])
+      })
+  )
 })

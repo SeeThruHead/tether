@@ -3,6 +3,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 import type { ChildProcessSpawner } from "effect/process"
 import { cli } from "../docker/DockerRuntime.ts"
 import { type ExecResult, SandboxError } from "../Runtime.ts"
+import { sshOptions } from "../Shell.ts"
 
 export type PveConfig = {
   readonly api: string
@@ -39,21 +40,6 @@ const Interfaces = Schema.Struct({ result: Schema.Array(Interface) })
 export type Method = "GET" | "POST" | "PUT" | "DELETE"
 
 export { quote } from "../Shell.ts"
-
-const sshOptions = (key: string): ReadonlyArray<string> => [
-  "-i",
-  key,
-  "-o",
-  "StrictHostKeyChecking=no",
-  "-o",
-  "UserKnownHostsFile=/dev/null",
-  "-o",
-  "LogLevel=ERROR",
-  "-o",
-  "ConnectTimeout=5",
-  "-o",
-  "BatchMode=yes"
-]
 
 const addressesOf = (found: Interface): ReadonlyArray<Address> =>
   found.name === "lo" ? [] : (found["ip-addresses"] ?? [])
