@@ -1,6 +1,6 @@
 import { resolve } from "node:path"
 import { defineConfig } from "vitest/config"
-import { coverageWarning } from "@tether/lint/coverage"
+import { coverageWarning } from "../lint/coverage.ts"
 
 const bar = { lines: 100, branches: 100, functions: 100, statements: 100 }
 

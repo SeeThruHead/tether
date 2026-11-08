@@ -4,7 +4,7 @@ import { Effect, FileSystem, Path, String as Str } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { main, offendingLines } from "./Attribution.ts"
 
-const guardFiles = new Set(["packages/hooks/src/Attribution.ts", "packages/hooks/src/Attribution.test.ts"])
+const guardFiles = new Set(["tooling/hooks/src/Attribution.ts", "tooling/hooks/src/Attribution.test.ts"])
 
 const git = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner

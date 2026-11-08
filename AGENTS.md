@@ -26,7 +26,7 @@ Hooks: pre-commit runs typecheck, lint and format check on affected projects; co
 pre-push runs the affected tests.
 
 Coverage is measured on every test run against a bar of 100% (each `vitest.config.ts`'s `bar`), but a file under the
-bar never fails a task, locally or in CI. `coverageWarning` (`packages/lint/coverage.ts`) prints the files and
+bar never fails a task, locally or in CI. `coverageWarning` (`tooling/lint/coverage.ts`, imported by path, never as a package) prints the files and
 metrics under it after the tests, and a `::warning::` line per file when `CI=true`, so the Actions run shows it. Raise
 the coverage of what it names when you touch that code. A failing test still fails.
 
