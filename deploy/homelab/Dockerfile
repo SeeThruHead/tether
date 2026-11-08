@@ -8,7 +8,7 @@ COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 WORKDIR /app
 COPY . .
-RUN bun install --frozen-lockfile --filter '@tether/server' --filter '@tether/console' \
+RUN bun install --frozen-lockfile --filter '@tether/server' --filter '@tether/console' --filter '@tether/provisioner-server' \
   && bun run --cwd tether/apps/console build
 ARG REVISION=dev
 ENV TETHER_REVISION=$REVISION HOME=/data
