@@ -52,6 +52,7 @@ const expected = [
   "provisioner/packages/boxes/src/Leak.ts house(boundaries) 1",
   "run.ts house(run-at-entry-only) 2",
   "suite/src/app/server.ts house(boundaries) 2",
+  "tether/packages/agent/src/Internals.ts house(boundaries) 1",
   "transports.ts house(endpoints-in-client) 10",
   "transports.ts house(endpoints-in-client) 6",
   "transports.ts house(endpoints-in-client) 7",

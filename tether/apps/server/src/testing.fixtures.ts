@@ -1,5 +1,5 @@
 import { Agent, AgentError, type Answer, OutOfTokens } from "@tether/agent"
-import { SandboxName } from "@tether/sandbox"
+import { BoxName } from "@tether/provisioner-client"
 import { initialState, routes as worldRoutes, State, World } from "@tether/world/Api.ts"
 import { Context, Effect, FileSystem, Layer, Option, Predicate, Random, Redacted, Ref, Schema, String } from "effect"
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun"
@@ -65,7 +65,7 @@ export const fakeBoxes = Layer.effect(
         all.some((prompt) => String.startsWith(String.substring(7)(name))(prompt.key) && has(prompt.prompt, part))
       )
     const sandbox = (name: string, reused: boolean) => ({
-      name: SandboxName.make(name),
+      name: BoxName.make(name),
       image: "tether-sandbox:test",
       reused: { image: true, box: reused },
       exec: Effect.fnUntraced(function* (command: string) {
@@ -78,7 +78,6 @@ export const fakeBoxes = Layer.effect(
           stderr: has(command, "fails-here") ? "nope" : ""
         }
       }),
-      upload: () => Effect.void,
       attach: (command: ReadonlyArray<string>) => Effect.succeed(["docker", "exec", "-i", name, ...command]),
       remove: Effect.void,
       seal: Ref.update(recorded.boxes, (all) => [...all, `seal ${name}`]),

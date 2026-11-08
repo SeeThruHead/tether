@@ -1,15 +1,12 @@
 import { describe, expect, it } from "@effect/vitest"
-import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent } from "@tether/agent"
-import { Credentials, EgressProxy, Limits } from "@tether/box"
-import { Runtime, SandboxError } from "@tether/sandbox"
-import { Git, Policy, Token, Ward, WardError } from "@tether/ward"
-import { Effect, Layer, Option, Redacted, Ref, Schema, Stream, String } from "effect"
-import { Boxes, placements, runEgress, secrets } from "./Boxes.ts"
+import { type BoxName, BoxesClient, type ClaimRequest, ProvisionerError } from "@tether/provisioner-client"
+import { Git, Policy, Ward, WardError } from "@tether/ward"
+import { Effect, FileSystem, Layer, PlatformError, Redacted, Ref, Stream, String } from "effect"
+import { Boxes, injections, runPolicy, secrets } from "./Boxes.ts"
+import { Credentials } from "./Credentials.ts"
 
-type Start = Parameters<Runtime["Service"]["start"]>[0]
-
-type Box = { readonly image: string; readonly token: Start["token"]; readonly running: boolean }
+type Stored = { readonly image: string; readonly token: string; readonly running: boolean }
 
 const encoder = new TextEncoder()
 
@@ -19,6 +16,8 @@ const zero = "0000000000000000000000000000000000000000"
 
 const head = "1111111111111111111111111111111111111111"
 
+const token = "test-token-not-a-secret"
+
 const pushTo = (ref: string) => ({
   host: "gitea.sthloc.vip",
   method: "POST",
@@ -27,51 +26,63 @@ const pushTo = (ref: string) => ({
   body: encoder.encode(`${pkt(`${zero} ${head} ${ref}\0 report-status\n`)}0000`)
 })
 
+const daemonMissing = PlatformError.systemError({ _tag: "NotFound", module: "FileSystem", method: "readFile" })
+
 const machine = Effect.fnUntraced(function* (options: {
   readonly failing: string
   readonly existing?: string
   readonly wardDown?: boolean
+  readonly noDaemon?: boolean
 }) {
   const calls = yield* Ref.make<ReadonlyArray<string>>([])
-  const token = yield* Schema.decodeEffect(Token)("test-token-not-a-secret")
-  const boxes = yield* Ref.make<ReadonlyMap<string, Box>>(
-    new Map(options.existing === undefined ? [] : [[options.existing, { image: "old-image", token, running: false }]])
+  const boxes = yield* Ref.make<ReadonlyMap<string, Stored>>(
+    new Map(options.existing === undefined ? [] : [[options.existing, { image: "old", token, running: false }]])
   )
   const note = (call: string) => Ref.update(calls, (all) => [...all, call])
-  const runtime = Layer.succeed(
-    Runtime,
-    Runtime.of({
-      image: (_, tag) => Effect.as(note(`image ${tag.length > 0}`), { built: false }),
-      find: (name) => Effect.map(Ref.get(boxes), (all) => Option.fromNullishOr(all.get(name))),
-      start: (box) =>
-        String.startsWith(options.failing)(box.name)
-          ? Effect.fail(new SandboxError({ action: `start ${box.name}`, detail: "no room" }))
-          : Effect.andThen(
-              note(`start ${box.name}`),
-              Ref.update(
-                boxes,
-                (all) => new Map([...all, [box.name, { image: box.image, token: box.token, running: true }]])
-              )
-            ),
-      resume: (name) => note(`resume ${name}`),
+
+  const claim = (request: ClaimRequest) =>
+    String.startsWith(options.failing)(request.name)
+      ? Effect.fail(new ProvisionerError({ action: `start ${request.name}`, detail: "no room" }))
+      : Effect.gen(function* () {
+          const found = (yield* Ref.get(boxes)).get(request.name)
+          yield* note(found === undefined ? `start ${request.name}` : `reattach ${request.name}`)
+          yield* note(
+            `size ${request.name} ${request.size?.cpus}/${request.size?.memoryGiB} ${request.proxy.authority}`
+          )
+          yield* Ref.update(boxes, (all) => new Map([...all, [request.name, { image: "img", token, running: true }]]))
+          return { name: request.name, image: "img", token, reused: { image: true, box: found !== undefined } }
+        })
+
+  const rename = (from: BoxName, to: BoxName) =>
+    Effect.andThen(
+      note(`rename ${from} ${to}`),
+      Ref.update(boxes, (all) => {
+        const box = all.get(from)
+        return box === undefined ? all : new Map([...[...all].filter(([key]) => key !== from), [to, box]])
+      })
+    )
+
+  const client = Layer.succeed(
+    BoxesClient,
+    BoxesClient.of({
+      claim,
+      find: (name) =>
+        Effect.map(Ref.get(boxes), (all) => {
+          const box = all.get(name)
+          return box === undefined ? null : { name, ...box }
+        }),
       exec: (name, command) => Effect.succeed({ exitCode: 0, stdout: `${name}: ${command}`, stderr: "" }),
-      remove: (name) =>
-        Effect.andThen(
-          note(`remove ${name}`),
-          Ref.update(boxes, (all) => new Map([...all].filter(([key]) => key !== name)))
-        ),
-      upload: (name, _from, to) => note(`upload ${name}:${to}`),
-      attach: (name, command) => Effect.succeed(["attach", name, ...command]),
+      upload: (name, path, content) => note(`upload ${name}:${path} ${content.length}`),
+      resume: (name) => note(`resume ${name}`),
       seal: (name) => note(`seal ${name}`),
       unseal: (name) => note(`unseal ${name}`),
-      rename: (from, to) =>
+      rename,
+      release: (name) =>
         Effect.andThen(
-          note(`rename ${from} ${to}`),
-          Ref.update(boxes, (all) => {
-            const box = all.get(from)
-            return box === undefined ? all : new Map([...[...all].filter(([key]) => key !== from), [to, box]])
-          })
-        )
+          note(`release ${name}`),
+          Ref.update(boxes, (all) => new Map([...all].filter(([key]) => key !== name)))
+        ),
+      attach: (name, command) => Effect.succeed(["attach", name, ...command])
     })
   )
   const ward = Layer.succeed(
@@ -94,28 +105,20 @@ const machine = Effect.fnUntraced(function* (options: {
     [secrets.githubGit]: Redacted.make("Basic gh"),
     [secrets.gitea]: Redacted.make("Basic gitea")
   })
-  const limits = Layer.succeed(
-    Limits,
-    Limits.of({ apply: (name, limit) => note(`limit ${name} ${limit.cpus}/${limit.memoryGiB}`) })
-  )
+  const files = FileSystem.layerNoop({
+    readFile: () => (options.noDaemon === true ? Effect.fail(daemonMissing) : Effect.succeed(new Uint8Array(3)))
+  })
 
   return {
     calls,
     layer: (pool: number) =>
-      Boxes.layer({ pool, limit: { cpus: 4, memoryGiB: 8 } }).pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            runtime,
-            EgressProxy.ward.pipe(Layer.provide(ward)),
-            agent,
-            credentials,
-            limits,
-            BunCrypto.layer
-          )
-        )
+      Boxes.layer({ pool, limit: { cpus: 4, memoryGiB: 8 }, proxy: { host: "tether-gate", port: 7701 } }).pipe(
+        Layer.provide(Layer.mergeAll(client, ward, agent, credentials, files))
       )
   }
 })
+
+const opening = (name: string) => Effect.flatMap(Effect.service(Boxes), (boxes) => boxes.open(name))
 
 describe("Boxes", () => {
   it.live("keeps a warm pool, hands a pooled box to a run by renaming it, and refills the pool", () =>
@@ -127,24 +130,33 @@ describe("Boxes", () => {
         const box = yield* boxes.open("tether-run-1")
         const again = yield* boxes.open("tether-run-1")
         const output = yield* box.exec("bun test")
+        const argv = yield* box.attach(["pi-env"])
+        yield* box.seal
+        yield* box.unseal
         yield* boxes.close("tether-run-1")
         yield* Effect.sleep("50 millis")
-        return { name: box.name, same: again.name === box.name, output: output.stdout }
+        return { name: box.name, same: again.name === box.name, output: output.stdout, argv }
       }).pipe(Effect.provide(layer(1)))
       const all = yield* Ref.get(calls)
 
-      expect(seen).toEqual({ name: "tether-run-1", same: true, output: "tether-run-1: bun test" })
+      expect(seen).toEqual({
+        name: "tether-run-1",
+        same: true,
+        output: "tether-run-1: bun test",
+        argv: ["attach", "tether-run-1", "pi-env"]
+      })
       expect(all).toContain("start tether-pool-0")
       expect(all).toContain("rename tether-pool-0 tether-run-1")
-      expect(all).toContain("upload tether-pool-0:/home/box/pi-env")
-      expect(all).toContain("remove tether-run-1")
+      expect(all).toContain("reattach tether-run-1")
+      expect(all).toContain("upload tether-pool-0:/home/box/pi-env 3")
+      expect(all).toContain("seal tether-run-1")
+      expect(all).toContain("unseal tether-run-1")
+      expect(all).toContain("release tether-run-1")
       expect(all.filter((call) => call === "start tether-pool-0")).toHaveLength(2)
       expect(all).toContain("admit tether-pool-0 ")
       expect(all).toContain("admit tether-run-1 api.github.com github.com gitea.sthloc.vip")
-      expect(all).toContain("limit tether-run-1 4/8")
-      expect(
-        placements({ cpus: 1, memoryGiB: 1 }).inRun.environment.egress.injections.map((injection) => injection.secret)
-      ).toEqual(["github-api", "github-git", "gitea"])
+      expect(all).toContain("size tether-run-1 4/8 CA")
+      expect(injections.map((injection) => injection.secret)).toEqual(["github-api", "github-git", "gitea"])
     }).pipe(Effect.scoped)
   )
 
@@ -169,22 +181,18 @@ describe("Boxes", () => {
       }).pipe(Effect.scoped)
   )
 
-  it.live("reports a box that cannot start as a SandboxError naming the box", () =>
+  it.live("reports a box that cannot start, naming the box", () =>
     Effect.gen(function* () {
       const { layer } = yield* machine({ failing: "tether-run-3" })
-      const error = yield* Effect.flip(
-        Effect.gen(function* () {
-          return yield* (yield* Boxes).open("tether-run-3")
-        }).pipe(Effect.provide(layer(0)))
-      )
+      const error = yield* Effect.flip(opening("tether-run-3").pipe(Effect.provide(layer(0))))
 
-      expect(error.message).toContain("no room")
+      expect(error.message).toBe("could not start tether-run-3: no room")
     }).pipe(Effect.scoped)
   )
 
   it("lets a run push only to its own branch and tells it how when it does not", () => {
-    const own = Policy.decide(runEgress.policy, pushTo(Git.branch("tether/run")), { branch: "tether/run" })
-    const main = Policy.decide(runEgress.policy, pushTo(Git.branch("main")), { branch: "tether/run" })
+    const own = Policy.decide(runPolicy, pushTo(Git.branch("tether/run")), { branch: "tether/run" })
+    const main = Policy.decide(runPolicy, pushTo(Git.branch("main")), { branch: "tether/run" })
 
     expect(own._tag).toBe("Allow")
     expect(main._tag === "Deny" ? main.message.instead : "").toContain("git push origin HEAD:tether/run")
@@ -195,25 +203,24 @@ describe("Boxes", () => {
       const { calls, layer } = yield* machine({ failing: "none", existing: "tether-run-4" })
       yield* Effect.gen(function* () {
         yield* Effect.sleep("50 millis")
-        yield* (yield* Boxes).open("tether-run-4")
+        yield* opening("tether-run-4")
       }).pipe(Effect.provide(layer(1)))
       const all = yield* Ref.get(calls)
 
-      expect(all).toContain("start tether-run-4")
+      expect(all).toContain("reattach tether-run-4")
       expect(all.some((call) => String.startsWith("rename")(call))).toBe(false)
     }).pipe(Effect.scoped)
   )
 
-  it.live("names the box when the ward will not admit it", () =>
+  it.live("names the box when the ward will not admit it, and says when the agent's daemon is missing", () =>
     Effect.gen(function* () {
-      const { layer } = yield* machine({ failing: "none", wardDown: true })
-      const error = yield* Effect.flip(
-        Effect.gen(function* () {
-          return yield* (yield* Boxes).open("tether-run-5")
-        }).pipe(Effect.provide(layer(0)))
-      )
+      const ward = yield* machine({ failing: "none", wardDown: true })
+      const refused = yield* Effect.flip(opening("tether-run-5").pipe(Effect.provide(ward.layer(0))))
+      const daemon = yield* machine({ failing: "none", noDaemon: true })
+      const missing = yield* Effect.flip(opening("tether-run-6").pipe(Effect.provide(daemon.layer(0))))
 
-      expect(error.message).toContain("admit tether-run-5 to the egress proxy")
+      expect(refused.message).toContain("could not admit tether-run-5 to the ward")
+      expect(missing.message).toContain("could not read the agent's daemon")
     }).pipe(Effect.scoped)
   )
 })

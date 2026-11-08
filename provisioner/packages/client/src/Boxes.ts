@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import * as Endpoint from "./Endpoint.ts"
+import * as Spec from "./Spec.ts"
 
 export class ProvisionerError extends Schema.TaggedError<ProvisionerError, { readonly brand: unique symbol }>()(
   "ProvisionerError",
@@ -12,15 +13,6 @@ export class ProvisionerError extends Schema.TaggedError<ProvisionerError, { rea
 
 export const BoxName = Schema.NonEmptyString.pipe(Schema.brand("BoxName"))
 export type BoxName = typeof BoxName.Type
-
-export const Spec = Schema.Struct({
-  from: Schema.String,
-  packages: Schema.Array(Schema.String),
-  env: Schema.Record(Schema.String, Schema.String),
-  files: Schema.Record(Schema.String, Schema.String),
-  setup: Schema.Array(Schema.String)
-})
-export type Spec = typeof Spec.Type
 
 export const Size = Schema.Struct({ cpus: Schema.Finite, memoryGiB: Schema.Finite })
 export type Size = typeof Size.Type
@@ -58,7 +50,7 @@ const named = Schema.Struct({ name: BoxName })
 
 export const ClaimRequest = Schema.Struct({
   name: BoxName,
-  spec: Spec,
+  spec: Spec.schema,
   proxy: Proxy,
   size: Schema.NullOr(Size),
   secrets: Schema.Array(SecretFile),

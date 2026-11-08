@@ -2,7 +2,7 @@
 id: tet-cyu3
 status: open
 deps: []
-links: []
+links: [tet-2h7u]
 created: 2026-11-08T02:28:11Z
 type: epic
 priority: 1

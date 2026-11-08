@@ -60,6 +60,7 @@
       "name": "@tether/box",
       "dependencies": {
         "@effect/platform-bun": "4.1.2",
+        "@tether/provisioner-client": "workspace:*",
         "@tether/sandbox": "workspace:*",
         "@tether/ward": "workspace:*",
         "effect": "4.1.2",
@@ -82,6 +83,7 @@
         "effect": "4.1.2",
       },
       "devDependencies": {
+        "@effect/platform-bun": "4.1.2",
         "@effect/tsgo": "0.64.1",
         "@effect/vitest": "4.1.2",
         "@types/bun": "1.4.4",
@@ -116,6 +118,7 @@
       "dependencies": {
         "@aws-sdk/client-ec2": "3.1164.0",
         "@effect/platform-bun": "4.1.2",
+        "@tether/provisioner-client": "workspace:*",
         "@tether/ward": "workspace:*",
         "effect": "4.1.2",
       },
@@ -232,6 +235,7 @@
         "@tether/agent": "workspace:*",
         "@tether/box": "workspace:*",
         "@tether/client": "workspace:*",
+        "@tether/provisioner-client": "workspace:*",
         "@tether/sandbox": "workspace:*",
         "@tether/ward": "workspace:*",
         "effect": "4.1.2",

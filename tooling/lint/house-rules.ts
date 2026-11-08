@@ -145,6 +145,16 @@ const projectOfPackage = (root: string, name: string): string | undefined => {
   return home === undefined ? undefined : Path.basename(home)
 }
 
+const provisionerInternals = ["sandbox", "box"]
+
+const internalsViolation = (file: string, from: string, name: string): string | undefined => {
+  if (from !== "tether") return undefined
+  if (!provisionerInternals.includes(name)) return undefined
+  if (isEntryPoint(file)) return undefined
+
+  return `tether reaches the provisioner only through @tether/provisioner-client; @tether/${name} is the provisioner's own (wire it only in tools/)`
+}
+
 const projectViolation = (file: string, specifier: string): string | undefined => {
   const found = workspacePackage.exec(specifier)
   if (found === null) return undefined
@@ -155,7 +165,7 @@ const projectViolation = (file: string, specifier: string): string | undefined =
   if (reachable === undefined) return undefined
   const target = projectOfPackage(member.root, found[1] ?? "")
   if (target === undefined) return undefined
-  if (reachable.includes(target)) return undefined
+  if (reachable.includes(target)) return internalsViolation(file, from, found[1] ?? "")
 
   return `${from} must not depend on ${target}: the provisioner and the workflow UI each stand alone, and only tether installs from them`
 }

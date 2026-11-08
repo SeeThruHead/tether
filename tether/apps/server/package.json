@@ -23,6 +23,7 @@
     "@tether/agent": "workspace:*",
     "@tether/box": "workspace:*",
     "@tether/client": "workspace:*",
+    "@tether/provisioner-client": "workspace:*",
     "@tether/sandbox": "workspace:*",
     "@tether/ward": "workspace:*",
     "effect": "4.1.2"

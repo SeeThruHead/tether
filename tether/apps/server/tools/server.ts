@@ -2,16 +2,25 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Agent, Mirror } from "@tether/agent"
 import { ConsoleRpcs, Runs } from "@tether/client"
-import { Credentials, EgressProxy, makeAwsProvisioner, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
-import { SandboxError, defaultEgress } from "@tether/sandbox"
+import {
+  BoxesHandlers,
+  type Limits,
+  type SecretFiles,
+  makeAwsProvisioner,
+  makeDockerProvisioner,
+  makePveProvisioner
+} from "@tether/box"
+import { Boxes as BoxesGroup, BoxesClient } from "@tether/provisioner-client"
+import { type Runtime, SandboxError, defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
 import { Array, Config, Effect, FileSystem, Layer, Option, Redacted, Stream, String } from "effect"
 import { Base64 } from "effect/encoding"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Otlp } from "effect/observability"
-import { RpcSerialization, RpcServer } from "effect/rpc"
+import { RpcSerialization, RpcServer, RpcTest } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Boxes, giteaHost, secrets } from "../src/Boxes.ts"
+import { Credentials } from "../src/Credentials.ts"
 import { Chat } from "../src/chat/Chat.ts"
 import { ChatListeners } from "../src/chat/Listeners.ts"
 import { ConsoleRoutes } from "../src/Console.ts"
@@ -59,6 +68,7 @@ const settings = Config.all({
   advertise: Config.String("TETHER_WARD_GATE").pipe(Config.withDefault(defaultEgress.gate)),
   pool: Config.Number("TETHER_POOL").pipe(Config.withDefault(2)),
   provisioner: Config.String("TETHER_PROVISIONER").pipe(Config.withDefault("docker")),
+  provisionerUrl: Config.option(Config.String("TETHER_PROVISIONER_URL")),
   boxCpus: Config.Number("TETHER_BOX_CPUS").pipe(Config.withDefault(4)),
   boxMemoryGiB: Config.Number("TETHER_BOX_MEMORY_GIB").pipe(Config.withDefault(8)),
   pveApi: Config.String("TETHER_PVE_API").pipe(Config.withDefault("https://192.168.0.27:8006/api2/json")),
@@ -174,10 +184,17 @@ const docker = (config: Config.Success<typeof settings>) =>
     ward: { host: "host.docker.internal", port: config.wardPort }
   })
 
+const inProcess = <E, R>(runtime: Layer.Layer<Runtime | Limits | SecretFiles, E, R>) =>
+  Layer.effect(BoxesClient, Effect.map(RpcTest.makeClient(BoxesGroup), BoxesClient.fromClient)).pipe(
+    Layer.provide(BoxesHandlers),
+    Layer.provide(runtime)
+  )
+
 const provisionerFor = (config: Config.Success<typeof settings>) => {
-  if (config.provisioner === "pve") return pveProvisioner(config)
-  if (config.provisioner === "aws") return awsProvisioner(config)
-  return Effect.succeed(docker(config))
+  if (Option.isSome(config.provisionerUrl)) return Effect.succeed(BoxesClient.layer(config.provisionerUrl.value))
+  if (config.provisioner === "pve") return Effect.map(pveProvisioner(config), inProcess)
+  if (config.provisioner === "aws") return Effect.map(awsProvisioner(config), inProcess)
+  return Effect.succeed(inProcess(docker(config)))
 }
 
 const mirrorFor = (config: Config.Success<typeof settings>) =>
@@ -253,13 +270,9 @@ const main = Layer.unwrap(
 
     const boxes = Boxes.layer({
       pool: config.pool,
-      limit: { cpus: config.boxCpus, memoryGiB: config.boxMemoryGiB }
-    }).pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(ward, EgressProxy.ward.pipe(Layer.provide(ward)), credentials, provisioner, agent)
-      ),
-      Layer.provide(http)
-    )
+      limit: { cpus: config.boxCpus, memoryGiB: config.boxMemoryGiB },
+      proxy: { host: config.advertise, port: config.wardPort }
+    }).pipe(Layer.provideMerge(Layer.mergeAll(ward, credentials, provisioner, agent)), Layer.provide(http))
 
     const workflows = Layer.mergeAll(
       InspectLayer,

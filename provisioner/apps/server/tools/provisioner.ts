@@ -1,12 +1,11 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
-import { makeAwsProvisioner, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
+import { BoxesHandlers, makeAwsProvisioner, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
 import { Boxes } from "@tether/provisioner-client"
 import { SandboxError, defaultEgress } from "@tether/sandbox"
 import { Config, Effect, FileSystem, Layer, Option, String } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
-import { BoxesHandlers } from "../src/BoxesHandlers.ts"
 
 const settings = Config.all({
   home: Config.String("HOME"),

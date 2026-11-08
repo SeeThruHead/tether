@@ -1,4 +1,4 @@
-import { Limits, ReadOnlyPaths, SecretFiles } from "@tether/box"
+import { Limits, ReadOnlyPaths, SecretFiles } from "./Needs.ts"
 import { Boxes, type BoxName, type ClaimRequest, type Proxy, ProvisionerError } from "@tether/provisioner-client"
 import { Runtime, SandboxName, Spec, warded } from "@tether/sandbox"
 import { Token } from "@tether/ward"

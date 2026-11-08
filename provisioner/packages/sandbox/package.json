@@ -16,6 +16,7 @@
   "dependencies": {
     "@aws-sdk/client-ec2": "3.1164.0",
     "@effect/platform-bun": "4.1.2",
+    "@tether/provisioner-client": "workspace:*",
     "@tether/ward": "workspace:*",
     "effect": "4.1.2"
   },

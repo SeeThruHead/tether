@@ -8,7 +8,7 @@
     "lint": "oxlint --type-aware --deny-warnings -c ../../../tooling/lint/oxlintrc.json src tools",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "test": "bun --bun vitest run"
+    "test": "bun --bun vitest run --passWithNoTests"
   },
   "dependencies": {
     "@effect/platform-bun": "4.1.2",

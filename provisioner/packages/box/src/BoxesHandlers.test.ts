@@ -1,13 +1,14 @@
 import { BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { describe, expect, it } from "@effect/vitest"
-import { PveLimits, PveSecretFiles, ReadOnlyPaths } from "@tether/box"
 import { BoxName, Boxes, type ClaimRequest } from "@tether/provisioner-client"
 import { PveRuntime, Spec } from "@tether/sandbox"
 import { fakePve } from "@tether/sandbox/testing"
 import { Array, Effect, FileSystem, Layer, Option, PlatformError, Redacted, Ref, String, pipe } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
 import { BoxesHandlers, proxyUrl } from "./BoxesHandlers.ts"
+import { ReadOnlyPaths } from "./Needs.ts"
+import { PveLimits, PveSecretFiles } from "./pve/PveProvisioner.ts"
 
 type Fake = Effect.Success<typeof fakePve>
 

@@ -1,18 +1,8 @@
 import { Agent } from "@tether/agent"
-import {
-  Box,
-  type Credentials,
-  Egress,
-  type EgressProxy,
-  Environment,
-  type Limit,
-  type Limits,
-  SecretName
-} from "@tether/box"
-import { Runtime, type Sandbox, SandboxError, SandboxName, Spec } from "@tether/sandbox"
-import { Git, GitHub, Http, Policy } from "@tether/ward"
-import { Array, Context, Effect, Layer, Option, RcMap, Ref, pipe } from "effect"
-import type { Digest, SecureRandom } from "effect/crypto"
+import { BoxName, BoxesClient, type ExecResult, ProvisionerError, type Size, Spec } from "@tether/provisioner-client"
+import { type Credential, Git, GitHub, Http, Policy, Token, Ward } from "@tether/ward"
+import { Array, Context, Effect, FileSystem, Layer, Option, RcMap, Ref, Schema, pipe } from "effect"
+import { Credentials, SecretName } from "./Credentials.ts"
 
 export type Run = { readonly branch: string }
 
@@ -47,69 +37,120 @@ export const secrets = {
   gitea: SecretName.make("gitea")
 }
 
-export const runBox = Box.image(runSpec)
-
-export const runEgress = Egress.proxy.pipe(
-  Egress.allow<Run>([...GitHub.hosts, giteaHost], Http.any(Http.reads, GitHub.query, Git.fetches)),
-  Egress.rules(pushRules),
-  Egress.tunnel("registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"),
-  Egress.inject(["api.github.com"], secrets.githubApi),
-  Egress.inject(["github.com"], secrets.githubGit),
-  Egress.inject([giteaHost], secrets.gitea)
+export const runPolicy = Policy.combine<Run>(
+  Policy.make<Run>({
+    intercept: [...GitHub.hosts, giteaHost],
+    rules: [Policy.allow(Http.any(Http.reads, GitHub.query, Git.fetches))]
+  }),
+  pushRules,
+  Policy.make<Run>({ tunnel: ["registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"] })
 )
 
-export const placements = (limit: Limit) => {
-  const where = Environment.make.pipe(Environment.limits(limit))
-
-  return {
-    inPool: runBox.pipe(Environment.into(where)),
-    inRun: runBox.pipe(Environment.into(where.pipe(Environment.egress(runEgress))))
-  }
-}
-
-type Placed = Environment.Placed<EgressProxy | Credentials | Limits, Run>
+export const injections: ReadonlyArray<{ readonly hosts: ReadonlyArray<string>; readonly secret: SecretName }> = [
+  { hosts: ["api.github.com"], secret: secrets.githubApi },
+  { hosts: ["github.com"], secret: secrets.githubGit },
+  { hosts: [giteaHost], secret: secrets.gitea }
+]
 
 export const daemonPath = "/home/box/pi-env"
+
+export type Box = {
+  readonly name: BoxName
+  readonly image: string
+  readonly reused: { readonly image: boolean; readonly box: boolean }
+  exec(command: string): Effect.Effect<ExecResult, ProvisionerError>
+  attach(command: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<string>, ProvisionerError>
+  readonly seal: Effect.Effect<void, ProvisionerError>
+  readonly unseal: Effect.Effect<void, ProvisionerError>
+  readonly remove: Effect.Effect<void, ProvisionerError>
+}
+
+const failed = (action: string) => (error: { readonly message: string }) =>
+  new ProvisionerError({ action, detail: error.message })
 
 export class Boxes extends Context.Service<
   Boxes,
   {
-    open(name: string): Effect.Effect<Sandbox["Service"], SandboxError>
-    close(name: string): Effect.Effect<void, SandboxError>
+    open(name: string): Effect.Effect<Box, ProvisionerError>
+    close(name: string): Effect.Effect<void, ProvisionerError>
   }
 >()("tether/server/Boxes") {
-  static readonly layer = (options: { readonly pool: number; readonly limit: Limit }) =>
+  static readonly layer = (options: {
+    readonly pool: number
+    readonly limit: Size
+    readonly proxy: { readonly host: string; readonly port: number }
+  }) =>
     Layer.effect(
       Boxes,
       Effect.gen(function* () {
-        const runtime = yield* Runtime
+        const boxes = yield* BoxesClient
+        const ward = yield* Ward
         const agent = yield* Agent
-        const services = yield* Effect.context<
-          Runtime | EgressProxy | Digest.Digest | SecureRandom.SecureRandom | Credentials | Limits
-        >()
-
+        const store = yield* Credentials
+        const fs = yield* FileSystem.FileSystem
         const scope = yield* Effect.scope
-        const { inPool, inRun } = placements(options.limit)
+        const proxy = { ...options.proxy, authority: ward.authority }
 
-        const prepare = Effect.fn("Boxes.prepare")(function* (name: string, placed: Placed) {
-          const sandbox = yield* Environment.provision(placed, {
-            name: SandboxName.make(name),
-            context: { branch: `tether/${name}` },
+        const credentialsFor = (run: boolean) =>
+          run
+            ? Effect.forEach(injections, (injection) =>
+                Effect.map(store.resolve(injection.secret), (authorization): Credential => ({
+                  hosts: injection.hosts,
+                  authorization
+                }))
+              )
+            : Effect.succeed([])
+
+        const handle = (claimed: {
+          readonly name: BoxName
+          readonly image: string
+          readonly reused: { readonly image: boolean; readonly box: boolean }
+        }): Box => ({
+          ...claimed,
+          exec: (command) => boxes.exec(claimed.name, command),
+          attach: (command) => boxes.attach(claimed.name, command),
+          seal: boxes.seal(claimed.name),
+          unseal: boxes.unseal(claimed.name),
+          remove: boxes.release(claimed.name)
+        })
+
+        const prepare = Effect.fn("Boxes.prepare")(function* (name: string, run: boolean) {
+          const claimed = yield* boxes.claim({
+            name: BoxName.make(name),
+            spec: runSpec,
+            proxy,
+            size: options.limit,
+            secrets: [],
+            readOnly: [],
             fresh: false
-          }).pipe(Effect.provide(services))
+          })
+          const token = yield* Effect.orDie(Schema.decodeEffect(Token)(claimed.token))
+          const credentials = yield* credentialsFor(run)
+          yield* ward
+            .admit({
+              box: name,
+              token,
+              policy: run ? runPolicy : Policy.make<Run>({}),
+              context: { branch: `tether/${name}` },
+              credentials
+            })
+            .pipe(Effect.mapError(failed(`admit ${name} to the ward`)))
           yield* Effect.annotateCurrentSpan({
             "box.name": name,
-            "box.image": sandbox.image,
-            "box.reused": sandbox.reused.box,
-            "box.image_reused": sandbox.reused.image
+            "box.image": claimed.image,
+            "box.reused": claimed.reused.box,
+            "box.image_reused": claimed.reused.image
           })
-          yield* sandbox.reused.box ? Effect.void : sandbox.upload(agent.daemon, daemonPath)
+          if (!claimed.reused.box) {
+            const daemon = yield* fs.readFile(agent.daemon).pipe(Effect.mapError(failed("read the agent's daemon")))
+            yield* boxes.upload(claimed.name, daemonPath, daemon)
+          }
 
-          return sandbox
+          return handle(claimed)
         })
 
         const warm = yield* RcMap.make({
-          lookup: (name: string) => prepare(name, inPool),
+          lookup: (name: string) => prepare(name, false),
           idleTimeToLive: "1 day"
         })
         const ready = yield* Ref.make<ReadonlyArray<string>>([])
@@ -125,28 +166,25 @@ export class Boxes extends Context.Service<
             Effect.forkIn(scope)
           )
 
-        const claim = Ref.modify(ready, (slots): [Option.Option<string>, ReadonlyArray<string>] => [
+        const claimSlot = Ref.modify(ready, (slots): [Option.Option<string>, ReadonlyArray<string>] => [
           Array.head(slots),
           Array.drop(slots, 1)
         ])
 
         const adopt = Effect.fnUntraced(function* (pooled: string, name: string) {
           yield* RcMap.invalidate(warm, pooled)
-          yield* runtime.rename(SandboxName.make(pooled), SandboxName.make(name))
+          yield* boxes.rename(BoxName.make(pooled), BoxName.make(name))
           yield* refill(pooled)
         })
 
         const take = Effect.fn("Boxes.take")(function* (name: string) {
-          const existing = yield* runtime.find(SandboxName.make(name))
-          yield* Effect.annotateCurrentSpan({ "box.reattached": Option.isSome(existing) })
-          const slot = Option.isSome(existing) ? Option.none<string>() : yield* claim
-          yield* Option.match(slot, {
-            onNone: () => Effect.void,
-            onSome: (pooled) => adopt(pooled, name)
-          })
+          const existing = yield* boxes.find(BoxName.make(name))
+          yield* Effect.annotateCurrentSpan({ "box.reattached": existing !== null })
+          const slot = existing === null ? yield* claimSlot : Option.none<string>()
+          yield* Option.match(slot, { onNone: () => Effect.void, onSome: (pooled) => adopt(pooled, name) })
           yield* Effect.annotateCurrentSpan({ "box.pooled": Option.isSome(slot) })
 
-          return yield* prepare(name, inRun)
+          return yield* prepare(name, true)
         })
 
         const open = yield* RcMap.make({ lookup: take, idleTimeToLive: "30 minutes" })
@@ -160,8 +198,8 @@ export class Boxes extends Context.Service<
         return Boxes.of({
           open: (name) => Effect.scoped(RcMap.get(open, name)),
           close: Effect.fn("Boxes.close")(function* (name: string) {
-            const sandbox = yield* Effect.scoped(RcMap.get(open, name))
-            yield* sandbox.remove
+            const box = yield* Effect.scoped(RcMap.get(open, name))
+            yield* box.remove
             yield* RcMap.invalidate(open, name)
           })
         })

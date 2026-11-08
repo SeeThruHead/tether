@@ -135,8 +135,11 @@ There is no shared package. Projects share types by installing each other's pack
   (MCP tools cannot stream), and `Endpoint.group` and `Endpoint.toolkit` derive the RPC group and the toolkit. Each
   project keeps its own copy so neither needs the other for it.
 - `tether/apps/server`: the orchestrator. `tools/server.ts` wires it; `src/JournalRepo.ts` is the Postgres-backed workflow
-  engine (Effect cluster's SingleRunner); `src/Boxes.ts` opens boxes, keeping a warm pool of two that a run renames
-  and re-admits under its own policy; `src/Steps.ts` turns commands, agent calls and API calls into journaled
+  engine (Effect cluster's SingleRunner); `src/Boxes.ts` opens boxes through the provisioner's contract only
+  (`BoxesClient`: claim, then admit the returned token to the ward with the run's policy and credentials from
+  `src/Credentials.ts`), keeping a warm pool of two that a run renames and re-admits under its own policy. With
+  `TETHER_PROVISIONER_URL` it talks to a separate provisioner; without it `tools/server.ts` serves the same handlers in
+  process. Lint keeps `@tether/sandbox` and `@tether/box` out of tether's `src/`; `src/Steps.ts` turns commands, agent calls and API calls into journaled
   activities that record their time (a command a workflow lets fail records its step as `accepted` when it exits
   non-zero, which the console shows as "failed, run carried on", never as done; every attempt of a step is its
   own row in `tether_attempts`: why it started (first, retry, or restart after its process died), its input, its
