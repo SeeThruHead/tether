@@ -1,6 +1,6 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
-import { BoxesHandlers, makeAwsProvisioner, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
+import { AttachSocket, BoxesHandlers, makeAwsProvisioner, makeDockerProvisioner, makePveProvisioner } from "@tether/box"
 import { Boxes } from "@tether/provisioner-client"
 import { SandboxError, defaultEgress } from "@tether/sandbox"
 import { Config, Effect, FileSystem, Layer, Option, String } from "effect"
@@ -104,7 +104,7 @@ const main = Layer.unwrap(
       Layer.provide(RpcSerialization.layerNdjson)
     )
 
-    return HttpRouter.serve(rpc).pipe(
+    return HttpRouter.serve(Layer.mergeAll(rpc, AttachSocket)).pipe(
       Layer.provide(BunHttpServer.layer({ port: config.port, idleTimeout: 0 })),
       Layer.provide(provisioner),
       Layer.provide(FetchHttpClient.layer)

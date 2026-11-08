@@ -21,3 +21,4 @@ export {
 export { PveLimits, PveSecretFiles, makePveProvisioner } from "./pve/PveProvisioner.ts"
 export { AwsLimits, AwsSecretFiles, makeAwsProvisioner } from "./aws/AwsProvisioner.ts"
 export { BoxesHandlers, proxyUrl } from "./BoxesHandlers.ts"
+export { AttachSocket } from "./AttachSocket.ts"

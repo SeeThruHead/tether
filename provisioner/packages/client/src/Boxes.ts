@@ -124,7 +124,8 @@ export const release = Endpoint.call("release", {
 })
 
 export const attach = Endpoint.call("attach", {
-  description: "The argv that runs a command in a box with its stdio connected, on the provisioner's host.",
+  description:
+    "The argv that runs a command in a box with its stdio connected, on the provisioner's host. From anywhere else, connect to the provisioner's attach socket instead (Bridge.relay).",
   payload: Schema.Struct({ name: BoxName, command: Schema.Array(Schema.String) }),
   success: Schema.Array(Schema.String),
   error: ProvisionerError

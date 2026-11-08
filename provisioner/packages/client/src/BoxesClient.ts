@@ -10,6 +10,7 @@ import {
   type Found,
   ProvisionerError
 } from "./Boxes.ts"
+import * as Bridge from "./Bridge.ts"
 
 type Call<A> = Effect.Effect<A, ProvisionerError>
 
@@ -48,8 +49,17 @@ export class BoxesClient extends Context.Service<
       attach: (name, command) => reached(client.attach({ name, command }))
     })
 
+  static readonly remote = (client: RpcClient.FromGroup<typeof Boxes, RpcClientError.RpcClientError>, url: string) =>
+    BoxesClient.of({
+      ...BoxesClient.fromClient(client),
+      attach: (name, command) => Effect.as(reached(client.attach({ name, command })), Bridge.argv(url, name, command))
+    })
+
   static readonly layer = (url: string) =>
-    Layer.effect(BoxesClient, Effect.map(RpcClient.make(Boxes), BoxesClient.fromClient)).pipe(
+    Layer.effect(
+      BoxesClient,
+      Effect.map(RpcClient.make(Boxes), (client) => BoxesClient.remote(client, url))
+    ).pipe(
       Layer.provide(RpcClient.layerProtocolHttp({ url })),
       Layer.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer])
     )

@@ -3,6 +3,7 @@ import { Effect, Layer, Ref } from "effect"
 import { RpcTest } from "effect/rpc"
 import { BoxName, Boxes, ProvisionerError } from "./Boxes.ts"
 import { BoxesClient } from "./BoxesClient.ts"
+import * as Bridge from "./Bridge.ts"
 
 const box = BoxName.make("tether-run")
 
@@ -71,6 +72,55 @@ describe("BoxesClient", () => {
         "rename tether-run tether-other",
         "release tether-run"
       ])
+    })
+  )
+
+  it.effect("off the provisioner's host, attaches through the relay to the provisioner's attach socket", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<string>>([])
+      const result = yield* Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(Boxes)
+        const boxes = BoxesClient.remote(client, "http://provisioner:7710/rpc")
+        const argv = yield* boxes.attach(box, ["/home/box/pi-env"])
+        const refused = yield* Effect.flip(boxes.attach(box, ["fail"]))
+        return { argv, refused }
+      }).pipe(
+        Effect.provide(
+          Boxes.toLayer(
+            Effect.succeed({
+              claim: () => Effect.die("unused"),
+              find: () => Effect.die("unused"),
+              exec: () => Effect.die("unused"),
+              upload: () => Effect.die("unused"),
+              resume: () => Effect.die("unused"),
+              seal: () => Effect.die("unused"),
+              unseal: () => Effect.die("unused"),
+              rename: () => Effect.die("unused"),
+              release: () => Effect.die("unused"),
+              attach: (input) =>
+                input.command[0] === "fail"
+                  ? Effect.fail(new ProvisionerError({ action: `attach to ${input.name}`, detail: "no such box" }))
+                  : Effect.as(
+                      Ref.update(seen, (all) => [...all, input.name]),
+                      ["docker", "exec", "-i"]
+                    )
+            })
+          )
+        ),
+        Effect.scoped
+      )
+
+      expect(result.argv).toEqual([
+        process.execPath,
+        Bridge.script,
+        "ws://provisioner:7710/attach",
+        "tether-run",
+        "/home/box/pi-env"
+      ])
+      const attached = yield* Ref.get(seen)
+
+      expect(result.refused.message).toBe("could not attach to tether-run: no such box")
+      expect(attached).toEqual(["tether-run"])
     })
   )
 

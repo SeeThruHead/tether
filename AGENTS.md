@@ -115,7 +115,7 @@ There is no shared package. Projects share types by installing each other's pack
   groups; limits pick the smallest instance type that fits (`instanceType`), stopping the box to change it.
 - `tether/packages/agent`: `Agent`, Pi Durable as an Effect service. Each agent step opens a Harness over JSONL storage keyed
   by the workflow execution, so a resumed step continues the same conversation. Tools run in the box through pi-env's
-  daemon over `docker exec -i`; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
+  daemon, started with the argv the provisioner's attach gives; model calls stay on the host. `src/pi/Pi.ts` is the promise adapter (credentials
   file, login, the `decide` tool for structured answers). `Mirror` restores a conversation's directory from S3 before a
   step on a machine that has never seen it and saves it after every step, also a failed one; `Mirror.none` keeps it
   local.
@@ -123,10 +123,15 @@ There is no shared package. Projects share types by installing each other's pack
   to use it, like an SDK. `Boxes.ts` is the contract: the spec, size and proxy (host, port and the certificate
   authority to trust) as Schemas and the calls claim, find, exec, upload, resume, seal, unseal, rename, release and
   attach. claim builds or reuses the image named by the spec's hash, starts or reattaches the box, mints its ward token
-  and points it at the proxy; the caller admits that token to its own ward. `BoxesClient` is the client over HTTP.
+  and points it at the proxy; the caller admits that token to its own ward. `BoxesClient` is the client over HTTP; its
+  attach answers with an argv that runs `tools/attach.ts`, the relay in `Bridge.ts`, which carries a command's stdio
+  over a WebSocket to the provisioner's `/attach` (the box and command in the first text frame, then stdin as binary
+  frames and a text frame for its end; back come stdout as binary frames, stderr as text and a close whose reason is
+  the exit code, 255 when the bridge itself failed).
 - `provisioner/apps/server`: the provisioner as its own process (`bun run --cwd provisioner/apps/server provisioner`,
-  port 7710). `src/BoxesHandlers.ts` serves the Boxes group on the Docker, Proxmox or AWS runtime chosen by
-  `TETHER_PROVISIONER`; `TETHER_WARD_HOST`, `TETHER_WARD_PORT` and `TETHER_WARD_GATE` say where boxes find the ward.
+  port 7710). It serves the Boxes group (`BoxesHandlers` in `@tether/box`) on the Docker, Proxmox or AWS runtime chosen
+  by `TETHER_PROVISIONER`, and `AttachSocket` on `/attach`, which runs the box's attach command on its own host and
+  pipes it to the relay; `TETHER_WARD_HOST`, `TETHER_WARD_PORT` and `TETHER_WARD_GATE` say where boxes find the ward.
 - `tether/packages/client` (`@tether/client`): tether's public client. `Runs.ts` holds the run calls the CLI makes
   (inspect, ask, label, change, review) as `Runs` and `RunTools`; `Console.ts` the console's live streams (`watchRuns`,
   `watchRun`) as `ConsoleRpcs`.
@@ -213,7 +218,9 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
 - Boxes are full VMs on boat and containers locally. Stop saves the disk and ends the machine; resume brings it back
   with a new IP, so host keys are pinned by alias, never by address. Disks are kept 14 days after a stop.
 - Agents' tools reach a box through pi-env's daemon: over SSH with `RemoteExecutionEnv` on boat, over `docker exec -i`
-  locally. The Durable worker, its storage and credentials stay on the control plane.
+  locally. With a separate provisioner the daemon's stdio goes through the provisioner's attach socket, so tether needs
+  neither Docker access nor the boxes' SSH key. The Durable worker, its storage and credentials stay on the control
+  plane.
 - Create and fork send an `Idempotency-Key`, so a lost response never starts a second billed box.
 - Boxes started by tether carry `owner=tether`; `tether box ls` shows only those unless `--all`.
 - The ward is one process for every box, not a sidecar per box. A box is told who it is by the token in its
