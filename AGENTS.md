@@ -120,7 +120,13 @@ There is no shared package. Projects share types by installing each other's pack
   step on a machine that has never seen it and saves it after every step, also a failed one; `Mirror.none` keeps it
   local.
 - `provisioner/packages/client` (`@tether/provisioner-client`): the provisioner's public client, what other apps install
-  to use it, like an SDK. It holds `Endpoint.ts` so far; the box calls come next.
+  to use it, like an SDK. `Boxes.ts` is the contract: the spec, size and proxy (host, port and the certificate
+  authority to trust) as Schemas and the calls claim, find, exec, upload, resume, seal, unseal, rename, release and
+  attach. claim builds or reuses the image named by the spec's hash, starts or reattaches the box, mints its ward token
+  and points it at the proxy; the caller admits that token to its own ward. `BoxesClient` is the client over HTTP.
+- `provisioner/apps/server`: the provisioner as its own process (`bun run --cwd provisioner/apps/server provisioner`,
+  port 7710). `src/BoxesHandlers.ts` serves the Boxes group on the Docker, Proxmox or AWS runtime chosen by
+  `TETHER_PROVISIONER`; `TETHER_WARD_HOST`, `TETHER_WARD_PORT` and `TETHER_WARD_GATE` say where boxes find the ward.
 - `tether/packages/client` (`@tether/client`): tether's public client. `Runs.ts` holds the run calls the CLI makes
   (inspect, ask, label, change, review) as `Runs` and `RunTools`; `Console.ts` the console's live streams (`watchRuns`,
   `watchRun`) as `ConsoleRpcs`.

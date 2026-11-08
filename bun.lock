@@ -34,6 +34,28 @@
         "vitest": "5.0.5",
       },
     },
+    "provisioner/apps/server": {
+      "name": "@tether/provisioner-server",
+      "dependencies": {
+        "@effect/platform-bun": "4.1.2",
+        "@tether/box": "workspace:*",
+        "@tether/provisioner-client": "workspace:*",
+        "@tether/sandbox": "workspace:*",
+        "@tether/ward": "workspace:*",
+        "effect": "4.1.2",
+      },
+      "devDependencies": {
+        "@effect/tsgo": "0.64.1",
+        "@effect/vitest": "4.1.2",
+        "@types/bun": "1.4.4",
+        "@vitest/coverage-istanbul": "5.0.5",
+        "oxfmt": "0.75.0",
+        "oxlint": "1.90.0",
+        "oxlint-tsgolint": "7.0.2005",
+        "typescript": "7.0.2",
+        "vitest": "5.0.5",
+      },
+    },
     "provisioner/packages/box": {
       "name": "@tether/box",
       "dependencies": {
@@ -1400,6 +1422,8 @@
     "@tether/lint": ["@tether/lint@workspace:tooling/lint"],
 
     "@tether/provisioner-client": ["@tether/provisioner-client@workspace:provisioner/packages/client"],
+
+    "@tether/provisioner-server": ["@tether/provisioner-server@workspace:provisioner/apps/server"],
 
     "@tether/sandbox": ["@tether/sandbox@workspace:provisioner/packages/sandbox"],
 

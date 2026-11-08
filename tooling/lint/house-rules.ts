@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
 import * as Path from "node:path"
 import { Predicate } from "effect"
 import { isPureDomainModule } from "./layout.ts"
@@ -110,8 +110,17 @@ const srcPath = (file: string): string | undefined => {
 
 const workspacePackage = /^@tether\/([^/]+)(?:\/(.+))?$/
 
+const nameIn = (dir: string): string => {
+  const manifest = `${dir}/package.json`
+  if (!existsSync(manifest)) return Path.basename(dir)
+  const name: unknown = JSON.parse(readFileSync(manifest, "utf8")).name
+  if (!Predicate.isString(name)) return Path.basename(dir)
+
+  return name.replace(/^@tether\//, "")
+}
+
 const packagesIn = (dir: string): ReadonlyArray<string> =>
-  existsSync(`${dir}/packages`) ? readdirSync(`${dir}/packages`) : []
+  existsSync(`${dir}/packages`) ? readdirSync(`${dir}/packages`).map((name) => nameIn(`${dir}/packages/${name}`)) : []
 
 const projectsBeside = (root: string): ReadonlyArray<string> => {
   const parent = Path.dirname(root)
@@ -131,7 +140,7 @@ const reachableProjects: Readonly<Record<string, ReadonlyArray<string>>> = {
 }
 
 const projectOfPackage = (root: string, name: string): string | undefined => {
-  const home = projectsBeside(root).find((dir) => existsSync(`${dir}/packages/${name}`))
+  const home = projectsBeside(root).find((dir) => packagesIn(dir).includes(name))
 
   return home === undefined ? undefined : Path.basename(home)
 }
