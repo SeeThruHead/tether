@@ -7,7 +7,7 @@ created: 2026-10-31T17:06:40Z
 type: feature
 priority: 1
 assignee: Shane Keulen
-parent: tet-p9c4
+parent: tet-fvkf
 tags: [console]
 ---
 # Web console: runs, boxes, cost and traces, Terraform Cloud-style
