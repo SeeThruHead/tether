@@ -352,6 +352,51 @@ export const Scenarios = (target: Target) =>
     ),
     HttpRouter.add(
       "POST",
+      "/scenarios/github-issue",
+      Effect.gen(function* () {
+        const input = yield* HttpServerRequest.schemaBodyJson(
+          Schema.Struct({
+            owner: Schema.String,
+            repo: Schema.String,
+            title: Schema.String,
+            body: Schema.String,
+            author: Schema.String,
+            labels: Schema.Array(Schema.String)
+          })
+        )
+        const world = yield* World
+        const number = yield* world.update((state) => {
+          const [next, counted] = nextId(state)
+          return [
+            next,
+            {
+              ...counted,
+              repos: counted.repos.map((repo) =>
+                repo.owner === input.owner && repo.name === input.repo
+                  ? {
+                      ...repo,
+                      issues: [
+                        ...(repo.issues ?? []),
+                        {
+                          number: next,
+                          title: input.title,
+                          body: input.body,
+                          author: input.author,
+                          labels: input.labels
+                        }
+                      ]
+                    }
+                  : repo
+              )
+            }
+          ]
+        })
+        yield* world.log({ service: "github", direction: "world", summary: `${input.author} opened issue #${number}` })
+        return HttpServerResponse.jsonUnsafe({ number })
+      }).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("bad request", { status: 400 })))
+    ),
+    HttpRouter.add(
+      "POST",
       "/scenarios/push",
       Effect.gen(function* () {
         const input = yield* HttpServerRequest.schemaBodyJson(

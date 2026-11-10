@@ -58,6 +58,31 @@ const OpenPull = Schema.Struct({
 
 const Created = Schema.Struct({ number: Schema.Finite, html_url: Schema.String })
 
+const IssueRow = Schema.Struct({
+  number: Schema.Finite,
+  title: Schema.String,
+  body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  user: Schema.Struct({ login: Schema.String }),
+  labels: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
+  pull_request: Schema.optionalKey(Schema.Unknown)
+})
+
+export type Issue = {
+  readonly number: number
+  readonly title: string
+  readonly body: string
+  readonly author: string
+  readonly labels: ReadonlyArray<string>
+}
+
+const issueOf = (row: typeof IssueRow.Type): Issue => ({
+  number: row.number,
+  title: row.title,
+  body: row.body ?? "",
+  author: row.user.login,
+  labels: (row.labels ?? []).map((label) => label.name)
+})
+
 const Branch = Schema.Struct({
   commit: Schema.Struct({ id: Schema.optionalKey(Schema.String), sha: Schema.optionalKey(Schema.String) })
 })
@@ -106,6 +131,7 @@ type Client = {
   comment(repo: Repo, number: number, body: string): Effect.Effect<void, ForgeError>
   closePull(repo: Repo, number: number): Effect.Effect<void, ForgeError>
   branchHead(repo: Repo, branch: string): Effect.Effect<string, ForgeError>
+  openIssues(repo: Repo): Effect.Effect<ReadonlyArray<Issue>, ForgeError>
   setStatus(repo: Repo, sha: string, status: CommitStatus): Effect.Effect<void, ForgeError>
   createIssue(
     repo: Repo,
@@ -174,6 +200,11 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
         client.execute,
         Effect.asVoid,
         Effect.mapError(failure("close the pull request"))
+      ),
+    openIssues: (repo) =>
+      Effect.map(
+        get("list open issues", `${base(repo)}/issues?state=open&per_page=50`, Schema.Array(IssueRow)),
+        (rows) => rows.filter((row) => row.pull_request === undefined).map(issueOf)
       ),
     branchHead: (repo, branch) =>
       get("read the branch", `${base(repo)}/branches/${branch}`, Branch).pipe(

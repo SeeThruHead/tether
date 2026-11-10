@@ -52,7 +52,14 @@ export const CommitStatus = Schema.Struct({
 })
 export type CommitStatus = typeof CommitStatus.Type
 
-export const RepoIssue = Schema.Struct({ number: Schema.Finite, title: Schema.String, body: Schema.String })
+export const RepoIssue = Schema.Struct({
+  number: Schema.Finite,
+  title: Schema.String,
+  body: Schema.String,
+  author: Schema.optionalKey(Schema.String),
+  labels: Schema.optionalKey(Schema.Array(Schema.String)),
+  comments: Schema.optionalKey(Schema.Array(Schema.String))
+})
 export type RepoIssue = typeof RepoIssue.Type
 
 export const Repo = Schema.Struct({

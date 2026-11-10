@@ -157,7 +157,7 @@ There is no shared package. Projects share types by installing each other's pack
   console's Steps tab and timeline drawer; a step given a `retry` policy tries again, with exponential backoff, only
   on an error flagged `retryable`, which `ForgeError` sets for dropped connections, 5xx and 429, so Label's forge
   reads retry and writes, which could repeat a comment or a pull request, never do); `src/workflows/` holds Inspect, Ask, Label, Reply, Triage, Thread, Change,
-  Review and CodexReview; `src/Watch.ts` polls Gitea for open pull requests and tells a Change or Review run about comments, merges
+  Review, CodexReview and IssueTriage; `src/Watch.ts` polls Gitea for open pull requests and tells a Change or Review run about comments, merges
   and closes on its PR; `src/Nightly.ts` starts a Review of each repo in `TETHER_REVIEW_REPOS` on `TETHER_REVIEW_CRON`
   (skipping a repo whose last review is still going); `src/Hooks.ts` takes Gitea webhooks; `src/chat/` is the Slack
   (Socket Mode) and Discord (Gateway) front door; `src/Secrets.ts` reads `TETHER_SECRETS` from Secrets Manager.
@@ -185,6 +185,14 @@ There is no shared package. Projects share types by installing each other's pack
   tether signs a JWT with WebCrypto, finds the installation and mints an installation token, cached for 50 minutes;
   `TETHER_GITHUB_API` (default `https://api.github.com`) points the GitHub forge, which local demos set to the fake
   world's `/github`.
+- GitHub issues (`src/Issues.ts`, `workflows/Issue.ts`): every minute tether lists the open issues on each repo its
+  GitHub App is installed on and starts one IssueTriage run per issue (`issue:github:owner/repo#n`). An issue opened by
+  the repo's owner, or labelled `tether`, goes to an agent in a sealed box with a shallow clone; the title and body are
+  passed as data in fixed tags. If it judges the fix trivial, tether comments under the AI label and starts a Change
+  run on the github forge whose request ends `Fixes #n`, so the pull request comes from the app (`tether-seethruhead[bot]`)
+  and closes the issue when merged; otherwise it comments why and leaves it. Anyone else's issue only gets the
+  `needs-triage` label: no agent reads it. Review comments on those pull requests do not reach the Change run yet (the
+  watcher polls Gitea only).
 - Morning summary (`src/Morning.ts`): with `TETHER_SUMMARY_CHANNEL` (`discord:<channel id>` or `slack:<channel>`), tether
   posts one message on `TETHER_SUMMARY_CRON` (default `0 8 * * *`, in `TETHER_TIME_ZONE`): the last 24 hours of runs,
   what failed with its first line, what is still going with its latest event, Codex findings with their issues, and a

@@ -39,6 +39,16 @@ export const integrationToken = Effect.fnUntraced(function* (kind: IntegrationKi
   return Option.some(minted)
 })
 
+export const appRepos = Effect.fnUntraced(function* (usedBy: string) {
+  const integrations = yield* Integrations
+  const all = yield* integrations.list
+  const found = Array.findFirst(all, (entry) => entry.integration.kind === "github-app")
+  if (Option.isNone(found)) return []
+  const inUse = yield* integrations.current(found.value.integration, usedBy)
+  const repos = yield* (yield* GitHubApps).repos(inUse.value)
+  return Array.map(repos, (repo) => ({ owner: repo.owner, repo: repo.repo }))
+})
+
 export const fromIntegrations = (
   table: Readonly<Record<SecretName, Binding>>,
   fallback: Readonly<Record<SecretName, Redacted.Redacted>>

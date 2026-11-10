@@ -31,6 +31,7 @@ import { AskLayer } from "./workflows/Ask.ts"
 import { ChangeLayer } from "./workflows/Change.ts"
 import { ReviewLayer } from "./workflows/Review.ts"
 import { CodexReviewLayer } from "./workflows/CodexReview.ts"
+import { IssueTriageLayer } from "./workflows/Issue.ts"
 import { InspectLayer } from "./workflows/Inspect.ts"
 import { LabelLayer } from "./workflows/Label.ts"
 import { ReplyLayer } from "./workflows/Reply.ts"
@@ -135,6 +136,10 @@ const codexDecision = (prompt: string) =>
 
 const decisionFor = (properties: Readonly<Record<string, unknown>>, prompt: string): unknown => {
   if (has(prompt, "undecided")) return null
+  if ("trivial" in properties)
+    return has(prompt, "typo")
+      ? { trivial: true, reason: "A one-word typo in the README." }
+      : { trivial: false, reason: "Needs a design decision about pricing." }
   if ("reason" in properties) return { labels: ["bug", "risky", "made-up"], reason: "money maths changed" }
   if ("priority" in properties)
     return {
@@ -271,7 +276,8 @@ const services = (client: Layer.Layer<HttpClient.HttpClient>) => {
     ThreadLayer,
     ChangeLayer,
     ReviewLayer,
-    CodexReviewLayer
+    CodexReviewLayer,
+    IssueTriageLayer
   ).pipe(Layer.provide(Layer.mergeAll(fakeBoxes, outside, runsRepo, fakeAgent)))
 
   return Layer.mergeAll(workflows, outside, runsRepo, fakeBoxes, fakeAgent, BunHttpPlatform.layer).pipe(

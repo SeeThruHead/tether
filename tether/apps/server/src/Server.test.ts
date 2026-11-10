@@ -6,6 +6,7 @@ import { NightlyReviews, startReviews } from "./Nightly.ts"
 import { sendSummary } from "./Morning.ts"
 import { mostWaits } from "./Steps.ts"
 import { GiteaWatch } from "./Watch.ts"
+import { IssueWatch } from "./Issues.ts"
 import { tether, tetherWith } from "./testing.fixtures.ts"
 
 type Harness = Effect.Success<typeof tether>
@@ -671,6 +672,81 @@ describe("tether against the fake world", () => {
       expect(posted).toHaveLength(1)
       expect(posted[0].thread).toBeUndefined()
       expect(posted[0].text).toMatch(/^\*\*tether, the last 24 hours\*\*\n/)
+    }).pipe(Effect.scoped)
+  )
+
+  const triageIssue = Effect.fnUntraced(function* (issue: { readonly title: string; readonly author: string }) {
+    const name = `shop-${yield* nonce}`
+    const harness = yield* tetherWith({}, [name])
+    const opened = yield* harness.world("POST", "/scenarios/github-issue", {
+      owner: "acme",
+      repo: name,
+      title: issue.title,
+      body: "Found while reading the docs.",
+      author: issue.author,
+      labels: []
+    })
+    const number = opened.json.number
+    const runs = yield* Effect.provide(
+      eventually(
+        Effect.map(harness.tether("GET", `/console/api/runs?q=${name}`), (response) => response.json),
+        (found) => Array.isArray(found) && found.some((run: { workflow: string }) => run.workflow === "IssueTriage")
+      ),
+      IssueWatch({
+        repos: Effect.succeed([{ owner: "acme", repo: name }]),
+        model: "gpt-6-luna",
+        changeModel: "gpt-6-sol",
+        console: "https://tether.example",
+        every: "200 millis",
+        checkInSeconds: 3600,
+        checkIns: 1
+      }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
+    )
+    const triaged = runs.find((run: { workflow: string }) => run.workflow === "IssueTriage")
+    const run = yield* finished(harness, triaged.id)
+    const state = (yield* harness.world("GET", "/state")).json
+    const repo = state.repos.find((found: { name: string }) => found.name === name)
+    const found = repo.issues.find((candidate: { number: number }) => candidate.number === number)
+    const prompts = yield* Ref.get(harness.recorded.prompts)
+    const all = (yield* harness.tether("GET", `/console/api/runs?q=${name}`)).json
+    return { run, issue: found, prompts, all, number, name }
+  })
+
+  it.live(
+    "turns the owner's trivial GitHub issue into a fix: a labelled note on the issue and a Change run that closes it",
+    () =>
+      Effect.gen(function* () {
+        const { run, issue, all, number, name } = yield* triageIssue({ title: "README typo: recieve", author: "acme" })
+        const change = all.find((found: { workflow: string }) => found.workflow === "Change")
+
+        expect(run.run.error).toBeNull()
+        expect(run.run.output).toContain("fixing")
+        expect(issue.comments[0]).toContain("> [!NOTE]\n> AI agent review, not yet read by Shane")
+        expect(issue.comments[0]).toContain("opening a pull request")
+        expect(change).toBeDefined()
+        expect(change.input).toContain(`Fixes #${number}`)
+        expect(change.input).toContain(`fix:issue:github:acme/${name}#${number}`)
+      }).pipe(Effect.scoped)
+  )
+
+  it.live("leaves a stranger's issue for a person: a label, no agent, no comment", () =>
+    Effect.gen(function* () {
+      const { run, issue, prompts, name } = yield* triageIssue({ title: "README typo: recieve", author: "mallory" })
+
+      expect(run.run.output).toContain("left for a person")
+      expect(issue.labels).toEqual(["needs-triage"])
+      expect(issue.comments ?? []).toEqual([])
+      expect(prompts.some((prompt) => has(name)(prompt.prompt))).toBe(false)
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("explains why the owner's non-trivial issue is left for a person", () =>
+    Effect.gen(function* () {
+      const { run, issue, all } = yield* triageIssue({ title: "Rework how discounts stack", author: "acme" })
+
+      expect(run.run.output).toContain("triaged")
+      expect(issue.comments[0]).toContain("Not a trivial fix")
+      expect(all.some((found: { workflow: string }) => found.workflow === "Change")).toBe(false)
     }).pipe(Effect.scoped)
   )
 

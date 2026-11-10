@@ -71,6 +71,18 @@ const withRepo = (state: State, owner: string, name: string, change: (repo: Repo
   repos: Array.map(state.repos, (repo) => (repo.owner === owner && repo.name === name ? change(repo) : repo))
 })
 
+const withRepoIssue = (
+  state: State,
+  owner: string,
+  name: string,
+  number: number,
+  change: (issue: RepoIssue) => RepoIssue
+): State =>
+  withRepo(state, owner, name, (repo) => ({
+    ...repo,
+    issues: Array.map(repo.issues ?? [], (issue) => (issue.number === number ? change(issue) : issue))
+  }))
+
 const orNull = (text: string): string | null => (text === "" ? null : text)
 
 const isOpen = (pull: Pull): boolean => pull.merged !== true && pull.closed !== true
@@ -99,6 +111,27 @@ const CreatePull = Schema.Struct({
 })
 
 const commits = Layer.mergeAll(
+  route(
+    "GET",
+    "/github/repos/:owner/:repo/issues",
+    Effect.gen(function* () {
+      const path = yield* HttpRouter.schemaPathParams(RepoPath)
+      const state = yield* (yield* World).state
+      return Option.match(findRepo(state, path.owner, path.repo), {
+        onNone: () => notFound(`${path.owner}/${path.repo}`),
+        onSome: (repo) =>
+          HttpServerResponse.jsonUnsafe(
+            Array.map(repo.issues ?? [], (issue) => ({
+              number: issue.number,
+              title: issue.title,
+              body: issue.body,
+              user: { login: issue.author ?? "tether[bot]" },
+              labels: Array.map(issue.labels ?? [], (name) => ({ name }))
+            }))
+          )
+      })
+    })
+  ),
   route(
     "GET",
     "/github/repos/:owner/:repo/branches/:branch",
@@ -398,10 +431,16 @@ const github = Layer.mergeAll(
       }
       yield* world.update((state) => [
         undefined,
-        withPull(state, path.owner, path.repo, path.number, (pull) => ({
-          ...pull,
-          labels: Array.dedupe([...pull.labels, ...body.labels])
-        }))
+        withRepoIssue(
+          withPull(state, path.owner, path.repo, path.number, (pull) => ({
+            ...pull,
+            labels: Array.dedupe([...pull.labels, ...body.labels])
+          })),
+          path.owner,
+          path.repo,
+          path.number,
+          (issue) => ({ ...issue, labels: Array.dedupe([...(issue.labels ?? []), ...body.labels]) })
+        )
       ])
       yield* world.log({
         service: "github",
@@ -420,10 +459,16 @@ const github = Layer.mergeAll(
       const world = yield* World
       yield* world.update((state, now) => [
         undefined,
-        withPull(state, path.owner, path.repo, path.number, (pull) => ({
-          ...pull,
-          comments: [...pull.comments, { author: "tether[bot]", body: body.body, at: now }]
-        }))
+        withRepoIssue(
+          withPull(state, path.owner, path.repo, path.number, (pull) => ({
+            ...pull,
+            comments: [...pull.comments, { author: "tether[bot]", body: body.body, at: now }]
+          })),
+          path.owner,
+          path.repo,
+          path.number,
+          (issue) => ({ ...issue, comments: [...(issue.comments ?? []), body.body] })
+        )
       ])
       yield* world.log({
         service: "github",

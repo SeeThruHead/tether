@@ -28,6 +28,7 @@ import { Forges } from "../src/Forge.ts"
 import { GitHubApps } from "../src/integrations/GitHubApp.ts"
 import type { IntegrationKind } from "../src/integrations/Integration.ts"
 import {
+  appRepos,
   bindings,
   fromIntegrations,
   integrationToken,
@@ -54,6 +55,8 @@ import { ChangeLayer } from "../src/workflows/Change.ts"
 import { ReplyLayer } from "../src/workflows/Reply.ts"
 import { ReviewLayer } from "../src/workflows/Review.ts"
 import { CodexReviewLayer } from "../src/workflows/CodexReview.ts"
+import { IssueTriageLayer } from "../src/workflows/Issue.ts"
+import { IssueWatch } from "../src/Issues.ts"
 import { ThreadLayer } from "../src/workflows/Thread.ts"
 import { TriageLayer } from "../src/workflows/Triage.ts"
 
@@ -372,7 +375,8 @@ const main = Layer.unwrap(
       ThreadLayer,
       ChangeLayer,
       ReviewLayer,
-      CodexReviewLayer
+      CodexReviewLayer,
+      IssueTriageLayer
     ).pipe(Layer.provide(Layer.mergeAll(boxes, forges, chat, jira, runs)))
 
     const listeners = ChatListeners(config.chatModel).pipe(
@@ -438,6 +442,21 @@ const main = Layer.unwrap(
       checkIns: config.checkIns
     }).pipe(Layer.provide(Layer.mergeAll(forges, runs)))
 
+    const issues = Layer.unwrap(
+      Effect.gen(function* () {
+        const context = yield* Effect.context<Integrations | GitHubApps>()
+        return IssueWatch({
+          repos: Effect.provide(appRepos("issues"), context),
+          model: config.chatModel,
+          changeModel: config.model,
+          console: config.publicUrl,
+          every: "1 minute",
+          checkInSeconds: config.reviewReminderSeconds,
+          checkIns: config.checkIns
+        })
+      })
+    ).pipe(Layer.provide(seeded), Layer.provide(Layer.mergeAll(forges, runs)))
+
     const summary = Option.match(Option.flatMap(config.summaryChannel, placeIn), {
       onNone: () => Layer.empty,
       onSome: (place) =>
@@ -450,6 +469,7 @@ const main = Layer.unwrap(
       server,
       workflows,
       watch,
+      issues,
       nightly,
       summary,
       listeners,
