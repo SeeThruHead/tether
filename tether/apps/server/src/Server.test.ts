@@ -71,6 +71,11 @@ const sign = Effect.fnUntraced(function* (body: string) {
 
 const has = (part: string) => (text: string) => String.includes(part)(text)
 
+const night =
+  (day: string) =>
+  <A extends { readonly input: string }>(runs: ReadonlyArray<A>) =>
+    runs.filter((found) => has(day)(found.input))
+
 describe("tether against the fake world", () => {
   it.live("triages a Jira issue: reproduces, fixes, labels and comments the patch", () =>
     Effect.gen(function* () {
@@ -532,6 +537,43 @@ describe("tether against the fake world", () => {
         expect(order.indexOf("unseal box 1")).toBeLessThan(order.indexOf("push 1"))
         expect(prompts.find((prompt) => has("tether ran the checks")(prompt.prompt))?.tools).toContain("read_web_page")
       }).pipe(Effect.scoped)
+  )
+
+  it.live("a new night's review closes last night's unreviewed pull request and starts its own", () =>
+    Effect.gen(function* () {
+      const name = `shop-${yield* nonce}`
+      const harness = yield* tetherWith({}, [name])
+      const nightly = {
+        repos: [{ owner: "acme", repo: name }],
+        model: "gpt-6-sol",
+        cron: "0 2 * * *",
+        timeZone: "UTC",
+        checkInSeconds: 3600,
+        checkIns: 3
+      }
+      const unfinished = Effect.provide(
+        Effect.orDie(
+          Effect.gen(function* () {
+            return yield* (yield* RunsRepo).unfinished("Review")
+          })
+        ),
+        harness.context
+      )
+      const monday = yield* nonce
+      const tuesday = yield* nonce
+      yield* Effect.provide(startReviews(nightly, monday), harness.context)
+      const first = yield* eventually(unfinished, (runs) => night(monday)(runs).length > 0)
+      const mondayId = night(monday)(first)[0]?.id ?? ""
+      yield* waiting(harness, mondayId)
+
+      yield* Effect.provide(startReviews(nightly, tuesday), harness.context)
+      const second = yield* eventually(unfinished, (runs) => night(tuesday)(runs).length > 0)
+      const pulls = (yield* harness.world("GET", `/github/repos/acme/${name}/pulls?state=all`)).json
+      const mondays = pulls.find((found: { body: string }) => has(mondayId)(found.body))
+
+      expect(night(tuesday)(second)).toHaveLength(1)
+      expect(mondays.state).toBe("closed")
+    }).pipe(Effect.scoped)
   )
 
   it.live("fails a review that stays out of tokens through every wait", () =>

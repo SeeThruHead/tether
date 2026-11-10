@@ -1,4 +1,4 @@
-import { Array, Option, Predicate } from "effect"
+import { Array, Option, Predicate, String } from "effect"
 
 export type Call = {
   readonly host: string
@@ -74,9 +74,18 @@ export const decide = <C>(policy: Policy<C>, call: Call, context: C): Verdict =>
   )
 }
 
-export const route = <C>(policy: Policy<C>, host: string): Route => {
-  if (Array.contains(policy.intercept, host)) return "intercept"
-  if (Array.contains(policy.tunnel, host)) return "tunnel"
+export const httpsPort = 443
+
+const names = (hosts: ReadonlyArray<string>, host: string, port: number): boolean => {
+  if (Array.contains(hosts, `${host}:${port}`)) return true
+  return port === httpsPort && Array.contains(hosts, host)
+}
+
+export const hostOf = (entry: string): string => String.split(":")(entry)[0] ?? entry
+
+export const route = <C>(policy: Policy<C>, host: string, port: number = httpsPort): Route => {
+  if (names(policy.intercept, host, port)) return "intercept"
+  if (names(policy.tunnel, host, port)) return "tunnel"
 
   return "refuse"
 }
@@ -91,8 +100,10 @@ export const render = (message: Message): string =>
     " "
   )
 
-export const refusal = (host: string): Message => ({
-  because: `this run may not reach ${host}.`,
+const shown = (host: string, port: number) => (port === httpsPort ? host : `${host}:${port}`)
+
+export const refusal = (host: string, port: number = httpsPort): Message => ({
+  because: `this run may not reach ${shown(host, port)}.`,
   instead: "work with the hosts the run allows, or stop and tell the user which host you needed and why.",
   notA: "network fault; retrying will not help"
 })

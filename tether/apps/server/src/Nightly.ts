@@ -1,5 +1,5 @@
-import { Array, Clock, DateTime, Effect, Layer, Schedule, Schema } from "effect"
-import type { Repo } from "./Forge.ts"
+import { Array, Clock, DateTime, Effect, Layer, Schedule, Schema, String } from "effect"
+import { Forges, type Repo } from "./Forge.ts"
 import { RunsRepo } from "./RunsRepo.ts"
 import { isReviewOf, Review, reviewRequest } from "./workflows/Review.ts"
 
@@ -14,10 +14,32 @@ export type NightlyOptions = {
 
 const RequestOf = Schema.fromJsonString(Schema.Struct({ requestId: Schema.String }))
 
-const stillGoing = Effect.fnUntraced(function* (repo: Repo) {
+const earlierReviews = Effect.fnUntraced(function* (repo: Repo, tonight: string) {
   const unfinished = yield* (yield* RunsRepo).unfinished("Review")
-  const requests = yield* Effect.forEach(unfinished, (run) => Schema.decodeEffect(RequestOf)(run.input))
-  return Array.some(requests, (input) => isReviewOf(repo, input.requestId))
+  const requests = yield* Effect.forEach(unfinished, (run) =>
+    Effect.map(Schema.decodeEffect(RequestOf)(run.input), (input) => ({ id: run.id, requestId: input.requestId }))
+  )
+  return Array.filter(requests, (run) => isReviewOf(repo, run.requestId) && run.requestId !== tonight)
+})
+
+const supersede = Effect.fnUntraced(function* (repo: Repo, runId: string) {
+  const forge = (yield* Forges).get("gitea")
+  const open = yield* forge.openPulls(repo)
+  const pulls = Array.filter(open, (pull) => String.includes(`tether run ${runId}`)(pull.body ?? ""))
+  yield* Effect.forEach(
+    pulls,
+    (pull) =>
+      Effect.andThen(
+        forge.comment(
+          repo,
+          pull.number,
+          "Superseded by tonight's architecture review, which starts from current main."
+        ),
+        forge.closePull(repo, pull.number)
+      ),
+    { discard: true }
+  )
+  yield* Effect.logInfo(`superseded review run ${runId} of ${repo.owner}/${repo.repo}`)
 })
 
 const today = Effect.fnUntraced(function* (timeZone: string) {
@@ -31,13 +53,19 @@ export const startReviews = Effect.fn("Nightly.startReviews")(function* (options
   yield* Effect.forEach(
     options.repos,
     Effect.fnUntraced(function* (repo) {
-      if (yield* stillGoing(repo))
-        return yield* Effect.logInfo(
-          `last night's review of ${repo.owner}/${repo.repo} is still going; not starting another`
-        )
+      const tonight = reviewRequest(repo, day)
+      const earlier = yield* earlierReviews(repo, tonight)
+      yield* Effect.forEach(
+        earlier,
+        (run) =>
+          supersede(repo, run.id).pipe(
+            Effect.catch((error) => Effect.logWarning(`could not supersede review run ${run.id}: ${error.message}`))
+          ),
+        { discard: true }
+      )
       yield* Review.execute(
         {
-          requestId: reviewRequest(repo, day),
+          requestId: tonight,
           forge: "gitea",
           owner: repo.owner,
           repo: repo.repo,

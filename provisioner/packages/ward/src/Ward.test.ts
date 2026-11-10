@@ -27,7 +27,7 @@ const DenialBody = Schema.fromJsonString(Schema.Struct({ message: Schema.String 
 
 const policy = Policy.make<undefined>({
   intercept: ["api.github.com", "uploads.github.com"],
-  tunnel: ["localhost", "127.0.0.1"],
+  tunnel: [],
   rules: [
     Policy.allow(Http.any(Http.reads, GitHub.query)),
     Policy.deny(GitHub.mutation("createPullRequest"), { because: "tether opens pull requests." }),
@@ -122,6 +122,24 @@ const firstDecisions = Effect.fnUntraced(function* (count: number) {
   return yield* Effect.forkScoped(Stream.runCollect(Stream.take(ward.decisions, count)))
 })
 
+const connectHead = Effect.fnUntraced(function* (admission: string, target: string, user: string) {
+  const proxy = new URL(admission)
+  const client = yield* BunSocket.makeNet({ host: "127.0.0.1", port: Number(proxy.port) })
+  const write = yield* client.writer
+  const reading = yield* Effect.forkScoped(
+    Socket.toStream(client).pipe(
+      Stream.decodeText(),
+      Stream.catch(() => Stream.empty),
+      Stream.mkString
+    )
+  )
+  yield* write.write(
+    `CONNECT ${target} HTTP/1.1\r\nProxy-Authorization: Basic ${Base64.encode(`${user}:ward`)}\r\n\r\n`
+  )
+
+  return yield* Fiber.join(reading)
+})
+
 const zero = String.repeat(40)("0")
 
 const receivePack = (ref: string) => {
@@ -131,7 +149,7 @@ const receivePack = (ref: string) => {
 }
 
 describe("Ward", () => {
-  it.live("adds nothing to a call from a box given no credentials", () =>
+  it.live("forwards no credential of the box's own from a box given no credentials", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
       const proxy = yield* ward.admit({
@@ -147,7 +165,7 @@ describe("Ward", () => {
       )(HttpClientRequest.get("https://api.github.com/user", { headers: { authorization: "token placeholder" } }))
       const [call] = yield* forwarded
 
-      expect(call?.headers["authorization"]).toBe("token placeholder")
+      expect(call?.headers["authorization"]).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
@@ -221,33 +239,46 @@ describe("Ward", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
-  it.live("refuses a host the policy does not name", () =>
+  it.live("refuses a host the policy does not name, and a named host on a port it does not name", () =>
     Effect.gen(function* () {
-      const decisions = yield* firstDecisions(1)
-      const request = yield* admitted
-      const response = yield* request(HttpClientRequest.get("https://example.com/"))
-      const decided = yield* Fiber.join(decisions)
-      const [decision] = Array.from(decided)
+      const decisions = yield* firstDecisions(2)
+      const ward = yield* Ward
+      const admission = yield* ward.admit({
+        box: "box-r",
+        token: token("refused"),
+        policy,
+        context: undefined,
+        credentials: []
+      })
+      const unnamed = yield* connectHead(admission, "example.com:443", "refused")
+      const otherPort = yield* connectHead(admission, "api.github.com:22", "refused")
+      const joined = yield* Fiber.join(decisions)
+      const decided = Array.from(joined)
 
-      expect(response.status).toBe(403)
-      expect(response.text).toContain("this run may not reach example.com")
-      expect(decision).toMatchObject({ outcome: "refused", target: "CONNECT example.com:443" })
+      expect(unnamed).toContain("403 Forbidden")
+      expect(unnamed).toContain("this run may not reach example.com.")
+      expect(otherPort).toContain("this run may not reach api.github.com:22.")
+      expect(decided).toMatchObject([
+        { outcome: "refused", target: "CONNECT example.com:443" },
+        { outcome: "refused", target: "CONNECT api.github.com:22" }
+      ])
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
   it.live("asks a box it does not know for credentials", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
-      const proxy = yield* ward.admit({
+      const admission = yield* ward.admit({
         box: "box-2",
         token: token("known"),
         policy,
         context: undefined,
         credentials: []
       })
-      const stranger = through(String.replace("known", "stranger")(proxy), ward.authority)
 
-      expect((yield* stranger(HttpClientRequest.get("https://api.github.com/user"))).status).toBe(407)
+      const reply = yield* connectHead(admission, "api.github.com:443", "stranger")
+
+      expect(reply).toContain("407")
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
@@ -275,7 +306,7 @@ describe("Ward", () => {
       const proxy = yield* ward.admit({
         box: "box-3",
         token: token("tunnel"),
-        policy,
+        policy: Policy.combine(policy, Policy.make<undefined>({ tunnel: [`localhost:${server.port}`] })),
         context: undefined,
         credentials: []
       })
@@ -287,17 +318,19 @@ describe("Ward", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
-  it.live("leaves the box's own headers on a host the ward holds no credential for, and forwards a body", () =>
+  it.live("drops the box's own credentials on a host the ward holds none for, and forwards the rest and the body", () =>
     Effect.gen(function* () {
       const request = yield* admitted
       yield* request(
-        HttpClientRequest.post("https://uploads.github.com/graphql", { headers: { authorization: "token box" } }).pipe(
-          HttpClientRequest.bodyJsonUnsafe({ query: "query { viewer { login } }" })
-        )
+        HttpClientRequest.post("https://uploads.github.com/graphql", {
+          headers: { authorization: "token box", cookie: "session=box", "x-request-id": "kept" }
+        }).pipe(HttpClientRequest.bodyJsonUnsafe({ query: "query { viewer { login } }" }))
       )
       const [call] = yield* forwarded
 
-      expect(call?.headers["authorization"]).toBe("token box")
+      expect(call?.headers["authorization"]).toBeUndefined()
+      expect(call?.headers["cookie"]).toBeUndefined()
+      expect(call?.headers["x-request-id"]).toBe("kept")
       expect(call?.body._tag).toBe("Uint8Array")
       expect(call?.body._tag === "Uint8Array" ? call.body.contentType : "").toBe("application/json")
     }).pipe(Effect.scoped, Effect.provide(testLayer))
@@ -340,7 +373,7 @@ describe("Ward", () => {
       const admission = yield* ward.admit({
         box: "box-4",
         token: token("raw"),
-        policy,
+        policy: Policy.combine(policy, Policy.make<undefined>({ tunnel: [`127.0.0.1:${echo.port}`] })),
         context: undefined,
         credentials: []
       })

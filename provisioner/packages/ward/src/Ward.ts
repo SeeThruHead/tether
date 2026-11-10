@@ -25,7 +25,7 @@ import * as Certificates from "./Certificates.ts"
 import * as Connect from "./Connect.ts"
 import * as Exchange from "./Exchange.ts"
 import type { Token } from "./Token.ts"
-import { type Call, type Policy, type Route, type Verdict, decide, refusal, render, route } from "./Policy.ts"
+import { type Call, type Policy, type Route, type Verdict, decide, hostOf, refusal, render, route } from "./Policy.ts"
 
 export type Credential = {
   readonly hosts: ReadonlyArray<string>
@@ -57,7 +57,7 @@ export class WardError extends Schema.TaggedError<WardError, { readonly brand: u
 type Gate = {
   readonly box: string
   readonly port: number
-  readonly route: (host: string) => Route
+  readonly route: (host: string, port: number) => Route
   readonly judge: (call: Call) => Verdict
   readonly credential: (host: string) => Option.Option<Redacted.Redacted>
 }
@@ -188,11 +188,11 @@ export class Ward extends Context.Service<
             if (Option.isNone(gate)) return yield* write.write(Connect.challenge)
 
             const { host, port } = request.value
-            const choice = gate.value.route(host)
+            const choice = gate.value.route(host, port)
             const target = `CONNECT ${host}:${port}`
 
             if (choice === "refuse") {
-              const message = render(refusal(host))
+              const message = render(refusal(host, port))
               yield* record({ box: gate.value.box, outcome: "refused", target, message: Option.some(message) })
               return yield* write.write(Connect.response("403 Forbidden", message))
             }
@@ -224,13 +224,13 @@ export class Ward extends Context.Service<
           }) {
             const leaf = yield* Certificates.leaf(options.directory, admission.box, [
               internalName,
-              ...admission.policy.intercept
+              ...Array.map(admission.policy.intercept, hostOf)
             ]).pipe(Effect.provide(services))
             const http = yield* BunHttpServer.make({ port: 0, hostname: "127.0.0.1", tls: leaf })
             const gate: Gate = {
               box: admission.box,
               port: yield* portOf(http.address),
-              route: (host) => route(admission.policy, host),
+              route: (host, port) => route(admission.policy, host, port),
               judge: (call) => decide(admission.policy, call, admission.context),
               credential: (host) =>
                 Option.map(

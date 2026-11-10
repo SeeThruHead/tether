@@ -91,6 +91,7 @@ type Client = {
   labels(repo: Repo): Effect.Effect<ReadonlyArray<typeof Label.Type>, ForgeError>
   addLabels(repo: Repo, number: number, labels: ReadonlyArray<typeof Label.Type>): Effect.Effect<void, ForgeError>
   comment(repo: Repo, number: number, body: string): Effect.Effect<void, ForgeError>
+  closePull(repo: Repo, number: number): Effect.Effect<void, ForgeError>
   openPulls(repo: Repo): Effect.Effect<ReadonlyArray<typeof OpenPull.Type>, ForgeError>
   closedPulls(repo: Repo): Effect.Effect<ReadonlyArray<typeof OpenPull.Type>, ForgeError>
   createPull(
@@ -144,6 +145,13 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
         labels: kind === "gitea" ? labels.map((label) => label.id) : labels.map((label) => label.name)
       }),
     comment: (repo, number, body) => post("comment", `${base(repo)}/issues/${number}/comments`, { body }),
+    closePull: (repo, number) =>
+      HttpClientRequest.patch(`${base(repo)}/pulls/${number}`).pipe(
+        HttpClientRequest.bodyJsonUnsafe({ state: "closed" }),
+        client.execute,
+        Effect.asVoid,
+        Effect.mapError(failure("close the pull request"))
+      ),
     openPulls: (repo) =>
       get("list open pull requests", `${base(repo)}/pulls?state=open&limit=50`, Schema.Array(OpenPull)),
     closedPulls: (repo) =>

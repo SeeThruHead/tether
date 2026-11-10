@@ -9,7 +9,8 @@
     "format:check": "oxfmt --check",
     "test": "bun --bun vitest run --passWithNoTests",
     "server": "bun tools/server.ts",
-    "aws-e2e": "bun tools/aws-e2e.ts"
+    "aws-e2e": "bun tools/aws-e2e.ts",
+    "escape-e2e": "bun tools/escape.ts"
   },
   "dependencies": {
     "@aws-sdk/client-rds": "3.1164.0",

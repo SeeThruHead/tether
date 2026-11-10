@@ -91,17 +91,18 @@ describe("DockerRuntime", () => {
         Layer.build(makeDockerRuntime("/nonexistent/docker").pipe(Layer.provide(BunServices.layer)))
       )
 
-      expect(error.action).toBe("run /nonexistent/docker network")
+      expect(error.action).toBe("run /nonexistent/docker container")
     }).pipe(Effect.scoped)
   )
 
   it.live(
-    "keeps boxes on a network whose only way out is the gate to the ward, and does not reattach a box from elsewhere",
+    "gives each box its own network whose only way out is the gate to the ward, and does not reattach a box from elsewhere",
     () =>
       Effect.gen(function* () {
         const runtime = yield* Runtime
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const box = SandboxName.make("tether-egress-test")
+        const neighbour = SandboxName.make("tether-egress-neighbour")
         const stray = SandboxName.make("tether-egress-stray")
         const spec = Spec.from("debian:13-slim")
         yield* runtime.image(spec, "tether-egress:test")
@@ -116,6 +117,13 @@ describe("DockerRuntime", () => {
         const internet = yield* probe("1.1.1.1/443")
         const named = yield* probe("example.com/443")
         const gate = yield* probe("tether-gate-test/7799")
+        yield* runtime.start({
+          name: neighbour,
+          image: "tether-egress:test",
+          token: token("n"),
+          proxy: "http://n:ward@tether-gate-test:7799"
+        })
+        const seen = yield* runtime.exec(box, `getent hosts ${neighbour} || echo unseen`)
         yield* runtime.remove(stray)
         yield* spawner.exitCode(
           ChildProcess.make("docker", [
@@ -140,13 +148,26 @@ describe("DockerRuntime", () => {
         const strayFound = yield* runtime.find(stray)
         const boxFound = yield* runtime.find(box)
         yield* runtime.remove(stray)
+        yield* runtime.remove(neighbour)
         yield* runtime.remove(box)
+        const networks = yield* spawner.string(
+          ChildProcess.make("docker", [
+            "network",
+            "ls",
+            "--filter",
+            "name=^tether-boxes-test-",
+            "--format",
+            "{{.Name}}"
+          ])
+        )
         yield* spawner.exitCode(ChildProcess.make("docker", ["rm", "-f", "tether-gate-test"]))
         yield* spawner.exitCode(ChildProcess.make("docker", ["network", "rm", "tether-boxes-test"]))
 
         expect(String.trim(internet.stdout)).toBe("closed")
         expect(String.trim(named.stdout)).toBe("closed")
         expect(String.trim(gate.stdout)).toBe("open")
+        expect(String.trim(seen.stdout)).toBe("unseen")
+        expect(String.trim(networks)).toBe("")
         expect(String.trim(sealedGate.stdout)).toBe("closed")
         expect(Option.isSome(sealedFound)).toBe(true)
         expect(String.trim(unsealedGate.stdout)).toBe("open")

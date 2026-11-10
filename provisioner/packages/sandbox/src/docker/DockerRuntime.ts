@@ -30,6 +30,8 @@ export const boxUser = 10100
 
 export const boxHome = "/home/box"
 
+export const boxProcesses = 2048
+
 const hardened: ReadonlyArray<string> = [
   "--user",
   `${boxUser}:${boxUser}`,
@@ -38,6 +40,8 @@ const hardened: ReadonlyArray<string> = [
   "--security-opt",
   "no-new-privileges",
   "--read-only",
+  "--pids-limit",
+  `${boxProcesses}`,
   "--tmpfs",
   "/tmp:rw,exec,nosuid,nodev,size=1g",
   "--tmpfs",
@@ -88,11 +92,15 @@ const inspectFormat =
 
 const Inspected = Schema.Tuple([Schema.String, Token, Schema.Literals(["true", "false"]), Schema.String])
 
-const parseFound = (line: string, network: string) =>
+export const boxNetwork = (egress: Egress, token: Token) => `${egress.network}-${String.slice(0, 12)(token)}`
+
+const parseFound = (line: string, egress: Egress) =>
   Option.flatMap(
     Schema.decodeUnknownOption(Inspected)(String.split("|")(String.trim(line))),
     ([image, token, running, networks]) =>
-      onBoxNetwork(networks, network) ? Option.some({ image, token, running: running === "true" }) : Option.none()
+      onBoxNetwork(networks, boxNetwork(egress, token))
+        ? Option.some({ image, token, running: running === "true" })
+        : Option.none()
   )
 
 const onBoxNetwork = (networks: string, network: string) =>
@@ -154,14 +162,43 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
       const docker = yield* cli(binary)
       const classic = yield* cli(binary, { DOCKER_BUILDKIT: "0" })
 
-      const ensureNetwork = Effect.fn("DockerRuntime.ensureNetwork")(function* () {
-        const found = yield* docker(["network", "inspect", egress.network], Option.none())
-        if (found.exitCode === 0) return
-        const created = yield* docker(["network", "create", "--internal", egress.network], Option.none())
-        yield* succeed(`create the box network ${egress.network}`, created)
+      const boxNetworks = Effect.fn("DockerRuntime.boxNetworks")(function* () {
+        const listed = yield* docker(
+          ["network", "ls", "--filter", `name=^${egress.network}-`, "--format", "{{.Name}}"],
+          Option.none()
+        )
+        yield* succeed("list the box networks", listed)
+        return Array.filter(String.split("\n")(String.trim(listed.stdout)), String.isNonEmpty)
       })
 
-      const startGate = Effect.fn("DockerRuntime.startGate")(function* () {
+      const connectGate = Effect.fn("DockerRuntime.connectGate")(function* (network: string) {
+        const connected = yield* docker(["network", "connect", network, egress.gate], Option.none())
+        if (already(connected, "already exists")) return
+        yield* succeed(`connect ${egress.gate} to ${network}`, connected)
+      })
+
+      const ensureBoxNetwork = Effect.fn("DockerRuntime.ensureBoxNetwork")(function* (network: string) {
+        const found = yield* docker(["network", "inspect", network], Option.none())
+        if (found.exitCode !== 0) {
+          const created = yield* docker(["network", "create", "--internal", network], Option.none())
+          yield* succeed(`create the box network ${network}`, created)
+        }
+        yield* connectGate(network)
+      })
+
+      const networkOf = Effect.fn("DockerRuntime.networkOf")(function* (name: SandboxName, action: string) {
+        const labelled = yield* docker(
+          ["container", "inspect", "-f", '{{index .Config.Labels "tether.token"}}', name],
+          Option.none()
+        )
+        yield* succeed(action, labelled)
+        const token = yield* Schema.decodeEffect(Token)(String.trim(labelled.stdout)).pipe(
+          Effect.mapError((error) => new SandboxError({ action, detail: error.message }))
+        )
+        return boxNetwork(egress, token)
+      })
+
+      const startGate = Effect.fn("DockerRuntime.startGate")(function* (networks: ReadonlyArray<string>) {
         yield* docker(["rm", "-f", egress.gate], Option.none())
         const started = yield* docker(
           [
@@ -189,8 +226,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
           Option.none()
         )
         yield* succeed(`start the ward gate ${egress.gate}`, started)
-        const connected = yield* docker(["network", "connect", egress.network, egress.gate], Option.none())
-        yield* succeed(`connect ${egress.gate} to ${egress.network}`, connected)
+        yield* Effect.forEach(networks, connectGate, { discard: true })
       })
 
       const ensureGate = Effect.fn("DockerRuntime.ensureGate")(function* () {
@@ -199,10 +235,10 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
           Option.none()
         )
         if (found.exitCode === 0 && String.trim(found.stdout) === `${gateLabel(egress)}|true`) return
-        yield* startGate()
+        const networks = yield* boxNetworks()
+        yield* startGate(networks)
       })
 
-      yield* ensureNetwork()
       yield* ensureGate()
 
       const image = Effect.fn("DockerRuntime.image")(function* (spec: Spec, tag: string) {
@@ -218,7 +254,20 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
       const find = Effect.fn("DockerRuntime.find")(function* (name: SandboxName) {
         const result = yield* docker(["container", "inspect", "-f", inspectFormat, name], Option.none())
 
-        return result.exitCode === 0 ? parseFound(result.stdout, egress.network) : Option.none()
+        return result.exitCode === 0 ? parseFound(result.stdout, egress) : Option.none()
+      })
+
+      const remove = Effect.fn("DockerRuntime.remove")(function* (name: SandboxName) {
+        const network = yield* Effect.option(networkOf(name, `find ${name}'s network`))
+        yield* docker(["rm", "-f", "-v", name], Option.none())
+        yield* Option.match(network, {
+          onNone: () => Effect.void,
+          onSome: (found) =>
+            Effect.andThen(
+              docker(["network", "disconnect", "-f", found, egress.gate], Option.none()),
+              docker(["network", "rm", found], Option.none())
+            )
+        })
       })
 
       const start = Effect.fn("DockerRuntime.start")(function* (box: {
@@ -227,7 +276,9 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
         readonly token: Token
         readonly proxy: string
       }) {
-        yield* docker(["rm", "-f", "-v", box.name], Option.none())
+        yield* remove(box.name)
+        const network = boxNetwork(egress, box.token)
+        yield* ensureBoxNetwork(network)
         const result = yield* docker(
           [
             "run",
@@ -241,7 +292,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
             "--label",
             `tether.token=${box.token}`,
             "--network",
-            egress.network,
+            network,
             ...hardened,
             ...proxyEnv(box.proxy),
             "-e",
@@ -263,10 +314,6 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
         return yield* docker(["exec", name, "bash", "-c", command], Option.none())
       })
 
-      const remove = Effect.fn("DockerRuntime.remove")(function* (name: SandboxName) {
-        yield* docker(["rm", "-f", "-v", name], Option.none())
-      })
-
       const upload = Effect.fn("DockerRuntime.upload")(function* (name: SandboxName, from: string, to: string) {
         const copied = yield* docker(["cp", from, `${name}:${to}`], Option.none())
         yield* succeed(`copy ${from} into ${name}`, copied)
@@ -278,13 +325,15 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
       })
 
       const seal = Effect.fn("DockerRuntime.seal")(function* (name: SandboxName) {
-        const result = yield* docker(["network", "disconnect", egress.network, name], Option.none())
+        const network = yield* networkOf(name, `take ${name} off the network`)
+        const result = yield* docker(["network", "disconnect", network, name], Option.none())
         if (already(result, "is not connected")) return
         yield* succeed(`take ${name} off the network`, result)
       })
 
       const unseal = Effect.fn("DockerRuntime.unseal")(function* (name: SandboxName) {
-        const result = yield* docker(["network", "connect", egress.network, name], Option.none())
+        const network = yield* networkOf(name, `put ${name} back on the network`)
+        const result = yield* docker(["network", "connect", network, name], Option.none())
         if (already(result, "already exists")) return
         yield* succeed(`put ${name} back on the network`, result)
       })

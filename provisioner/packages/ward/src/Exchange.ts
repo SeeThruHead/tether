@@ -7,6 +7,8 @@ const notForwarded = [
   "host",
   "connection",
   "proxy-authorization",
+  "authorization",
+  "cookie",
   "content-length",
   "accept-encoding",
   "transfer-encoding"

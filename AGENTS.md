@@ -21,6 +21,11 @@ directly.
   Docker containers, security groups are enforced). `aws-e2e` checks the whole path: journal on RDS with its address in
   Secrets Manager, an EC2 box behind the ward, Pi's conversation in S3 across a box stop and resume, teardown.
   `docs/aws.md` has the design, the real-account setup and the costs.
+- `bun run --cwd tether/apps/server escape-e2e`: opens two real boxes on Docker behind a real ward with a run's policy
+  and fake credentials, checks a run can still install from npm, download from bun.sh and read GitHub, then tries
+  everything a hostile agent would (direct internet, DNS, the host, the provisioner, metadata, the other box, root,
+  writes outside its directories, credentials, unlisted hosts and ports, mutations and uploads, forged tokens, thousands
+  of processes, more memory than its limit) and fails if any gets through. Needs Docker.
 
 Hooks: pre-commit runs typecheck, lint and format check on affected projects; commit-msg rejects AI attribution;
 pre-push runs the affected tests.
@@ -228,12 +233,18 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   pool, gets the same one.
 - Boxes hold no credentials unless a box asks for one with `Box.secret`, and tether's own boxes do not. The ward adds
   credentials on the way out, and only those the box's egress injects (`Egress.inject`): each admission carries its
-  own, so a pooled box or one whose egress injects none gets none. Boxes and egresses name secrets (`SecretName`); the
-  server's `Credentials` layer holds the values.
-- A box cannot skip the ward. Boxes live on an internal Docker network (`tether-boxes`) with no route out; the only
-  other thing on it is the gate (`tether-gate`, socat), which forwards the ward's port and nothing else to the ward on
-  the host. Boxes have no DNS for the outside world; they name hosts in their CONNECT and the ward resolves them. A box
-  found on any other network is not reattached, so it is recreated on this one.
+  own, so a pooled box or one whose egress injects none gets none. A box's own `Authorization` and `Cookie` headers are
+  never forwarded, so code in a box cannot bring a credential of its own either. Boxes and egresses name secrets
+  (`SecretName`); the server's `Credentials` layer holds the values.
+- A box cannot skip the ward or reach another box. Each box has its own internal Docker network
+  (`tether-boxes-<token>`, named by its ward token so it survives the rename out of the pool) with no route out; the
+  only other thing on it is the gate (`tether-gate`, socat), which forwards the ward's port and nothing else to the
+  ward on the host. Boxes have no DNS for the outside world; they name hosts in their CONNECT and the ward resolves
+  them. The ward takes a CONNECT only to port 443 of a host the policy names, or to a `host:port` it names exactly. A
+  box found on any other network is not reattached, so it is recreated on its own.
+- Package hosts (npm, bun.sh, ghcr.io) are decrypted like GitHub and Gitea, not tunnelled, so a run may only read from
+  them: an upload to a registry, which would carry data out under someone else's account, is refused like any other
+  write.
 - A workflow can seal its box: `sealBox` takes it off every network (`docker network disconnect`) for the agent step and
   `unsealBox` puts it back for the deterministic steps after. Review does this: it installs and checks with the ward,
   then the agent works with no network at all. A sealed agent can still read docs through `read_web_page`, a Pi tool
@@ -248,7 +259,7 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   BuildKit's `/grpc` stream does not pass through the proxy and buildx would fall back to a privileged builder
   container.
 - Docker boxes are not root. Every box image ends with a `box` user (uid and gid 10100, which own nothing on the host) owning `/work`
-  and `/home/box`; a box runs as 10100:10100 with no capabilities, `no-new-privileges` and a read-only root filesystem, and only `/work` and
+  and `/home/box`; a box runs as 10100:10100 with no capabilities, `no-new-privileges`, a read-only root filesystem and at most 2048 processes, and only `/work` and
   `/home/box` (volumes that last as long as the box), `/tmp` and `/run/secrets` (tmpfs) are writable. Tools are baked
   into the image by its spec; nothing in a run can install system packages, and there is no sudo. The agent's daemon
   is copied to `/home/box/pi-env`. The gate runs as nobody with no capabilities and a read-only filesystem.
@@ -261,7 +272,7 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
 ## Not done yet
 
 More network levels (internal: only named services; watched: an agent approves unusual calls) and an outbox for actions the agent asks for. Box
-tokens that live only while a box is awake. Boxes on the box network can still reach each other. Disk limits on boxes,
+tokens that live only while a box is awake. Pushes are limited to the run's own branch name but not to its repo. Disk limits on boxes,
 and read-only paths in the Docker provisioner. Boat as a sandbox runtime. Proxmox and EC2 boxes do not pin SSH host keys yet. The AWS
 runtime has only run against Floci, never a real account (IAM, real AMI bakes, spot interruptions). Messages on allowed calls
 (through the agent's conversation, not the response). Tests for the server, agent and api packages (coverage is below

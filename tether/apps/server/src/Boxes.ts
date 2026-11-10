@@ -27,6 +27,7 @@ const pushRules = Policy.make<Run>({
 export const runSpec = pipe(
   Spec.from("debian:13-slim"),
   Spec.install("bash", "curl", "git", "unzip", "ripgrep", "jq"),
+  Spec.env("PROTO_OFFLINE", "0"),
   Spec.setup("curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash"),
   Spec.setup("git config --system user.name tether && git config --system user.email tether-bot@sthloc.vip")
 )
@@ -37,13 +38,14 @@ export const secrets = {
   gitea: SecretName.make("gitea")
 }
 
+export const packageHosts = ["registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"]
+
 export const runPolicy = Policy.combine<Run>(
   Policy.make<Run>({
-    intercept: [...GitHub.hosts, giteaHost],
+    intercept: [...GitHub.hosts, giteaHost, ...packageHosts],
     rules: [Policy.allow(Http.any(Http.reads, GitHub.query, Git.fetches))]
   }),
-  pushRules,
-  Policy.make<Run>({ tunnel: ["registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"] })
+  pushRules
 )
 
 export const injections: ReadonlyArray<{ readonly hosts: ReadonlyArray<string>; readonly secret: SecretName }> = [

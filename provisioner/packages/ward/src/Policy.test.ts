@@ -77,6 +77,18 @@ describe("route", () => {
     expect(route(policy, host)).toBe(expected)
   })
 
+  it("allows a listed host on 443 only, and another port only when the policy names that port", () => {
+    const ported = make<undefined>({ intercept: ["api.github.com"], tunnel: ["localhost:8443"] })
+
+    expect([
+      route(ported, "api.github.com", 443),
+      route(ported, "api.github.com", 22),
+      route(ported, "localhost", 8443),
+      route(ported, "localhost", 443)
+    ]).toEqual(["intercept", "refuse", "tunnel", "refuse"])
+    expect(refusal("api.github.com", 22).because).toBe("this run may not reach api.github.com:22.")
+  })
+
   it("keeps each host once when policies overlap", () => {
     expect(combine(reads, reads).intercept).toEqual(["api.github.com"])
   })

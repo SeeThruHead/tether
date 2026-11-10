@@ -340,7 +340,7 @@ const main = Layer.unwrap(
       timeZone: config.timeZone,
       checkInSeconds: config.reviewReminderSeconds,
       checkIns: config.checkIns
-    }).pipe(Layer.provide(runs))
+    }).pipe(Layer.provide(Layer.mergeAll(forges, runs)))
 
     return Layer.mergeAll(server, workflows, watch, nightly, listeners, logDecisions.pipe(Layer.provide(boxes))).pipe(
       Layer.provideMerge(journal),
