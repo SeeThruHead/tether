@@ -1,0 +1,155 @@
+import { Context, Effect, Layer, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import {
+  Credential,
+  type CredentialId,
+  Integration,
+  type IntegrationId,
+  type IntegrationKind,
+  IntegrationsError,
+  type Source
+} from "./Integration.ts"
+
+const IntegrationRow = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.String,
+  name: Schema.String,
+  settings: Schema.Record(Schema.String, Schema.Json),
+  created_at: Schema.Date
+})
+
+const CredentialRow = Schema.Struct({
+  id: Schema.String,
+  integration_id: Schema.String,
+  label: Schema.String,
+  sealed: Schema.NullOr(Schema.String),
+  reference: Schema.NullOr(Schema.String),
+  created_at: Schema.Date,
+  expires_at: Schema.NullOr(Schema.Date),
+  last_used_at: Schema.NullOr(Schema.Date),
+  last_used_by: Schema.NullOr(Schema.String)
+})
+
+const integrationOf = (row: typeof IntegrationRow.Type) =>
+  Schema.decodeUnknownEffect(Integration)({
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    settings: row.settings,
+    createdAt: row.created_at
+  })
+
+const sourceOf = (row: typeof CredentialRow.Type) =>
+  row.sealed === null ? { _tag: "Reference", reference: row.reference ?? "" } : { _tag: "Value", sealed: row.sealed }
+
+const credentialOf = (row: typeof CredentialRow.Type) =>
+  Schema.decodeUnknownEffect(Credential)({
+    id: row.id,
+    integration: row.integration_id,
+    label: row.label,
+    source: sourceOf(row),
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    lastUsedAt: row.last_used_at,
+    lastUsedBy: row.last_used_by
+  })
+
+const decodeIntegrations = (rows: unknown) =>
+  Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(IntegrationRow))(rows), Effect.forEach(integrationOf))
+
+const decodeCredentials = (rows: unknown) =>
+  Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(CredentialRow))(rows), Effect.forEach(credentialOf))
+
+const failure = (action: string) => (error: { readonly message: string }) =>
+  new IntegrationsError({ action, detail: error.message })
+
+const integrationColumns = "id, kind, name, settings, created_at"
+
+const credentialColumns =
+  "id, integration_id, label, sealed, reference, created_at, expires_at, last_used_at, last_used_by"
+
+export class IntegrationsRepo extends Context.Service<
+  IntegrationsRepo,
+  {
+    create(integration: {
+      readonly id: IntegrationId
+      readonly kind: IntegrationKind
+      readonly name: string
+      readonly settings: Readonly<Record<string, Schema.Json>>
+    }): Effect.Effect<void, IntegrationsError>
+    list: Effect.Effect<ReadonlyArray<Integration>, IntegrationsError>
+    addCredential(credential: {
+      readonly id: CredentialId
+      readonly integration: IntegrationId
+      readonly label: string
+      readonly source: Source
+      readonly expiresAt: Date | null
+    }): Effect.Effect<void, IntegrationsError>
+    credentials(integration: IntegrationId): Effect.Effect<ReadonlyArray<Credential>, IntegrationsError>
+    expire(credential: CredentialId, at: Date): Effect.Effect<void, IntegrationsError>
+    used(credential: CredentialId, by: string): Effect.Effect<void, IntegrationsError>
+  }
+>()("tether/server/IntegrationsRepo") {
+  static readonly layer = Layer.effect(
+    IntegrationsRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+
+      yield* sql`create table if not exists tether_integrations (
+        id text primary key,
+        kind text not null,
+        name text not null,
+        settings jsonb not null default '{}'::jsonb,
+        created_at timestamptz not null default now(),
+        unique (kind, name)
+      )`
+      yield* sql`create table if not exists tether_credentials (
+        id text primary key,
+        integration_id text not null references tether_integrations(id) on delete cascade,
+        label text not null,
+        sealed text,
+        reference text,
+        created_at timestamptz not null default clock_timestamp(),
+        expires_at timestamptz,
+        last_used_at timestamptz,
+        last_used_by text,
+        check ((sealed is null) <> (reference is null))
+      )`
+
+      return IntegrationsRepo.of({
+        create: (integration) =>
+          sql`insert into tether_integrations (id, kind, name, settings)
+              values (${integration.id}, ${integration.kind}, ${integration.name}, ${JSON.stringify(integration.settings)}::jsonb)`.pipe(
+            Effect.asVoid,
+            Effect.mapError(failure(`add the ${integration.kind} integration ${integration.name}`))
+          ),
+        list: sql
+          .unsafe(`select ${integrationColumns} from tether_integrations order by kind, name`)
+          .pipe(Effect.flatMap(decodeIntegrations), Effect.mapError(failure("list integrations"))),
+        addCredential: (credential) =>
+          sql`insert into tether_credentials (id, integration_id, label, sealed, reference, expires_at)
+              values (${credential.id}, ${credential.integration}, ${credential.label},
+                      ${credential.source._tag === "Value" ? credential.source.sealed : null},
+                      ${credential.source._tag === "Reference" ? credential.source.reference : null},
+                      ${credential.expiresAt})`.pipe(Effect.asVoid, Effect.mapError(failure("add a credential"))),
+        credentials: (integration) =>
+          sql
+            .unsafe(
+              `select ${credentialColumns} from tether_credentials where integration_id = $1 order by created_at desc`,
+              [integration]
+            )
+            .pipe(Effect.flatMap(decodeCredentials), Effect.mapError(failure("list credentials"))),
+        expire: (credential, at) =>
+          sql`update tether_credentials set expires_at = ${at} where id = ${credential}`.pipe(
+            Effect.asVoid,
+            Effect.mapError(failure("set a credential's expiry"))
+          ),
+        used: (credential, by) =>
+          sql`update tether_credentials set last_used_at = now(), last_used_by = ${by} where id = ${credential}`.pipe(
+            Effect.asVoid,
+            Effect.mapError(failure("record a credential's use"))
+          )
+      })
+    })
+  )
+}
