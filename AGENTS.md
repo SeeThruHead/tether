@@ -156,8 +156,8 @@ There is no shared package. Projects share types by installing each other's pack
   output or its full failure from `Failure.ts` (tag, kind, detail, stack), and the boot that ran it, listed in the
   console's Steps tab and timeline drawer; a step given a `retry` policy tries again, with exponential backoff, only
   on an error flagged `retryable`, which `ForgeError` sets for dropped connections, 5xx and 429, so Label's forge
-  reads retry and writes, which could repeat a comment or a pull request, never do); `src/workflows/` holds Inspect, Ask, Label, Reply, Triage, Thread, Change and
-  Review; `src/Watch.ts` polls Gitea for open pull requests and tells a Change or Review run about comments, merges
+  reads retry and writes, which could repeat a comment or a pull request, never do); `src/workflows/` holds Inspect, Ask, Label, Reply, Triage, Thread, Change,
+  Review and CodexReview; `src/Watch.ts` polls Gitea for open pull requests and tells a Change or Review run about comments, merges
   and closes on its PR; `src/Nightly.ts` starts a Review of each repo in `TETHER_REVIEW_REPOS` on `TETHER_REVIEW_CRON`
   (skipping a repo whose last review is still going); `src/Hooks.ts` takes Gitea webhooks; `src/chat/` is the Slack
   (Socket Mode) and Discord (Gateway) front door; `src/Secrets.ts` reads `TETHER_SECRETS` from Secrets Manager.
@@ -165,6 +165,14 @@ There is no shared package. Projects share types by installing each other's pack
   for) on a ChatGPT usage limit or a rate limit, and `think` in `Steps.ts` sleeps on a durable clock, then sends "carry
   on" into the same Pi conversation under a new request id, up to 40 times. The waits show as `out of tokens` and
   `waiting` events on the run.
+- CodexReview: every new head of main in `TETHER_CODEX_REPOS` is reviewed against Shane's Engineering Codex
+  (`TETHER_CODEX_SOURCE`, `owner/repo@ref`, default `sth/engineering-codex@draft`) on `TETHER_CODEX_MODEL`. The watcher
+  starts one run per commit (`codex:owner/repo@sha`, reviewing from the last head it saw, or the commit's parent after a
+  restart). The run marks a `codex` commit status pending, clones the repo and the Codex into a box, writes the diff as
+  one patch per file without lock files, seals the box, and an agent returns findings that each cite a rule ID and
+  MUST or SHOULD. A deterministic step sets the status (failure only on a MUST, its target the run in the console at
+  `TETHER_PUBLIC_URL`) and, when anything was found, opens one issue from tether-bot with the AI label (at most five
+  SHOULD notes). A clean commit gets a green check and nothing else.
 - Review (`tether run review`, nightly in the homelab): clone, install, typecheck and lint, fast tests, then an agent on
   `gpt-6-astra` reviews the architecture against the repo's AGENTS.md, writes `docs/reviews/architecture-<date>.md`,
   fixes what is small and safe, and opens a PR; from there it is Change's loop (comments start new rounds, a merge or

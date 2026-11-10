@@ -350,6 +350,27 @@ export const Scenarios = (target: Target) =>
         return HttpServerResponse.text("merged")
       }).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("bad request", { status: 400 })))
     ),
+    HttpRouter.add(
+      "POST",
+      "/scenarios/push",
+      Effect.gen(function* () {
+        const input = yield* HttpServerRequest.schemaBodyJson(
+          Schema.Struct({ owner: Schema.String, repo: Schema.String, sha: Schema.String })
+        )
+        const world = yield* World
+        yield* world.update((state) => [
+          undefined,
+          {
+            ...state,
+            repos: state.repos.map((repo) =>
+              repo.owner === input.owner && repo.name === input.repo ? { ...repo, head: input.sha } : repo
+            )
+          }
+        ])
+        yield* world.log({ service: "github", direction: "world", summary: `alice pushed ${input.sha} to main` })
+        return HttpServerResponse.text("pushed")
+      }).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("bad request", { status: 400 })))
+    ),
     HttpRouter.add("POST", "/scenarios/slack-mention", chatMessage(target, "slack", false)),
     HttpRouter.add("POST", "/scenarios/slack-reply", chatMessage(target, "slack", true)),
     HttpRouter.add("POST", "/scenarios/discord-mention", chatMessage(target, "discord", false)),

@@ -1,7 +1,20 @@
 import { Agent, AgentError, type Answer, OutOfTokens } from "@tether/agent"
 import { BoxName } from "@tether/provisioner-client"
 import { initialState, routes as worldRoutes, State, World } from "@tether/world/Api.ts"
-import { Context, Effect, FileSystem, Layer, Option, Predicate, Random, Redacted, Ref, Schema, String } from "effect"
+import {
+  Array,
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Predicate,
+  Random,
+  Redacted,
+  Ref,
+  Schema,
+  String
+} from "effect"
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { HttpClient, HttpClientResponse, HttpRouter } from "effect/http"
@@ -17,6 +30,7 @@ import { RunsRepo } from "./RunsRepo.ts"
 import { AskLayer } from "./workflows/Ask.ts"
 import { ChangeLayer } from "./workflows/Change.ts"
 import { ReviewLayer } from "./workflows/Review.ts"
+import { CodexReviewLayer } from "./workflows/CodexReview.ts"
 import { InspectLayer } from "./workflows/Inspect.ts"
 import { LabelLayer } from "./workflows/Label.ts"
 import { ReplyLayer } from "./workflows/Reply.ts"
@@ -92,6 +106,33 @@ export const fakeBoxes = Layer.effect(
   })
 )
 
+const note = (index: number) => ({
+  rule: "RFC-0003.5",
+  level: "SHOULD",
+  file: "src/cart.ts",
+  line: index + 1,
+  problem: `step ${index} builds a string inline`,
+  fix: "name the step"
+})
+
+const codexDecision = (prompt: string) =>
+  has(prompt, "tidy")
+    ? { summary: "A small, clean change.", findings: [] }
+    : {
+        summary: "Swallows a forge failure.",
+        findings: [
+          {
+            rule: "RFC-0004.1",
+            level: "MUST",
+            file: "src/cart.ts",
+            line: 12,
+            problem: "the close failure is ignored",
+            fix: "log the cause, then decide"
+          },
+          ...Array.makeBy(7, note)
+        ]
+      }
+
 const decisionFor = (properties: Readonly<Record<string, unknown>>, prompt: string): unknown => {
   if (has(prompt, "undecided")) return null
   if ("reason" in properties) return { labels: ["bug", "risky", "made-up"], reason: "money maths changed" }
@@ -105,6 +146,7 @@ const decisionFor = (properties: Readonly<Record<string, unknown>>, prompt: stri
       comment: "Reproduced with a failing test."
     }
   if ("title" in properties) return { title: "Prorate using real days", summary: "Uses the billing period's length." }
+  if ("findings" in properties) return codexDecision(prompt)
 
   return null
 }
@@ -228,7 +270,8 @@ const services = (client: Layer.Layer<HttpClient.HttpClient>) => {
     TriageLayer,
     ThreadLayer,
     ChangeLayer,
-    ReviewLayer
+    ReviewLayer,
+    CodexReviewLayer
   ).pipe(Layer.provide(Layer.mergeAll(fakeBoxes, outside, runsRepo, fakeAgent)))
 
   return Layer.mergeAll(workflows, outside, runsRepo, fakeBoxes, fakeAgent, BunHttpPlatform.layer).pipe(

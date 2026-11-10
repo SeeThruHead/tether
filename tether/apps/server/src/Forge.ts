@@ -58,6 +58,19 @@ const OpenPull = Schema.Struct({
 
 const Created = Schema.Struct({ number: Schema.Finite, html_url: Schema.String })
 
+const Branch = Schema.Struct({
+  commit: Schema.Struct({ id: Schema.optionalKey(Schema.String), sha: Schema.optionalKey(Schema.String) })
+})
+
+export const StatusState = Schema.Literals(["pending", "success", "failure", "error"])
+
+export type CommitStatus = {
+  readonly state: typeof StatusState.Type
+  readonly context: string
+  readonly description: string
+  readonly targetUrl: string
+}
+
 const User = Schema.Struct({ login: Schema.String })
 
 const IssueComment = Schema.Struct({ id: Schema.Finite, user: User, body: Schema.String })
@@ -92,6 +105,12 @@ type Client = {
   addLabels(repo: Repo, number: number, labels: ReadonlyArray<typeof Label.Type>): Effect.Effect<void, ForgeError>
   comment(repo: Repo, number: number, body: string): Effect.Effect<void, ForgeError>
   closePull(repo: Repo, number: number): Effect.Effect<void, ForgeError>
+  branchHead(repo: Repo, branch: string): Effect.Effect<string, ForgeError>
+  setStatus(repo: Repo, sha: string, status: CommitStatus): Effect.Effect<void, ForgeError>
+  createIssue(
+    repo: Repo,
+    issue: { readonly title: string; readonly body: string }
+  ): Effect.Effect<typeof Created.Type, ForgeError>
   openPulls(repo: Repo): Effect.Effect<ReadonlyArray<typeof OpenPull.Type>, ForgeError>
   closedPulls(repo: Repo): Effect.Effect<ReadonlyArray<typeof OpenPull.Type>, ForgeError>
   createPull(
@@ -151,6 +170,37 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
         client.execute,
         Effect.asVoid,
         Effect.mapError(failure("close the pull request"))
+      ),
+    branchHead: (repo, branch) =>
+      get("read the branch", `${base(repo)}/branches/${branch}`, Branch).pipe(
+        Effect.flatMap((found) => {
+          const sha = found.commit.id ?? found.commit.sha
+          return sha === undefined
+            ? Effect.fail(
+                new ForgeError({
+                  forge: kind,
+                  action: "read the branch",
+                  detail: `${branch} has no commit`,
+                  status: null,
+                  retryable: false
+                })
+              )
+            : Effect.succeed(sha)
+        })
+      ),
+    setStatus: (repo, sha, status) =>
+      post("set a commit status", `${base(repo)}/statuses/${sha}`, {
+        state: status.state,
+        context: status.context,
+        description: status.description,
+        target_url: status.targetUrl
+      }),
+    createIssue: (repo, issue) =>
+      HttpClientRequest.post(`${base(repo)}/issues`).pipe(
+        HttpClientRequest.bodyJsonUnsafe(issue),
+        client.execute,
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(Created)),
+        Effect.mapError(failure("open an issue"))
       ),
     openPulls: (repo) =>
       get("list open pull requests", `${base(repo)}/pulls?state=open&limit=50`, Schema.Array(OpenPull)),

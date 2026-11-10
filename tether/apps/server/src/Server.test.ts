@@ -576,6 +576,81 @@ describe("tether against the fake world", () => {
     }).pipe(Effect.scoped)
   )
 
+  const codexReview = Effect.fnUntraced(function* (name: string, sha: string) {
+    const harness = yield* tetherWith({}, [name])
+    yield* harness.world("POST", "/scenarios/push", { owner: "acme", repo: name, sha })
+    const runs = yield* Effect.provide(
+      eventually(
+        Effect.map(harness.tether("GET", `/console/api/runs?q=${sha}`), (response) => response.json),
+        (found) => Array.isArray(found) && found.length > 0
+      ),
+      GiteaWatch({
+        repos: [],
+        model: "gpt-6-sol",
+        reviewSeconds: 60,
+        every: "200 millis",
+        codex: {
+          repos: [{ owner: "acme", repo: name }],
+          source: { owner: "sth", repo: "engineering-codex", ref: "main" },
+          model: "gpt-6-astra",
+          console: "https://tether.example"
+        }
+      }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
+    )
+    const run = yield* finished(harness, runs[0].id)
+    const state = (yield* harness.world("GET", "/state")).json
+    const repo = state.repos.find((found: { name: string }) => found.name === name)
+    return { run, repo, prompts: yield* Ref.get(harness.recorded.prompts) }
+  })
+
+  it.live(
+    "reviews a push to main against the Codex: fails the commit's codex check on a MUST, and opens one labelled issue citing rule IDs",
+    () =>
+      Effect.gen(function* () {
+        const seed = yield* nonce
+        const sha = String.padEnd(40, "c")(seed)
+        const { run, repo, prompts } = yield* codexReview(`shop-${seed}`, sha)
+        const states = repo.statuses.map((status: { state: string }) => status.state)
+        const [issue] = repo.issues
+
+        expect(run.run.status).toBe("done")
+        expect(states).toEqual(["pending", "failure"])
+        expect(repo.statuses[1]).toMatchObject({
+          sha,
+          context: "codex",
+          description: "1 MUST, 5 SHOULD",
+          target_url: `https://tether.example/console/runs/${run.run.id}`
+        })
+        expect(repo.issues).toHaveLength(1)
+        expect(issue.body).toContain("> [!NOTE]\n> AI agent review, not yet read by Shane")
+        expect(issue.body).toContain("**RFC-0004.1** `src/cart.ts:12`")
+        expect(issue.body.match(/RFC-0003\.5/g)).toHaveLength(5)
+        expect(run.steps.map((step) => step.name)).toEqual(
+          expect.arrayContaining([
+            "check out the change and the Codex",
+            "write the change",
+            "seal box",
+            "agent",
+            "report"
+          ])
+        )
+        expect(prompts.some((prompt) => has("against the Codex")(prompt.prompt))).toBe(true)
+      }).pipe(Effect.scoped)
+  )
+
+  it.live("passes a clean push's codex check and opens no issue", () =>
+    Effect.gen(function* () {
+      const seed = yield* nonce
+      const sha = String.padEnd(40, "d")(seed)
+      const { run, repo } = yield* codexReview(`tidy-${seed}`, sha)
+
+      expect(run.run.status).toBe("done")
+      expect(repo.statuses.map((status: { state: string }) => status.state)).toEqual(["pending", "success"])
+      expect(repo.statuses[1].description).toBe("no Codex findings")
+      expect(repo.issues ?? []).toEqual([])
+    }).pipe(Effect.scoped)
+  )
+
   it.live("fails a review that stays out of tokens through every wait", () =>
     Effect.gen(function* () {
       const name = `shop-${yield* nonce}`

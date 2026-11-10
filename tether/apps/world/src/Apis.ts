@@ -1,6 +1,17 @@
 import { Array, Effect, Layer, Option, Predicate, Schema, String } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { type Issue, type Pull, type Repo, type Review, ReviewComment, type State, World, nextId } from "./World.ts"
+import {
+  type CommitStatus,
+  type Issue,
+  type Pull,
+  type Repo,
+  type RepoIssue,
+  type Review,
+  ReviewComment,
+  type State,
+  World,
+  nextId
+} from "./World.ts"
 
 const RepoPath = Schema.Struct({ owner: Schema.String, repo: Schema.String })
 const PullsQuery = Schema.Struct({ state: Schema.optionalKey(Schema.String) })
@@ -18,6 +29,15 @@ const ReviewInput = Schema.Struct({
   comments: Schema.optionalKey(Schema.Array(ReviewComment))
 })
 const KeyPath = Schema.Struct({ key: Schema.String })
+const BranchPath = Schema.Struct({ owner: Schema.String, repo: Schema.String, branch: Schema.String })
+const ShaPath = Schema.Struct({ owner: Schema.String, repo: Schema.String, sha: Schema.String })
+const StatusInput = Schema.Struct({
+  state: Schema.String,
+  context: Schema.String,
+  description: Schema.String,
+  target_url: Schema.String
+})
+const IssueInput = Schema.Struct({ title: Schema.String, body: Schema.String })
 const ChannelPath = Schema.Struct({ channel: Schema.String })
 const IdPath = Schema.Struct({ id: Schema.String })
 
@@ -44,6 +64,11 @@ const withPull = (state: State, owner: string, name: string, number: number, cha
       ? { ...repo, pulls: Array.map(repo.pulls, (pull) => (pull.number === number ? change(pull) : pull)) }
       : repo
   )
+})
+
+const withRepo = (state: State, owner: string, name: string, change: (repo: Repo) => Repo): State => ({
+  ...state,
+  repos: Array.map(state.repos, (repo) => (repo.owner === owner && repo.name === name ? change(repo) : repo))
 })
 
 const orNull = (text: string): string | null => (text === "" ? null : text)
@@ -73,7 +98,63 @@ const CreatePull = Schema.Struct({
   body: Schema.String
 })
 
+const commits = Layer.mergeAll(
+  route(
+    "GET",
+    "/github/repos/:owner/:repo/branches/:branch",
+    Effect.gen(function* () {
+      const path = yield* HttpRouter.schemaPathParams(BranchPath)
+      const state = yield* (yield* World).state
+      return Option.match(findRepo(state, path.owner, path.repo), {
+        onNone: () => notFound(`${path.owner}/${path.repo}`),
+        onSome: (repo) => {
+          const head = repo.head ?? String.repeat(40)("0")
+          return HttpServerResponse.jsonUnsafe({ name: path.branch, commit: { id: head, sha: head } })
+        }
+      })
+    })
+  ),
+  route(
+    "POST",
+    "/github/repos/:owner/:repo/statuses/:sha",
+    Effect.gen(function* () {
+      const path = yield* HttpRouter.schemaPathParams(ShaPath)
+      const body = yield* HttpServerRequest.schemaBodyJson(StatusInput)
+      const status: CommitStatus = { sha: path.sha, ...body }
+      yield* (yield* World).update((state) => [
+        undefined,
+        withRepo(state, path.owner, path.repo, (repo) => ({ ...repo, statuses: [...(repo.statuses ?? []), status] }))
+      ])
+      return HttpServerResponse.jsonUnsafe(status, { status: 201 })
+    })
+  ),
+  route(
+    "POST",
+    "/github/repos/:owner/:repo/issues",
+    Effect.gen(function* () {
+      const path = yield* HttpRouter.schemaPathParams(RepoPath)
+      const body = yield* HttpServerRequest.schemaBodyJson(IssueInput)
+      const created = yield* (yield* World).update((state): readonly [RepoIssue, State] => {
+        const [number, next] = nextId(state)
+        const issue: RepoIssue = { number, ...body }
+        return [
+          issue,
+          withRepo(next, path.owner, path.repo, (repo) => ({ ...repo, issues: [...(repo.issues ?? []), issue] }))
+        ]
+      })
+      return HttpServerResponse.jsonUnsafe(
+        {
+          number: created.number,
+          html_url: `http://localhost:7800/github/${path.owner}/${path.repo}/issues/${created.number}`
+        },
+        { status: 201 }
+      )
+    })
+  )
+)
+
 const github = Layer.mergeAll(
+  commits,
   route(
     "POST",
     "/github/repos/:owner/:repo/pulls",

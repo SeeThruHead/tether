@@ -40,6 +40,7 @@ import { LabelLayer } from "../src/workflows/Label.ts"
 import { ChangeLayer } from "../src/workflows/Change.ts"
 import { ReplyLayer } from "../src/workflows/Reply.ts"
 import { ReviewLayer } from "../src/workflows/Review.ts"
+import { CodexReviewLayer } from "../src/workflows/CodexReview.ts"
 import { ThreadLayer } from "../src/workflows/Thread.ts"
 import { TriageLayer } from "../src/workflows/Triage.ts"
 
@@ -64,6 +65,10 @@ const settings = Config.all({
   reviewRepos: Config.String("TETHER_REVIEW_REPOS").pipe(Config.withDefault("")),
   reviewModel: Config.String("TETHER_REVIEW_MODEL").pipe(Config.withDefault("gpt-6-astra")),
   reviewCron: Config.String("TETHER_REVIEW_CRON").pipe(Config.withDefault("0 2 * * *")),
+  codexRepos: Config.String("TETHER_CODEX_REPOS").pipe(Config.withDefault("")),
+  codexSource: Config.String("TETHER_CODEX_SOURCE").pipe(Config.withDefault("sth/engineering-codex@draft")),
+  codexModel: Config.String("TETHER_CODEX_MODEL").pipe(Config.withDefault("gpt-6-astra")),
+  publicUrl: Config.String("TETHER_PUBLIC_URL").pipe(Config.withDefault("https://tether.sthloc.vip")),
   timeZone: Config.String("TZ").pipe(Config.withDefault("America/Toronto")),
   advertise: Config.String("TETHER_WARD_GATE").pipe(Config.withDefault(defaultEgress.gate)),
   pool: Config.Number("TETHER_POOL").pipe(Config.withDefault(2)),
@@ -102,6 +107,15 @@ const settings = Config.all({
   slackApp: Config.option(Config.Redacted("TETHER_SLACK_APP_TOKEN")),
   discord: Config.option(Config.Redacted("TETHER_DISCORD_TOKEN"))
 })
+
+const part = (parts: ReadonlyArray<string>, index: number, fallback: string) =>
+  Option.getOrElse(Array.get(parts, index), () => fallback)
+
+const sourceIn = (text: string) => {
+  const at = String.split("@")(String.trim(text))
+  const path = String.split("/")(part(at, 0, ""))
+  return { owner: part(path, 0, ""), repo: part(path, 1, ""), ref: part(at, 1, "main") }
+}
 
 const reposIn = (list: string) =>
   Array.flatMap(String.split(",")(list), (entry) => {
@@ -282,7 +296,8 @@ const main = Layer.unwrap(
       TriageLayer,
       ThreadLayer,
       ChangeLayer,
-      ReviewLayer
+      ReviewLayer,
+      CodexReviewLayer
     ).pipe(Layer.provide(Layer.mergeAll(boxes, forges, chat, jira, runs)))
 
     const listeners = ChatListeners(config.chatModel).pipe(
@@ -330,7 +345,13 @@ const main = Layer.unwrap(
       repos: watched,
       model: config.model,
       reviewSeconds: config.reviewReminderSeconds,
-      every: "10 seconds"
+      every: "10 seconds",
+      codex: {
+        repos: reposIn(config.codexRepos),
+        source: sourceIn(config.codexSource),
+        model: config.codexModel,
+        console: config.publicUrl
+      }
     }).pipe(Layer.provide(Layer.mergeAll(forges, runs)))
 
     const nightly = NightlyReviews({

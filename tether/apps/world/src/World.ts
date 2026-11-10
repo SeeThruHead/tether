@@ -43,12 +43,27 @@ export const Pull = Schema.Struct({
 })
 export type Pull = typeof Pull.Type
 
+export const CommitStatus = Schema.Struct({
+  sha: Schema.String,
+  state: Schema.String,
+  context: Schema.String,
+  description: Schema.String,
+  target_url: Schema.String
+})
+export type CommitStatus = typeof CommitStatus.Type
+
+export const RepoIssue = Schema.Struct({ number: Schema.Finite, title: Schema.String, body: Schema.String })
+export type RepoIssue = typeof RepoIssue.Type
+
 export const Repo = Schema.Struct({
   owner: Schema.String,
   name: Schema.String,
   cloneUrl: Schema.String,
   labels: Schema.Array(Label),
-  pulls: Schema.Array(Pull)
+  pulls: Schema.Array(Pull),
+  head: Schema.optionalKey(Schema.String),
+  statuses: Schema.optionalKey(Schema.Array(CommitStatus)),
+  issues: Schema.optionalKey(Schema.Array(RepoIssue))
 })
 export type Repo = typeof Repo.Type
 
