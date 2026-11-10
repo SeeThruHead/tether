@@ -108,7 +108,7 @@ export const fakeBoxes = Layer.effect(
 )
 
 const note = (index: number) => ({
-  rule: "RFC-0003.5",
+  rule: "STRUCT-5",
   level: "SHOULD",
   file: "src/cart.ts",
   line: index + 1,
@@ -123,7 +123,7 @@ const codexDecision = (prompt: string) =>
         summary: "Swallows a forge failure.",
         findings: [
           {
-            rule: "RFC-0004.1",
+            rule: "FAIL-1",
             level: "MUST",
             file: "src/cart.ts",
             line: 12,

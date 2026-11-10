@@ -626,8 +626,8 @@ describe("tether against the fake world", () => {
         })
         expect(repo.issues).toHaveLength(1)
         expect(issue.body).toContain("> [!NOTE]\n> AI agent review, not yet read by Shane")
-        expect(issue.body).toContain("**RFC-0004.1** `src/cart.ts:12`")
-        expect(issue.body.match(/RFC-0003\.5/g)).toHaveLength(5)
+        expect(issue.body).toContain("**FAIL-1** `src/cart.ts:12`")
+        expect(issue.body.match(/STRUCT-5/g)).toHaveLength(5)
         expect(run.steps.map((step) => step.name)).toEqual(
           expect.arrayContaining([
             "check out the change and the Codex",
