@@ -149,7 +149,7 @@ const receivePack = (ref: string) => {
 }
 
 describe("Ward", () => {
-  it.live("forwards no credential of the box's own from a box given no credentials", () =>
+  it.live("lets a box's own credential through on a read when the ward holds none, as registry tokens need", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
       const proxy = yield* ward.admit({
@@ -165,7 +165,7 @@ describe("Ward", () => {
       )(HttpClientRequest.get("https://api.github.com/user", { headers: { authorization: "token placeholder" } }))
       const [call] = yield* forwarded
 
-      expect(call?.headers["authorization"]).toBeUndefined()
+      expect(call?.headers["authorization"]).toBe("token placeholder")
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
@@ -318,22 +318,24 @@ describe("Ward", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
-  it.live("drops the box's own credentials on a host the ward holds none for, and forwards the rest and the body", () =>
-    Effect.gen(function* () {
-      const request = yield* admitted
-      yield* request(
-        HttpClientRequest.post("https://uploads.github.com/graphql", {
-          headers: { authorization: "token box", cookie: "session=box", "x-request-id": "kept" }
-        }).pipe(HttpClientRequest.bodyJsonUnsafe({ query: "query { viewer { login } }" }))
-      )
-      const [call] = yield* forwarded
+  it.live(
+    "drops the box's own credentials on a write the ward holds none for, and forwards the rest and the body",
+    () =>
+      Effect.gen(function* () {
+        const request = yield* admitted
+        yield* request(
+          HttpClientRequest.post("https://uploads.github.com/graphql", {
+            headers: { authorization: "token box", cookie: "session=box", "x-request-id": "kept" }
+          }).pipe(HttpClientRequest.bodyJsonUnsafe({ query: "query { viewer { login } }" }))
+        )
+        const [call] = yield* forwarded
 
-      expect(call?.headers["authorization"]).toBeUndefined()
-      expect(call?.headers["cookie"]).toBeUndefined()
-      expect(call?.headers["x-request-id"]).toBe("kept")
-      expect(call?.body._tag).toBe("Uint8Array")
-      expect(call?.body._tag === "Uint8Array" ? call.body.contentType : "").toBe("application/json")
-    }).pipe(Effect.scoped, Effect.provide(testLayer))
+        expect(call?.headers["authorization"]).toBeUndefined()
+        expect(call?.headers["cookie"]).toBeUndefined()
+        expect(call?.headers["x-request-id"]).toBe("kept")
+        expect(call?.body._tag).toBe("Uint8Array")
+        expect(call?.body._tag === "Uint8Array" ? call.body.contentType : "").toBe("application/json")
+      }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
   it.live("answers 502 when the upstream cannot be reached", () =>

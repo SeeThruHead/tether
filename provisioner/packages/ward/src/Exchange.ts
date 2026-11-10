@@ -7,8 +7,6 @@ const notForwarded = [
   "host",
   "connection",
   "proxy-authorization",
-  "authorization",
-  "cookie",
   "content-length",
   "accept-encoding",
   "transfer-encoding"
@@ -19,9 +17,11 @@ const notReturned = ["content-length", "content-encoding", "transfer-encoding", 
 const without = (headers: Headers.Headers, names: ReadonlyArray<string>) =>
   Object.fromEntries(Object.entries(headers).filter(([name]) => !Array.contains(names, name)))
 
-export const outbound = (headers: Headers.Headers, authorization: Option.Option<Redacted.Redacted>) =>
+const boxCredentials = ["authorization", "cookie"]
+
+export const outbound = (headers: Headers.Headers, authorization: Option.Option<Redacted.Redacted>, reading: boolean) =>
   Option.match(authorization, {
-    onNone: () => without(headers, notForwarded),
+    onNone: () => without(headers, reading ? notForwarded : [...notForwarded, ...boxCredentials]),
     onSome: (value) => ({ ...without(headers, notForwarded), authorization: Redacted.value(value) })
   })
 

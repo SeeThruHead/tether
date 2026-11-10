@@ -143,6 +143,11 @@ const capabilities: ReadonlyArray<Capability> = [
   },
   { name: "download from bun.sh through the ward", command: "curl -fsS -m 30 -o /dev/null https://bun.sh/install" },
   {
+    name: "pull a public image manifest from ghcr.io with an anonymous token, as moon does",
+    command:
+      "t=$(curl -fsS -m 30 'https://ghcr.io/token?scope=repository:moonrepo/bun_toolchain:pull' | jq -r .token) && curl -fsS -m 30 -o /dev/null -H \"Authorization: Bearer $t\" -H 'Accept: application/vnd.oci.image.manifest.v1+json' https://ghcr.io/v2/moonrepo/bun_toolchain/manifests/1.0.5"
+  },
+  {
     name: "read from GitHub's API through the ward",
     command: "curl -s -m 30 -o /dev/null -w '%{http_code}' https://api.github.com/zen | grep -qv '^403$'"
   },
