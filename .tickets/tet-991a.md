@@ -19,3 +19,7 @@ The 9 Nov nightly run never reviewed: pi-env exit 126 (fixed in cffda2d) and moo
 **2026-11-10T06:15:55Z**
 
 146859e: PROTO_OFFLINE=0 in the run spec (proto's offline check pings DNS directly, which boxes cannot reach; it broke moon in prepare and in sth-life's pre-push hook, so every nightly since 3 Nov failed at push). A new night supersedes an unanswered review PR (closes it, ending that run). Still to do: a morning summary (where it goes is Shane's call: no chat is configured on the homelab tether), and confirm tonight's run on sth-life end to end.
+
+**2026-11-10T06:49:12Z**
+
+bbdd7a8: morning summary to Discord #tether at 08:00 (TETHER_SUMMARY_CHANNEL, TETHER_SUMMARY_CRON); homelab asked to set TETHER_DISCORD_TOKEN from operator/tether/discord-token.
