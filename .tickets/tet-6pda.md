@@ -1,6 +1,6 @@
 ---
 id: tet-6pda
-status: open
+status: closed
 deps: [tet-04h1]
 links: []
 created: 2026-11-10T07:00:55Z
