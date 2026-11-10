@@ -133,6 +133,7 @@ export class RunsRepo extends Context.Service<
     exists(runId: string): Effect.Effect<boolean, RunsRepoError>
     search(query: string, limit: number): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
     unfinished(workflow: string): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
+    since(from: Date): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
     find(id: string): Effect.Effect<
       Option.Option<{
         readonly run: RunRow
@@ -369,6 +370,15 @@ export class RunsRepo extends Context.Service<
               [workflow]
             )
             .pipe(Effect.flatMap(decodeRuns), Effect.mapError(failure("list unfinished runs"))),
+        since: (from) =>
+          sql
+            .unsafe(
+              `select ${runColumns} from tether_runs r
+               where r.started_at >= $1 or r.ended_at >= $1 or r.ended_at is null
+               order by r.started_at`,
+              [from]
+            )
+            .pipe(Effect.flatMap(decodeRuns), Effect.mapError(failure("list recent runs"))),
         find: (id) =>
           Effect.gen(function* () {
             const runs = yield* sql

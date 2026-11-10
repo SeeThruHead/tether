@@ -21,7 +21,7 @@ import { RpcSerialization, RpcServer, RpcTest } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Boxes, giteaHost, secrets } from "../src/Boxes.ts"
 import { Credentials } from "../src/Credentials.ts"
-import { Chat } from "../src/chat/Chat.ts"
+import { Chat, type Place } from "../src/chat/Chat.ts"
 import { ChatListeners } from "../src/chat/Listeners.ts"
 import { ConsoleRoutes } from "../src/Console.ts"
 import { ConsoleHandlers } from "../src/ConsoleLive.ts"
@@ -33,6 +33,7 @@ import { database, journal } from "../src/JournalRepo.ts"
 import { RunsRepo } from "../src/RunsRepo.ts"
 import { settingsFromSecret } from "../src/Secrets.ts"
 import { NightlyReviews } from "../src/Nightly.ts"
+import { MorningSummary } from "../src/Morning.ts"
 import { GiteaWatch } from "../src/Watch.ts"
 import { AskLayer } from "../src/workflows/Ask.ts"
 import { InspectLayer } from "../src/workflows/Inspect.ts"
@@ -69,6 +70,8 @@ const settings = Config.all({
   codexSource: Config.String("TETHER_CODEX_SOURCE").pipe(Config.withDefault("sth/engineering-codex@draft")),
   codexModel: Config.String("TETHER_CODEX_MODEL").pipe(Config.withDefault("gpt-6-astra")),
   publicUrl: Config.String("TETHER_PUBLIC_URL").pipe(Config.withDefault("https://tether.sthloc.vip")),
+  summaryChannel: Config.option(Config.String("TETHER_SUMMARY_CHANNEL")),
+  summaryCron: Config.String("TETHER_SUMMARY_CRON").pipe(Config.withDefault("0 8 * * *")),
   timeZone: Config.String("TZ").pipe(Config.withDefault("America/Toronto")),
   advertise: Config.String("TETHER_WARD_GATE").pipe(Config.withDefault(defaultEgress.gate)),
   pool: Config.Number("TETHER_POOL").pipe(Config.withDefault(2)),
@@ -110,6 +113,13 @@ const settings = Config.all({
 
 const part = (parts: ReadonlyArray<string>, index: number, fallback: string) =>
   Option.getOrElse(Array.get(parts, index), () => fallback)
+
+const placeIn = (text: string): Option.Option<Place> => {
+  const [platform, channel] = String.split(":")(String.trim(text))
+  if (platform !== "discord" && platform !== "slack") return Option.none()
+  if (channel === undefined || channel === "") return Option.none()
+  return Option.some({ platform, channel, thread: "" })
+}
 
 const sourceIn = (text: string) => {
   const at = String.split("@")(String.trim(text))
@@ -363,11 +373,23 @@ const main = Layer.unwrap(
       checkIns: config.checkIns
     }).pipe(Layer.provide(Layer.mergeAll(forges, runs)))
 
-    return Layer.mergeAll(server, workflows, watch, nightly, listeners, logDecisions.pipe(Layer.provide(boxes))).pipe(
-      Layer.provideMerge(journal),
-      Layer.provide(sql),
-      Layer.provide(telemetry)
-    )
+    const summary = Option.match(Option.flatMap(config.summaryChannel, placeIn), {
+      onNone: () => Layer.empty,
+      onSome: (place) =>
+        MorningSummary({ place, cron: config.summaryCron, timeZone: config.timeZone, console: config.publicUrl }).pipe(
+          Layer.provide(Layer.mergeAll(chat, runs))
+        )
+    })
+
+    return Layer.mergeAll(
+      server,
+      workflows,
+      watch,
+      nightly,
+      summary,
+      listeners,
+      logDecisions.pipe(Layer.provide(boxes))
+    ).pipe(Layer.provideMerge(journal), Layer.provide(sql), Layer.provide(telemetry))
   })
 )
 

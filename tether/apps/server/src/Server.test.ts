@@ -3,6 +3,7 @@ import { Context, Effect, Layer, Random, Ref, Schedule, Schema, String } from "e
 import { Hex } from "effect/encoding"
 import { RunsRepo } from "./RunsRepo.ts"
 import { NightlyReviews, startReviews } from "./Nightly.ts"
+import { sendSummary } from "./Morning.ts"
 import { mostWaits } from "./Steps.ts"
 import { GiteaWatch } from "./Watch.ts"
 import { tether, tetherWith } from "./testing.fixtures.ts"
@@ -648,6 +649,28 @@ describe("tether against the fake world", () => {
       expect(repo.statuses.map((status: { state: string }) => status.state)).toEqual(["pending", "success"])
       expect(repo.statuses[1].description).toBe("no Codex findings")
       expect(repo.issues ?? []).toEqual([])
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("posts the morning summary to its channel, not as a reply", () =>
+    Effect.gen(function* () {
+      const harness = yield* tetherWith({}, [])
+      const channel = `summary-${yield* nonce}`
+      yield* Effect.provide(
+        sendSummary({
+          place: { platform: "discord", channel, thread: "" },
+          cron: "0 8 * * *",
+          timeZone: "UTC",
+          console: "https://tether.example"
+        }),
+        harness.context
+      )
+      const state = (yield* harness.world("GET", "/state")).json
+      const posted = state.discord.filter((message: { channel: string }) => message.channel === channel)
+
+      expect(posted).toHaveLength(1)
+      expect(posted[0].thread).toBeUndefined()
+      expect(posted[0].text).toMatch(/^\*\*tether, the last 24 hours\*\*\n/)
     }).pipe(Effect.scoped)
   )
 

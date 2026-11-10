@@ -112,7 +112,7 @@ export class Chat extends Context.Service<
 
           return yield* discord(`/channels/${place.channel}/messages`, {
             content: String.substring(0, 1990)(text),
-            message_reference: { message_id: place.thread }
+            ...(place.thread === "" ? {} : { message_reference: { message_id: place.thread } })
           })
         })
 

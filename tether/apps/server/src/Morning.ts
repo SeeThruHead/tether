@@ -1,0 +1,118 @@
+import { Array, DateTime, Duration, Effect, Layer, Option, Order, Record, Schedule, Schema, String } from "effect"
+import { Chat, type Place } from "./chat/Chat.ts"
+import { type RunRow, RunsRepo } from "./RunsRepo.ts"
+
+export type SummaryOptions = {
+  readonly place: Place
+  readonly cron: string
+  readonly timeZone: string
+  readonly console: string
+}
+
+const window = Duration.hours(24)
+
+const Target = Schema.fromJsonString(
+  Schema.Struct({
+    owner: Schema.optionalKey(Schema.String),
+    repo: Schema.optionalKey(Schema.String),
+    number: Schema.optionalKey(Schema.Finite),
+    sha: Schema.optionalKey(Schema.String)
+  })
+)
+
+const Findings = Schema.fromJsonString(
+  Schema.Struct({ must: Schema.Finite, should: Schema.Finite, issue: Schema.NullOr(Schema.String) })
+)
+
+const escape = globalThis.String.fromCharCode(27)
+
+const ansi = new RegExp(`${escape}\\[[0-9;]*m`, "g")
+
+const firstLine = (text: string) =>
+  String.substring(0, 160)(String.trim(Array.headNonEmpty(String.split("\n")(String.replaceAll(ansi, "")(text)))))
+
+const targetOf = (run: RunRow): string =>
+  Option.match(Schema.decodeOption(Target)(run.input), {
+    onNone: () => "",
+    onSome: (target) => {
+      const repo = target.owner === undefined ? "" : ` ${target.owner}/${target.repo ?? ""}`
+      const pull = target.number === undefined ? "" : `#${target.number}`
+      const commit = target.sha === undefined ? "" : `@${String.substring(0, 7)(target.sha)}`
+      return `${repo}${pull}${commit}`
+    }
+  })
+
+const link = (console: string, run: RunRow) => `<${console}/console/runs/${run.id}>`
+
+const failedLine = (console: string) => (run: RunRow) =>
+  `- ${run.workflow}${targetOf(run)}: ${firstLine(run.error ?? "failed without saying why")} ${link(console, run)}`
+
+const goingLine = (console: string) => (run: RunRow) =>
+  `- ${run.workflow}${targetOf(run)}: ${firstLine(run.latest ?? "started")} ${link(console, run)}`
+
+const codexLines = (runs: ReadonlyArray<RunRow>): ReadonlyArray<string> => {
+  const reviews = Array.filter(runs, (run) => run.workflow === "CodexReview" && run.status === "done")
+  if (!Array.isReadonlyArrayNonEmpty(reviews)) return []
+  const findings = Array.getSomes(Array.map(reviews, (run) => Schema.decodeOption(Findings)(run.output ?? "")))
+  const flagged = Array.filter(findings, (found) => found.issue !== null)
+  return [
+    "**Codex review**",
+    `- ${reviews.length} commits reviewed, ${reviews.length - flagged.length} clean`,
+    ...Array.map(flagged, (found) => `- ${found.must} MUST, ${found.should} SHOULD: <${found.issue ?? ""}>`)
+  ]
+}
+
+const doneLine = (runs: ReadonlyArray<RunRow>): ReadonlyArray<string> => {
+  const done = Array.filter(runs, (run) => run.status === "done")
+  if (!Array.isReadonlyArrayNonEmpty(done)) return []
+  const counts = Record.map(
+    Array.groupBy(done, (run) => run.workflow),
+    (group) => group.length
+  )
+  const listed = Array.map(
+    Array.sort(
+      Record.toEntries(counts),
+      Order.mapInput(Order.String, ([name]: readonly [string, number]) => name)
+    ),
+    ([name, count]) => `${name} ${count}`
+  )
+  return ["**Done**", `- ${Array.join(listed, ", ")}`]
+}
+
+const section = (title: string, lines: ReadonlyArray<string>) =>
+  Array.isReadonlyArrayNonEmpty(lines) ? [`**${title}**`, ...lines] : []
+
+export const summarize = (runs: ReadonlyArray<RunRow>, console: string): string => {
+  if (!Array.isReadonlyArrayNonEmpty(runs)) return "**tether, the last 24 hours**\nNothing ran."
+  const failed = Array.filter(runs, (run) => run.status === "failed")
+  const going = Array.filter(runs, (run) => run.ended_at === null)
+  const done = Array.filter(runs, (run) => run.status === "done")
+  return Array.join(
+    [
+      "**tether, the last 24 hours**",
+      `${runs.length} runs: ${done.length} done, ${failed.length} failed, ${going.length} still going.`,
+      ...section("Failed", Array.map(failed, failedLine(console))),
+      ...section("Still going", Array.map(going, goingLine(console))),
+      ...codexLines(runs),
+      ...doneLine(runs)
+    ],
+    "\n"
+  )
+}
+
+export const sendSummary = Effect.fn("Morning.sendSummary")(function* (options: SummaryOptions) {
+  const now = yield* DateTime.now
+  const from = DateTime.toDateUtc(DateTime.subtractDuration(now, window))
+  const runs = yield* (yield* RunsRepo).since(from)
+  yield* (yield* Chat).post(options.place, summarize(runs, options.console))
+})
+
+export const MorningSummary = (options: SummaryOptions) =>
+  Layer.effectDiscard(
+    Effect.forkScoped(
+      sendSummary(options).pipe(
+        Effect.catch((error) => Effect.logWarning(`could not send the morning summary: ${error.message}`)),
+        Effect.schedule(Schedule.cron(options.cron, options.timeZone))
+      )
+    )
+  )

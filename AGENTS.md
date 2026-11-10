@@ -173,6 +173,11 @@ There is no shared package. Projects share types by installing each other's pack
   MUST or SHOULD. A deterministic step sets the status (failure only on a MUST, its target the run in the console at
   `TETHER_PUBLIC_URL`) and, when anything was found, opens one issue from tether-bot with the AI label (at most five
   SHOULD notes). A clean commit gets a green check and nothing else.
+- Morning summary (`src/Morning.ts`): with `TETHER_SUMMARY_CHANNEL` (`discord:<channel id>` or `slack:<channel>`), tether
+  posts one message on `TETHER_SUMMARY_CRON` (default `0 8 * * *`, in `TETHER_TIME_ZONE`): the last 24 hours of runs,
+  what failed with its first line, what is still going with its latest event, Codex findings with their issues, and a
+  count of what finished, each linked to its run in the console. In the homelab it posts to `#tether` on Shane's
+  Discord, where @mentions of tether-bot start a Reply run.
 - Review (`tether run review`, nightly in the homelab): clone, install, typecheck and lint, fast tests, then an agent on
   `gpt-6-astra` reviews the architecture against the repo's AGENTS.md, writes `docs/reviews/architecture-<date>.md`,
   fixes what is small and safe, and opens a PR; from there it is Change's loop (comments start new rounds, a merge or
