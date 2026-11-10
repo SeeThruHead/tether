@@ -58,7 +58,8 @@ export const RepoIssue = Schema.Struct({
   body: Schema.String,
   author: Schema.optionalKey(Schema.String),
   labels: Schema.optionalKey(Schema.Array(Schema.String)),
-  comments: Schema.optionalKey(Schema.Array(Schema.String))
+  comments: Schema.optionalKey(Schema.Array(Schema.String)),
+  state: Schema.optionalKey(Schema.Literals(["open", "closed"]))
 })
 export type RepoIssue = typeof RepoIssue.Type
 

@@ -9,6 +9,7 @@ import {
   IntegrationsError,
   isActive
 } from "./Integration.ts"
+import type { CredentialReference, IntegrationName } from "../Ids.ts"
 import { IntegrationsRepo } from "./IntegrationsRepo.ts"
 import { SecretKey } from "./SecretKey.ts"
 import { Sources } from "./Sources.ts"
@@ -17,7 +18,7 @@ export type NewCredential = {
   readonly label: string
   readonly secret:
     | { readonly _tag: "Value"; readonly value: Redacted.Redacted }
-    | { readonly _tag: "Reference"; readonly reference: string }
+    | { readonly _tag: "Reference"; readonly reference: CredentialReference }
   readonly expiresAt: Date | null
 }
 
@@ -35,12 +36,18 @@ export class Integrations extends Context.Service<
     >
     add(
       kind: IntegrationKind,
-      name: string,
+      name: IntegrationName,
       settings: Readonly<Record<string, Schema.Json>>
     ): Effect.Effect<Integration, IntegrationsError>
     addCredential(integration: Integration, credential: NewCredential): Effect.Effect<CredentialId, IntegrationsError>
     expire(credential: CredentialId, at: Date): Effect.Effect<void, IntegrationsError>
     current(integration: Integration, usedBy: string): Effect.Effect<InUse, IntegrationsError>
+    seed(
+      kind: IntegrationKind,
+      name: IntegrationName,
+      reference: CredentialReference,
+      label: string
+    ): Effect.Effect<boolean, IntegrationsError>
   }
 >()("tether/server/Integrations") {
   static readonly layer = Layer.effect(
@@ -51,7 +58,7 @@ export class Integrations extends Context.Service<
       const sources = yield* Sources
       const random = yield* SecureRandom.SecureRandom
 
-      const newId = Effect.orDie(random.uuidV4())
+      const newId = Effect.orDie(random.uuidV7())
 
       const valueOf = (credential: Credential) =>
         credential.source._tag === "Value"
@@ -71,7 +78,7 @@ export class Integrations extends Context.Service<
 
       const add = Effect.fn("Integrations.add")(function* (
         kind: IntegrationKind,
-        name: string,
+        name: IntegrationName,
         settings: Readonly<Record<string, Schema.Json>>
       ) {
         const fresh = yield* newId
@@ -110,7 +117,26 @@ export class Integrations extends Context.Service<
         return { credential: active.id, value }
       })
 
+      const seed = Effect.fn("Integrations.seed")(function* (
+        kind: IntegrationKind,
+        name: IntegrationName,
+        reference: CredentialReference,
+        label: string
+      ) {
+        const integration = yield* newId
+        const credential = yield* newId
+        return yield* repo.seed({
+          integration: IntegrationId.make(integration),
+          kind,
+          name,
+          credential: CredentialId.make(credential),
+          label,
+          reference
+        })
+      })
+
       return Integrations.of({
+        seed,
         list,
         add,
         addCredential,

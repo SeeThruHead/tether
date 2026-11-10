@@ -7,7 +7,7 @@ export type OpenBao = { readonly address: string; readonly token: Redacted.Redac
 const KvRead = Schema.Struct({ data: Schema.Struct({ data: Schema.Record(Schema.String, Schema.String) }) })
 
 const failed = (reference: string) => (cause: { readonly message: string }) =>
-  new IntegrationsError({ action: `read ${reference}`, detail: cause.message })
+  new IntegrationsError({ action: `read ${reference}`, detail: cause.message, cause })
 
 const split = (text: string, on: string): readonly [string, string] => {
   const at = String.indexOf(on)(text)

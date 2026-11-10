@@ -1,5 +1,6 @@
 import { type Duration, Effect, Layer, Schedule } from "effect"
 import { Forges, type Repo } from "./Forge.ts"
+import { GitHubLogin, IssueNumber } from "./Ids.ts"
 import { IssueTriage } from "./workflows/Issue.ts"
 
 export type IssueWatchOptions = {
@@ -27,10 +28,10 @@ const triageAll = Effect.fn("Issues.triageAll")(function* (options: IssueWatchOp
               requestId: `issue:github:${repo.owner}/${repo.repo}#${issue.number}`,
               owner: repo.owner,
               repo: repo.repo,
-              number: issue.number,
+              number: IssueNumber.make(issue.number),
               title: issue.title,
               body: issue.body,
-              author: issue.author,
+              author: GitHubLogin.make(issue.author),
               labels: issue.labels,
               model: options.model,
               changeModel: options.changeModel,

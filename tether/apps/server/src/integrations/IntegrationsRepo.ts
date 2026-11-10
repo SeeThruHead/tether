@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import type { CredentialReference, IntegrationName } from "../Ids.ts"
 import {
   Credential,
   type CredentialId,
@@ -61,7 +62,7 @@ const decodeCredentials = (rows: unknown) =>
   Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(CredentialRow))(rows), Effect.forEach(credentialOf))
 
 const failure = (action: string) => (error: { readonly message: string }) =>
-  new IntegrationsError({ action, detail: error.message })
+  new IntegrationsError({ action, detail: error.message, cause: error })
 
 const integrationColumns = "id, kind, name, settings, created_at"
 
@@ -74,7 +75,7 @@ export class IntegrationsRepo extends Context.Service<
     create(integration: {
       readonly id: IntegrationId
       readonly kind: IntegrationKind
-      readonly name: string
+      readonly name: IntegrationName
       readonly settings: Readonly<Record<string, Schema.Json>>
     }): Effect.Effect<void, IntegrationsError>
     list: Effect.Effect<ReadonlyArray<Integration>, IntegrationsError>
@@ -88,6 +89,14 @@ export class IntegrationsRepo extends Context.Service<
     credentials(integration: IntegrationId): Effect.Effect<ReadonlyArray<Credential>, IntegrationsError>
     expire(credential: CredentialId, at: Date): Effect.Effect<void, IntegrationsError>
     used(credential: CredentialId, by: string): Effect.Effect<void, IntegrationsError>
+    seed(seed: {
+      readonly integration: IntegrationId
+      readonly kind: IntegrationKind
+      readonly name: IntegrationName
+      readonly credential: CredentialId
+      readonly label: string
+      readonly reference: CredentialReference
+    }): Effect.Effect<boolean, IntegrationsError>
   }
 >()("tether/server/IntegrationsRepo") {
   static readonly layer = Layer.effect(
@@ -143,6 +152,21 @@ export class IntegrationsRepo extends Context.Service<
           sql`update tether_credentials set expires_at = ${at} where id = ${credential}`.pipe(
             Effect.asVoid,
             Effect.mapError(failure("set a credential's expiry"))
+          ),
+        seed: (seed) =>
+          sql<{ readonly id: string }>`with integration as (
+                insert into tether_integrations (id, kind, name) values (${seed.integration}, ${seed.kind}, ${seed.name})
+                on conflict (kind, name) do update set kind = excluded.kind
+                returning id
+              )
+              insert into tether_credentials (id, integration_id, label, reference)
+              select ${seed.credential}, integration.id, ${seed.label}, ${seed.reference} from integration
+              where not exists (select 1 from tether_credentials c where c.integration_id = integration.id)
+              returning id`.pipe(
+            Effect.mapBoth({
+              onSuccess: (rows) => rows.length > 0,
+              onFailure: failure(`set up the ${seed.kind} integration`)
+            })
           ),
         used: (credential, by) =>
           sql`update tether_credentials set last_used_at = now(), last_used_by = ${by} where id = ${credential}`.pipe(

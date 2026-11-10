@@ -1,11 +1,12 @@
 import { Array, DateTime, Duration, Effect, Layer, Option, Order, Record, Schedule, Schema, String } from "effect"
 import { Chat, type Place } from "./chat/Chat.ts"
+import type { TimeZone } from "./Ids.ts"
 import { type RunRow, RunsRepo } from "./RunsRepo.ts"
 
 export type SummaryOptions = {
   readonly place: Place
   readonly cron: string
-  readonly timeZone: string
+  readonly timeZone: TimeZone
   readonly console: string
 }
 
@@ -107,11 +108,18 @@ export const sendSummary = Effect.fn("Morning.sendSummary")(function* (options: 
   yield* (yield* Chat).post(options.place, summarize(runs, options.console))
 })
 
+const reportFailure = Effect.fnUntraced(function* (options: SummaryOptions, reason: string) {
+  yield* Effect.logWarning(`could not send the morning summary: ${reason}`)
+  yield* (yield* Chat)
+    .post(options.place, `**tether could not build this morning's summary:** ${firstLine(reason)}`)
+    .pipe(Effect.catch((error) => Effect.logError(`could not report the failed summary either: ${error.message}`)))
+})
+
 export const MorningSummary = (options: SummaryOptions) =>
   Layer.effectDiscard(
     Effect.forkScoped(
       sendSummary(options).pipe(
-        Effect.catch((error) => Effect.logWarning(`could not send the morning summary: ${error.message}`)),
+        Effect.catch((error) => reportFailure(options, error.message)),
         Effect.schedule(Schedule.cron(options.cron, options.timeZone))
       )
     )

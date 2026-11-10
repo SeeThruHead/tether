@@ -171,8 +171,12 @@ There is no shared package. Projects share types by installing each other's pack
   restart). The run marks a `codex` commit status pending, clones the repo and the Codex into a box, writes the diff as
   one patch per file without lock files, seals the box, and an agent returns findings that each cite a rule ID and
   MUST or SHOULD. A deterministic step sets the status (failure only on a MUST, its target the run in the console at
-  `TETHER_PUBLIC_URL`) and, when anything was found, opens one issue from tether-bot with the AI label (at most five
-  SHOULD notes). A clean commit gets a green check and nothing else.
+  `TETHER_PUBLIC_URL`) and, when anything was found, adds the findings (at most five SHOULD notes) as a comment on the
+  repo's one open "Codex findings on main" issue from tether-bot, under the AI label, opening it if none is open. Each
+  review sees only its commit's diff, so a clean review does not close the issue; whoever fixes the findings does. A
+  clean commit gets a green check and nothing else. Outside text that reaches an agent (issue titles and bodies, change
+  requests, review feedback) goes through `Fenced.fenced`, which wraps it in a labelled section after stripping every
+  section label from it.
 - Integrations (`src/integrations/`): Gitea, GitHub, Discord and Slack credentials live in Postgres
   (`tether_integrations`, `tether_credentials`), each integration with a list of credentials. A credential is a value
   sealed with AES-GCM under `TETHER_SECRET_KEY` (32 bytes, base64) or a reference read when it is used (`env:NAME`,
@@ -194,9 +198,9 @@ There is no shared package. Projects share types by installing each other's pack
   `needs-triage` label: no agent reads it. Review comments on those pull requests do not reach the Change run yet (the
   watcher polls Gitea only).
 - Morning summary (`src/Morning.ts`): with `TETHER_SUMMARY_CHANNEL` (`discord:<channel id>` or `slack:<channel>`), tether
-  posts one message on `TETHER_SUMMARY_CRON` (default `0 8 * * *`, in `TETHER_TIME_ZONE`): the last 24 hours of runs,
+  posts one message on `TETHER_SUMMARY_CRON` (default `0 8 * * *`, in `TETHER_TIME_ZONE`, else `TZ`): the last 24 hours of runs,
   what failed with its first line, what is still going with its latest event, Codex findings with their issues, and a
-  count of what finished, each linked to its run in the console. In the homelab it posts to `#tether` on Shane's
+  count of what finished, each linked to its run in the console. If it cannot be built, it says so in the channel. In the homelab it posts to `#tether` on Shane's
   Discord, where @mentions of tether-bot start a Reply run.
 - Review (`tether run review`, nightly in the homelab): clone, install, typecheck and lint, fast tests, then an agent on
   `gpt-6-astra` reviews the architecture against the repo's AGENTS.md, writes `docs/reviews/architecture-<date>.md`,

@@ -13,7 +13,7 @@ import {
 import { Boxes as BoxesGroup, BoxesClient } from "@tether/provisioner-client"
 import { type Runtime, SandboxError, defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
-import { Array, Config, Effect, FileSystem, Layer, Option, Redacted, Stream, String } from "effect"
+import { Array, Config, Effect, FileSystem, Layer, Option, Redacted, Schema, Stream, String } from "effect"
 import { Base64 } from "effect/encoding"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Otlp } from "effect/observability"
@@ -25,6 +25,7 @@ import { ChatListeners } from "../src/chat/Listeners.ts"
 import { ConsoleRoutes } from "../src/Console.ts"
 import { ConsoleHandlers } from "../src/ConsoleLive.ts"
 import { Forges } from "../src/Forge.ts"
+import { TimeZone } from "../src/Ids.ts"
 import { GitHubApps } from "../src/integrations/GitHubApp.ts"
 import type { IntegrationKind } from "../src/integrations/Integration.ts"
 import {
@@ -87,7 +88,10 @@ const settings = Config.all({
   publicUrl: Config.String("TETHER_PUBLIC_URL").pipe(Config.withDefault("https://tether.sthloc.vip")),
   summaryChannel: Config.option(Config.String("TETHER_SUMMARY_CHANNEL")),
   summaryCron: Config.String("TETHER_SUMMARY_CRON").pipe(Config.withDefault("0 8 * * *")),
-  timeZone: Config.String("TZ").pipe(Config.withDefault("America/Toronto")),
+  timeZone: Config.String("TETHER_TIME_ZONE").pipe(
+    Config.orElse(() => Config.String("TZ")),
+    Config.withDefault("America/Toronto")
+  ),
   advertise: Config.String("TETHER_WARD_GATE").pipe(Config.withDefault(defaultEgress.gate)),
   pool: Config.Number("TETHER_POOL").pipe(Config.withDefault(2)),
   provisioner: Config.String("TETHER_PROVISIONER").pipe(Config.withDefault("docker")),
@@ -256,6 +260,7 @@ const mirrorFor = (config: Config.Success<typeof settings>) =>
 const main = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* settings
+    const timeZone = yield* Effect.orDie(Schema.decodeEffect(TimeZone)(config.timeZone))
     const http = FetchHttpClient.layer
 
     const telemetry = Otlp.layerJson({
@@ -437,7 +442,7 @@ const main = Layer.unwrap(
       repos: reviewed,
       model: config.reviewModel,
       cron: config.reviewCron,
-      timeZone: config.timeZone,
+      timeZone,
       checkInSeconds: config.reviewReminderSeconds,
       checkIns: config.checkIns
     }).pipe(Layer.provide(Layer.mergeAll(forges, runs)))
@@ -460,7 +465,7 @@ const main = Layer.unwrap(
     const summary = Option.match(Option.flatMap(config.summaryChannel, placeIn), {
       onNone: () => Layer.empty,
       onSome: (place) =>
-        MorningSummary({ place, cron: config.summaryCron, timeZone: config.timeZone, console: config.publicUrl }).pipe(
+        MorningSummary({ place, cron: config.summaryCron, timeZone, console: config.publicUrl }).pipe(
           Layer.provide(Layer.mergeAll(chat, runs))
         )
     })

@@ -1,6 +1,7 @@
 import { ProvisionerError } from "@tether/provisioner-client"
 import { Array, Config, Effect, Layer, Option, Record, Redacted } from "effect"
 import { Credentials, type SecretName } from "../Credentials.ts"
+import { CredentialReference, IntegrationName } from "../Ids.ts"
 import { basicFor, GitHubApps } from "./GitHubApp.ts"
 import type { IntegrationKind } from "./Integration.ts"
 import { Integrations } from "./Integrations.ts"
@@ -102,18 +103,21 @@ export const seedFromEnvironment = Effect.fn("Integrations.seedFromEnvironment")
 ) {
   const integrations = yield* Integrations
   const all = yield* integrations.list
-  const missing = Array.filter(wanted, (seed) => !Array.some(all, (entry) => entry.integration.kind === seed.kind))
+  const missing = Array.filter(
+    wanted,
+    (seed) => !Array.some(all, (entry) => entry.integration.kind === seed.kind && entry.credentials.length > 0)
+  )
   yield* Effect.forEach(
     missing,
     Effect.fnUntraced(function* (seed) {
       if (!(yield* isSet(seed.env))) return
-      const integration = yield* integrations.add(seed.kind, seed.name, {})
-      yield* integrations.addCredential(integration, {
-        label: `from ${seed.env}`,
-        secret: { _tag: "Reference", reference: `env:${seed.env}` },
-        expiresAt: null
-      })
-      yield* Effect.logInfo(`set up the ${seed.kind} integration from ${seed.env}`)
+      const created = yield* integrations.seed(
+        seed.kind,
+        IntegrationName.make(seed.name),
+        CredentialReference.make(`env:${seed.env}`),
+        `from ${seed.env}`
+      )
+      if (created) yield* Effect.logInfo(`set up the ${seed.kind} integration from ${seed.env}`)
     }),
     { discard: true }
   )

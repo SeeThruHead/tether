@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { CredentialReference, IntegrationName } from "../Ids.ts"
 
 export const IntegrationId = Schema.NonEmptyString.pipe(Schema.brand("IntegrationId"))
 export type IntegrationId = typeof IntegrationId.Type
@@ -12,7 +13,7 @@ export type IntegrationKind = typeof IntegrationKind.Type
 export const Integration = Schema.Struct({
   id: IntegrationId,
   kind: IntegrationKind,
-  name: Schema.NonEmptyString,
+  name: IntegrationName,
   settings: Schema.Record(Schema.String, Schema.Json),
   createdAt: Schema.Date
 })
@@ -20,7 +21,7 @@ export type Integration = typeof Integration.Type
 
 export const Source = Schema.TaggedUnion({
   Value: { sealed: Schema.String },
-  Reference: { reference: Schema.String }
+  Reference: { reference: CredentialReference }
 })
 export type Source = typeof Source.Type
 
@@ -38,7 +39,7 @@ export type Credential = typeof Credential.Type
 
 export class IntegrationsError extends Schema.TaggedError<IntegrationsError, { readonly brand: unique symbol }>()(
   "IntegrationsError",
-  { action: Schema.String, detail: Schema.String }
+  { action: Schema.String, detail: Schema.String, cause: Schema.optionalKey(Schema.Defect()) }
 ) {
   override get message() {
     return `could not ${this.action}: ${this.detail}`

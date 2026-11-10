@@ -1,5 +1,5 @@
 import { RunFailed } from "@tether/client"
-import { Array, Effect, Schema, String } from "effect"
+import { Array, Effect, Option, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { Forges, type Repo } from "../Forge.ts"
 import { boxFor, closeBox, closeOnFailure, openBox, recorded, run, sealBox, step, think, usageOf } from "../Steps.ts"
@@ -45,6 +45,8 @@ export const context = "codex"
 export const label = "AI agent review, not yet read by Shane"
 
 export const mostNotes = 5
+
+export const rollingTitle = "Codex findings on main"
 
 const noise =
   "(^|/)(bun\\.lock|bun\\.lockb|package-lock\\.json|yarn\\.lock|pnpm-lock\\.yaml|Cargo\\.lock|go\\.sum|flake\\.lock)$|\\.min\\.(js|css)$|\\.map$"
@@ -195,18 +197,29 @@ export const CodexReviewLayer = CodexReview.toLayer(
             targetUrl: target
           })
           if (!Array.isReadonlyArrayNonEmpty([...must, ...should])) return { issue: null }
+          const findings = [
+            `**Codex review of ${range(from, input.sha)}**: ${describe(must.length, should.length)}`,
+            "",
+            ...section("MUST", must),
+            ...section("SHOULD", should),
+            reviewed.summary,
+            "",
+            `<sub>tether run ${executionId} · ${input.model} · ${usage.turns} turns · $${usage.costUsd.toFixed(4)}</sub>`
+          ].join("\n")
+          const open = yield* forge.openIssues(repo)
+          const rolling = Array.findFirst(open, (issue) => String.startsWith(rollingTitle)(issue.title))
+          if (Option.isSome(rolling)) {
+            yield* forge.comment(repo, rolling.value.number, `> [!NOTE]\n> ${label}\n\n${findings}`)
+            return { issue: `#${rolling.value.number}` }
+          }
           const created = yield* forge.createIssue(repo, {
-            title: `Codex review of ${short(input.sha)}: ${describe(must.length, should.length)}`,
+            title: rollingTitle,
             body: [
               `> [!NOTE]\n> ${label}`,
               "",
-              `**Codex review of ${range(from, input.sha)}**: ${describe(must.length, should.length)}`,
+              "tether's Codex review adds each commit's findings here. Close this issue once they are fixed; the next finding opens a new one.",
               "",
-              ...section("MUST", must),
-              ...section("SHOULD", should),
-              reviewed.summary,
-              "",
-              `<sub>tether run ${executionId} · ${input.model} · ${usage.turns} turns · $${usage.costUsd.toFixed(4)}</sub>`
+              findings
             ].join("\n")
           })
           return { issue: created.html_url }

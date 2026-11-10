@@ -1,14 +1,13 @@
 import { Array, Clock, Context, Duration, Effect, Layer, Option, Redacted, Ref, Schema, String } from "effect"
 import { Base64, Base64Url } from "effect/encoding"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { AppId, GitHubLogin, InstallationId } from "../Ids.ts"
 import { IntegrationsError } from "./Integration.ts"
 
-export const AppKey = Schema.fromJsonString(
-  Schema.Struct({ id: Schema.Finite, slug: Schema.String, pem: Schema.String })
-)
+export const AppKey = Schema.fromJsonString(Schema.Struct({ id: AppId, slug: Schema.String, pem: Schema.String }))
 export type AppKey = typeof AppKey.Type
 
-const Installation = Schema.Struct({ id: Schema.Finite, account: Schema.Struct({ login: Schema.String }) })
+const Installation = Schema.Struct({ id: InstallationId, account: Schema.Struct({ login: GitHubLogin }) })
 
 const AccessToken = Schema.Struct({ token: Schema.String })
 
@@ -25,7 +24,7 @@ export type InstalledRepo = { readonly owner: string; readonly repo: string; rea
 const lifetime = Duration.minutes(50)
 
 const failed = (action: string) => (cause: { readonly message: string }) =>
-  new IntegrationsError({ action, detail: cause.message })
+  new IntegrationsError({ action, detail: cause.message, cause })
 
 const problem = (fallback: string) => (cause: unknown) => ({
   message: cause instanceof Error ? cause.message : fallback
@@ -98,7 +97,7 @@ export class GitHubApps extends Context.Service<
       GitHubApps,
       Effect.gen(function* () {
         const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-        const minted = yield* Ref.make<ReadonlyArray<readonly [number, Minted]>>([])
+        const minted = yield* Ref.make<ReadonlyArray<readonly [AppId, Minted]>>([])
 
         const call = <S extends Schema.Top>(method: "GET" | "POST", path: string, bearer: string, schema: S) =>
           HttpClientRequest.make(method)(`${options.api}${path}`).pipe(

@@ -1,5 +1,6 @@
 import { Array, Clock, DateTime, Effect, Layer, Schedule, Schema, String } from "effect"
 import { Forges, type Repo } from "./Forge.ts"
+import type { TimeZone } from "./Ids.ts"
 import { RunsRepo } from "./RunsRepo.ts"
 import { isReviewOf, Review, reviewRequest } from "./workflows/Review.ts"
 
@@ -7,7 +8,7 @@ export type NightlyOptions = {
   readonly repos: ReadonlyArray<Repo>
   readonly model: string
   readonly cron: string
-  readonly timeZone: string
+  readonly timeZone: TimeZone
   readonly checkInSeconds: number
   readonly checkIns: number
 }

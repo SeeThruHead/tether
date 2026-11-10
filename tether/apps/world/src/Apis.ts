@@ -112,6 +112,25 @@ const CreatePull = Schema.Struct({
 
 const commits = Layer.mergeAll(
   route(
+    "PATCH",
+    "/github/repos/:owner/:repo/issues/:number",
+    Effect.gen(function* () {
+      const path = yield* HttpRouter.schemaPathParams(PullPath)
+      const change = yield* HttpServerRequest.schemaBodyJson(
+        Schema.Struct({
+          title: Schema.optionalKey(Schema.String),
+          body: Schema.optionalKey(Schema.String),
+          state: Schema.optionalKey(Schema.Literals(["open", "closed"]))
+        })
+      )
+      yield* (yield* World).update((state) => [
+        undefined,
+        withRepoIssue(state, path.owner, path.repo, path.number, (issue) => ({ ...issue, ...change }))
+      ])
+      return HttpServerResponse.jsonUnsafe({ number: path.number })
+    })
+  ),
+  route(
     "GET",
     "/github/repos/:owner/:repo/issues",
     Effect.gen(function* () {
@@ -121,13 +140,16 @@ const commits = Layer.mergeAll(
         onNone: () => notFound(`${path.owner}/${path.repo}`),
         onSome: (repo) =>
           HttpServerResponse.jsonUnsafe(
-            Array.map(repo.issues ?? [], (issue) => ({
-              number: issue.number,
-              title: issue.title,
-              body: issue.body,
-              user: { login: issue.author ?? "tether[bot]" },
-              labels: Array.map(issue.labels ?? [], (name) => ({ name }))
-            }))
+            Array.map(
+              Array.filter(repo.issues ?? [], (issue) => issue.state !== "closed"),
+              (issue) => ({
+                number: issue.number,
+                title: issue.title,
+                body: issue.body,
+                user: { login: issue.author ?? "tether[bot]" },
+                labels: Array.map(issue.labels ?? [], (name) => ({ name }))
+              })
+            )
           )
       })
     })

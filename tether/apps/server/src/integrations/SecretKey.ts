@@ -11,7 +11,7 @@ const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
 const failed = (action: string) => (cause: unknown) =>
-  new IntegrationsError({ action, detail: cause instanceof Error ? cause.message : "the cipher failed" })
+  new IntegrationsError({ action, detail: cause instanceof Error ? cause.message : "the cipher failed", cause })
 
 const keyFrom = Effect.fnUntraced(function* (secret: Redacted.Redacted) {
   const raw = yield* Effect.mapError(

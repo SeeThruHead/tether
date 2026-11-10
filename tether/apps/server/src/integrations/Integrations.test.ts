@@ -5,6 +5,7 @@ import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { testDatabase } from "../testing.fixtures.ts"
+import { CredentialReference, IntegrationName } from "../Ids.ts"
 import { Integrations } from "./Integrations.ts"
 import { IntegrationsRepo } from "./IntegrationsRepo.ts"
 import { SecretKey } from "./SecretKey.ts"
@@ -51,12 +52,12 @@ const layerWith = (key: Redacted.Redacted) =>
 
 const unique = Effect.gen(function* () {
   const id = yield* Effect.orDie((yield* SecureRandom.SecureRandom).uuidV4())
-  return `test-${id}`
+  return IntegrationName.make(`test-${id}`)
 })
 
 const value = (text: string) => ({ _tag: "Value" as const, value: Redacted.make(text) })
 
-const reference = (text: string) => ({ _tag: "Reference" as const, reference: text })
+const reference = (text: string) => ({ _tag: "Reference" as const, reference: CredentialReference.make(text) })
 
 const hoursAgo = (hours: number) =>
   Effect.map(DateTime.now, (now) => DateTime.toDateUtc(DateTime.subtract(now, { hours })))
@@ -220,7 +221,7 @@ describe("credentials from integrations", () => {
     Effect.gen(function* () {
       yield* emptied
       const integrations = yield* Integrations
-      const gitea = yield* integrations.add("gitea", "gitea", {})
+      const gitea = yield* integrations.add("gitea", IntegrationName.make("gitea"), {})
       yield* integrations.addCredential(gitea, {
         label: "pasted",
         secret: { _tag: "Value", value: Redacted.make("gitea-token") },

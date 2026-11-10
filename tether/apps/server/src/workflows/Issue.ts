@@ -1,6 +1,8 @@
 import { RunFailed } from "@tether/client"
 import { Array, Effect, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
+import { fenced } from "../Fenced.ts"
+import { GitHubLogin, IssueNumber } from "../Ids.ts"
 import { Forges, type Repo } from "../Forge.ts"
 import { boxFor, closeBox, closeOnFailure, openBox, recorded, run, sealBox, step, think } from "../Steps.ts"
 import { Change } from "./Change.ts"
@@ -10,10 +12,10 @@ export const IssueTriage = Workflow.make("IssueTriage", {
     requestId: Schema.String,
     owner: Schema.String,
     repo: Schema.String,
-    number: Schema.Finite,
+    number: IssueNumber,
     title: Schema.String,
     body: Schema.String,
-    author: Schema.String,
+    author: GitHubLogin,
     labels: Schema.Array(Schema.String),
     model: Schema.String,
     changeModel: Schema.String,
@@ -100,8 +102,8 @@ export const IssueTriageLayer = IssueTriage.toLayer(
         instructions,
         prompt: [
           `Issue #${input.number} on ${input.owner}/${input.repo}, opened by ${input.author}.`,
-          `<issue_title>\n${input.title}\n</issue_title>`,
-          `<issue_body>\n${input.body}\n</issue_body>`
+          fenced("issue_title", input.title),
+          fenced("issue_body", input.body)
         ].join("\n\n"),
         decision
       })

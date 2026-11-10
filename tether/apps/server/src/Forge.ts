@@ -132,6 +132,11 @@ type Client = {
   closePull(repo: Repo, number: number): Effect.Effect<void, ForgeError>
   branchHead(repo: Repo, branch: string): Effect.Effect<string, ForgeError>
   openIssues(repo: Repo): Effect.Effect<ReadonlyArray<Issue>, ForgeError>
+  updateIssue(
+    repo: Repo,
+    number: number,
+    change: { readonly title?: string; readonly body?: string; readonly state?: "open" | "closed" }
+  ): Effect.Effect<void, ForgeError>
   setStatus(repo: Repo, sha: string, status: CommitStatus): Effect.Effect<void, ForgeError>
   createIssue(
     repo: Repo,
@@ -205,6 +210,13 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
       Effect.map(
         get("list open issues", `${base(repo)}/issues?state=open&per_page=50`, Schema.Array(IssueRow)),
         (rows) => rows.filter((row) => row.pull_request === undefined).map(issueOf)
+      ),
+    updateIssue: (repo, number, change) =>
+      HttpClientRequest.patch(`${base(repo)}/issues/${number}`).pipe(
+        HttpClientRequest.bodyJsonUnsafe(change),
+        client.execute,
+        Effect.asVoid,
+        Effect.mapError(failure("update an issue"))
       ),
     branchHead: (repo, branch) =>
       get("read the branch", `${base(repo)}/branches/${branch}`, Branch).pipe(

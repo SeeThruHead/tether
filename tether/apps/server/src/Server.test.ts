@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Layer, Random, Ref, Schedule, Schema, String } from "effect"
 import { Hex } from "effect/encoding"
+import { TimeZone } from "./Ids.ts"
 import { RunsRepo } from "./RunsRepo.ts"
 import { NightlyReviews, startReviews } from "./Nightly.ts"
 import { sendSummary } from "./Morning.ts"
@@ -479,7 +480,7 @@ describe("tether against the fake world", () => {
           repos: [{ owner: "acme", repo: name }],
           model: "rationed",
           cron: "0 2 * * *",
-          timeZone: "America/Toronto",
+          timeZone: TimeZone.make("America/Toronto"),
           checkInSeconds: 60,
           checkIns: 1
         }
@@ -549,7 +550,7 @@ describe("tether against the fake world", () => {
         repos: [{ owner: "acme", repo: name }],
         model: "gpt-6-sol",
         cron: "0 2 * * *",
-        timeZone: "UTC",
+        timeZone: TimeZone.make("UTC"),
         checkInSeconds: 3600,
         checkIns: 3
       }
@@ -640,6 +641,51 @@ describe("tether against the fake world", () => {
       }).pipe(Effect.scoped)
   )
 
+  it.live(
+    "keeps one Codex issue per repo: a later review with findings comments on it instead of opening another",
+    () =>
+      Effect.gen(function* () {
+        const name = `shop-${yield* nonce}`
+        const harness = yield* tetherWith({}, [name])
+        const seed = yield* nonce
+        const first = String.padEnd(40, "e")(seed)
+        const second = String.padEnd(40, "f")(seed)
+        const watch = GiteaWatch({
+          repos: [],
+          model: "gpt-6-sol",
+          reviewSeconds: 60,
+          every: "200 millis",
+          codex: {
+            repos: [{ owner: "acme", repo: name }],
+            source: { owner: "sth", repo: "engineering-codex", ref: "main" },
+            model: "gpt-6-astra",
+            console: "https://tether.example"
+          }
+        }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
+        const reviewed = (sha: string) =>
+          eventually(
+            Effect.map(harness.tether("GET", `/console/api/runs?q=${sha}`), (response) => response.json),
+            (found) => Array.isArray(found) && found.some((run: { status: string }) => run.status !== "running")
+          )
+        yield* Effect.provide(
+          Effect.gen(function* () {
+            yield* harness.world("POST", "/scenarios/push", { owner: "acme", repo: name, sha: first })
+            yield* reviewed(first)
+            yield* harness.world("POST", "/scenarios/push", { owner: "acme", repo: name, sha: second })
+            yield* reviewed(second)
+          }),
+          watch
+        )
+        const state = (yield* harness.world("GET", "/state")).json
+        const repo = state.repos.find((found: { name: string }) => found.name === name)
+
+        expect(repo.issues).toHaveLength(1)
+        expect(repo.issues[0].title).toBe("Codex findings on main")
+        expect(repo.issues[0].comments).toHaveLength(1)
+        expect(repo.issues[0].comments[0]).toContain(String.slice(0, 7)(second))
+      }).pipe(Effect.scoped)
+  )
+
   it.live("passes a clean push's codex check and opens no issue", () =>
     Effect.gen(function* () {
       const seed = yield* nonce
@@ -661,7 +707,7 @@ describe("tether against the fake world", () => {
         sendSummary({
           place: { platform: "discord", channel, thread: "" },
           cron: "0 8 * * *",
-          timeZone: "UTC",
+          timeZone: TimeZone.make("UTC"),
           console: "https://tether.example"
         }),
         harness.context
@@ -761,7 +807,7 @@ describe("tether against the fake world", () => {
             repos: [{ owner: "acme", repo: name }],
             model: "starved",
             cron: "0 2 * * *",
-            timeZone: "UTC",
+            timeZone: TimeZone.make("UTC"),
             checkInSeconds: 60,
             checkIns: 1
           },
@@ -793,7 +839,7 @@ describe("tether against the fake world", () => {
           repos: [{ owner: "acme", repo: name }],
           model: "gpt-6-astra",
           cron: "* * * * * *",
-          timeZone: "UTC",
+          timeZone: TimeZone.make("UTC"),
           checkInSeconds: 60,
           checkIns: 1
         }).pipe(Layer.provide(Layer.succeedContext(harness.context)))
