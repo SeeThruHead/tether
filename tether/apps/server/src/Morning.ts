@@ -1,6 +1,6 @@
-import { Array, DateTime, Duration, Effect, Layer, Option, Order, Record, Schedule, Schema, String } from "effect"
+import { onCron, type TimeZone } from "./Cron.ts"
+import { Array, DateTime, Duration, Effect, Layer, Option, Order, Record, Schema, String } from "effect"
 import { Chat, type Place } from "./chat/Chat.ts"
-import type { TimeZone } from "./Ids.ts"
 import { type RunRow, RunsRepo } from "./RunsRepo.ts"
 
 export type SummaryOptions = {
@@ -120,7 +120,7 @@ export const MorningSummary = (options: SummaryOptions) =>
     Effect.forkScoped(
       sendSummary(options).pipe(
         Effect.catch((error) => reportFailure(options, error.message)),
-        Effect.schedule(Schedule.cron(options.cron, options.timeZone))
+        onCron(options.cron, options.timeZone)
       )
     )
   )

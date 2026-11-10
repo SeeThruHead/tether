@@ -1,6 +1,6 @@
-import { Array, Clock, DateTime, Effect, Layer, Schedule, Schema, String } from "effect"
+import { onCron, type TimeZone } from "./Cron.ts"
+import { Array, Clock, DateTime, Effect, Layer, Schema, String } from "effect"
 import { Forges, type Repo } from "./Forge.ts"
-import type { TimeZone } from "./Ids.ts"
 import { RunsRepo } from "./RunsRepo.ts"
 import { isReviewOf, Review, reviewRequest } from "./workflows/Review.ts"
 
@@ -84,9 +84,6 @@ export const startReviews = Effect.fn("Nightly.startReviews")(function* (options
 export const NightlyReviews = (options: NightlyOptions) =>
   Layer.effectDiscard(
     Effect.forkScoped(
-      startReviews(options).pipe(
-        Effect.ignoreCause({ log: "Warn" }),
-        Effect.schedule(Schedule.cron(options.cron, options.timeZone))
-      )
+      startReviews(options).pipe(Effect.ignoreCause({ log: "Warn" }), onCron(options.cron, options.timeZone))
     )
   )

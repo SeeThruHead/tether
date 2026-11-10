@@ -1,6 +1,7 @@
+import type { IntegrationName } from "./Integration.ts"
+import type { CredentialReference } from "./Integration.ts"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import type { CredentialReference, IntegrationName } from "../Ids.ts"
 import {
   Credential,
   type CredentialId,

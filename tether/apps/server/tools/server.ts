@@ -25,7 +25,7 @@ import { ChatListeners } from "../src/chat/Listeners.ts"
 import { ConsoleRoutes } from "../src/Console.ts"
 import { ConsoleHandlers } from "../src/ConsoleLive.ts"
 import { Forges } from "../src/Forge.ts"
-import { TimeZone } from "../src/Ids.ts"
+import { TimeZone } from "../src/Cron.ts"
 import { GitHubApps } from "../src/integrations/GitHubApp.ts"
 import type { IntegrationKind } from "../src/integrations/Integration.ts"
 import {

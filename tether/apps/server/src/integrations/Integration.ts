@@ -1,5 +1,20 @@
-import { Schema } from "effect"
-import { CredentialReference, IntegrationName } from "../Ids.ts"
+import { Schema, String } from "effect"
+
+const references = ["env:", "openbao:"]
+
+export const IntegrationName = Schema.NonEmptyString.pipe(Schema.brand("IntegrationName"))
+export type IntegrationName = typeof IntegrationName.Type
+
+export const CredentialReference = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter(
+      (reference: string) =>
+        references.some((scheme) => String.startsWith(scheme)(reference)) || "a reference starts with env: or openbao:"
+    )
+  ),
+  Schema.brand("CredentialReference")
+)
+export type CredentialReference = typeof CredentialReference.Type
 
 export const IntegrationId = Schema.NonEmptyString.pipe(Schema.brand("IntegrationId"))
 export type IntegrationId = typeof IntegrationId.Type

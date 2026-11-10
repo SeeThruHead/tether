@@ -1,8 +1,14 @@
+import { GitHubLogin } from "../Forge.ts"
 import { Array, Clock, Context, Duration, Effect, Layer, Option, Redacted, Ref, Schema, String } from "effect"
 import { Base64, Base64Url } from "effect/encoding"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import { AppId, GitHubLogin, InstallationId } from "../Ids.ts"
 import { IntegrationsError } from "./Integration.ts"
+
+export const AppId = Schema.Int.pipe(Schema.brand("GitHubAppId"))
+export type AppId = typeof AppId.Type
+
+export const InstallationId = Schema.Int.pipe(Schema.brand("GitHubInstallationId"))
+export type InstallationId = typeof InstallationId.Type
 
 export const AppKey = Schema.fromJsonString(Schema.Struct({ id: AppId, slug: Schema.String, pem: Schema.String }))
 export type AppKey = typeof AppKey.Type

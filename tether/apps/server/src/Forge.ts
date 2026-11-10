@@ -1,6 +1,12 @@
 import { Context, Effect, Layer, Redacted, Schema, String } from "effect"
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 
+export const GitHubLogin = Schema.NonEmptyString.pipe(Schema.brand("GitHubLogin"))
+export type GitHubLogin = typeof GitHubLogin.Type
+
+export const IssueNumber = Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)), Schema.brand("IssueNumber"))
+export type IssueNumber = typeof IssueNumber.Type
+
 export class ForgeError extends Schema.TaggedError<ForgeError, { readonly brand: unique symbol }>()("ForgeError", {
   forge: Schema.String,
   action: Schema.String,

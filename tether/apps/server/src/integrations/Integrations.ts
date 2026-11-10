@@ -1,3 +1,5 @@
+import type { IntegrationName } from "./Integration.ts"
+import type { CredentialReference } from "./Integration.ts"
 import { Array, Context, DateTime, Effect, Layer, type Redacted, type Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import {
@@ -9,7 +11,6 @@ import {
   IntegrationsError,
   isActive
 } from "./Integration.ts"
-import type { CredentialReference, IntegrationName } from "../Ids.ts"
 import { IntegrationsRepo } from "./IntegrationsRepo.ts"
 import { SecretKey } from "./SecretKey.ts"
 import { Sources } from "./Sources.ts"

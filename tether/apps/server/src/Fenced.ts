@@ -6,5 +6,10 @@ export type Section = (typeof sections)[number]
 
 const boundary = new RegExp(`</?(?:${Array.join(sections, "|")})\\b[^>]*>`, "gi")
 
+const stripped = (text: string): string => {
+  const once = String.replaceAll(boundary, "")(text)
+  return once === text ? text : stripped(once)
+}
+
 export const fenced = (section: Section, text: string): string =>
-  `<${section}>\n${String.trim(String.replaceAll(boundary, "")(text))}\n</${section}>`
+  `<${section}>\n${String.trim(stripped(text))}\n</${section}>`

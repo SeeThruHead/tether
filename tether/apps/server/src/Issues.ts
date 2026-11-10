@@ -1,6 +1,7 @@
+import { IssueNumber } from "./Forge.ts"
+import { GitHubLogin } from "./Forge.ts"
 import { type Duration, Effect, Layer, Schedule } from "effect"
 import { Forges, type Repo } from "./Forge.ts"
-import { GitHubLogin, IssueNumber } from "./Ids.ts"
 import { IssueTriage } from "./workflows/Issue.ts"
 
 export type IssueWatchOptions = {
