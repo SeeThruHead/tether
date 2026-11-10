@@ -3,7 +3,7 @@ import { Effect, Layer, Redacted } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { Forges } from "./Forge.ts"
 
-const config = { api: "http://forge.test", cloneBase: "https://forge.test", token: Redacted.make("t") }
+const config = { api: "http://forge.test", cloneBase: "https://forge.test", token: Effect.succeed(Redacted.make("t")) }
 
 const answering = (status: number) =>
   HttpClient.make((request) =>

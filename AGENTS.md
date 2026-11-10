@@ -173,6 +173,18 @@ There is no shared package. Projects share types by installing each other's pack
   MUST or SHOULD. A deterministic step sets the status (failure only on a MUST, its target the run in the console at
   `TETHER_PUBLIC_URL`) and, when anything was found, opens one issue from tether-bot with the AI label (at most five
   SHOULD notes). A clean commit gets a green check and nothing else.
+- Integrations (`src/integrations/`): Gitea, GitHub, Discord and Slack credentials live in Postgres
+  (`tether_integrations`, `tether_credentials`), each integration with a list of credentials. A credential is a value
+  sealed with AES-GCM under `TETHER_SECRET_KEY` (32 bytes, base64) or a reference read when it is used (`env:NAME`,
+  `openbao:<mount>/<path>#field` with `TETHER_OPENBAO_ADDR` and `TETHER_OPENBAO_TOKEN`). The newest credential that has
+  not expired is used, so adding one and giving the old one an expiry rotates without a restart; every use is recorded
+  on the credential. On boot each token still set in the environment (`TETHER_GITEA_TOKEN`, `TETHER_GITHUB_APP`,
+  `TETHER_DISCORD_TOKEN`, `TETHER_SLACK_BOT_TOKEN`) becomes an integration whose credential references it, once. The
+  ward's credentials and the forge clients resolve through the store on every admission and request, and fall back to
+  the old settings when no integration holds them. A GitHub App credential is the app's JSON (`id`, `slug`, `pem`):
+  tether signs a JWT with WebCrypto, finds the installation and mints an installation token, cached for 50 minutes;
+  `TETHER_GITHUB_API` (default `https://api.github.com`) points the GitHub forge, which local demos set to the fake
+  world's `/github`.
 - Morning summary (`src/Morning.ts`): with `TETHER_SUMMARY_CHANNEL` (`discord:<channel id>` or `slack:<channel>`), tether
   posts one message on `TETHER_SUMMARY_CRON` (default `0 8 * * *`, in `TETHER_TIME_ZONE`): the last 24 hours of runs,
   what failed with its first line, what is still going with its latest event, Codex findings with their issues, and a

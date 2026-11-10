@@ -123,7 +123,7 @@ type Client = {
 export type ForgeConfig = {
   readonly api: string
   readonly cloneBase: string
-  readonly token: Redacted.Redacted
+  readonly token: Effect.Effect<Redacted.Redacted, { readonly message: string }>
 }
 
 const base = (repo: Repo) => `/repos/${repo.owner}/${repo.repo}`
@@ -131,7 +131,11 @@ const base = (repo: Repo) => `/repos/${repo.owner}/${repo.repo}`
 const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpClient): Client => {
   const client = http.pipe(
     HttpClient.mapRequest(HttpClientRequest.prependUrl(config.api)),
-    HttpClient.mapRequest(HttpClientRequest.setHeader("Authorization", `token ${Redacted.value(config.token)}`)),
+    HttpClient.mapRequestEffect((request) =>
+      Effect.map(config.token, (token) =>
+        HttpClientRequest.setHeader(request, "Authorization", `token ${Redacted.value(token)}`)
+      )
+    ),
     HttpClient.mapRequest(HttpClientRequest.acceptJson),
     HttpClient.filterStatusOk
   )

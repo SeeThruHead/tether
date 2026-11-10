@@ -3,12 +3,16 @@ import { describe, expect, it } from "@effect/vitest"
 import { ConfigProvider, DateTime, Effect, Layer, Option, Redacted, Schema, String } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
-import { HttpClient, HttpClientResponse } from "effect/http"
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { testDatabase } from "../testing.fixtures.ts"
 import { Integrations } from "./Integrations.ts"
 import { IntegrationsRepo } from "./IntegrationsRepo.ts"
 import { SecretKey } from "./SecretKey.ts"
 import { Sources } from "./Sources.ts"
+import { SqlClient } from "effect/sql"
+import { Credentials, SecretName } from "../Credentials.ts"
+import { GitHubApps } from "./GitHubApp.ts"
+import { bindings, fromIntegrations, seedFromEnvironment, seeds } from "./IntegrationCredentials.ts"
 
 const keyOf = (byte: number) => Redacted.make(Base64.encode(new Uint8Array(32).fill(byte)))
 
@@ -158,5 +162,77 @@ describe("Integrations", () => {
       expect(Redacted.value(opened)).toBe("secret")
       expect(error.message).toMatch(/wrong TETHER_SECRET_KEY/)
     })
+  )
+})
+
+const names = {
+  githubApi: SecretName.make("github-api"),
+  githubGit: SecretName.make("github-git"),
+  gitea: SecretName.make("gitea")
+}
+
+const store = Integrations.layer.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      IntegrationsRepo.layer.pipe(Layer.provide(testDatabase), Layer.orDie),
+      SecretKey.layer(Redacted.make(Base64.encode(new Uint8Array(32).fill(7)))).pipe(Layer.orDie),
+      Sources.layer({ openbao: Option.none() }).pipe(Layer.provide(FetchHttpClient.layer)),
+      GitHubApps.layer({ api: "http://github.invalid" }).pipe(Layer.provide(FetchHttpClient.layer))
+    )
+  ),
+  Layer.provideMerge(BunCrypto.layer),
+  Layer.provideMerge(testDatabase)
+)
+
+const credentials = fromIntegrations(bindings(names), {
+  [names.githubApi]: Redacted.make("token from-env"),
+  [names.gitea]: Redacted.make("Basic from-env")
+}).pipe(Layer.provideMerge(store))
+
+const seededEnvironment = ConfigProvider.layer(
+  ConfigProvider.fromEnv({ env: { TETHER_GITEA_TOKEN: "gitea-from-env" } })
+)
+
+const emptied = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  yield* Effect.orDie(sql`delete from tether_integrations`)
+})
+
+const basic = (user: string, token: string) => `Basic ${Base64.encode(`${user}:${token}`)}`
+
+describe("credentials from integrations", () => {
+  it.effect("sets up an integration from each environment token once, as a reference, never a copy", () =>
+    Effect.gen(function* () {
+      yield* emptied
+      yield* seedFromEnvironment(seeds)
+      yield* seedFromEnvironment(seeds)
+      const listed = yield* (yield* Integrations).list
+      const [gitea] = listed
+
+      expect(listed.map((entry) => entry.integration.kind)).toEqual(["gitea"])
+      expect(gitea?.credentials.map((credential) => credential.source)).toEqual([
+        { _tag: "Reference", reference: "env:TETHER_GITEA_TOKEN" }
+      ])
+    }).pipe(Effect.provide([store, seededEnvironment]))
+  )
+
+  it.effect("resolves a ward credential from its integration and falls back to the setting when none exists", () =>
+    Effect.gen(function* () {
+      yield* emptied
+      const integrations = yield* Integrations
+      const gitea = yield* integrations.add("gitea", "gitea", {})
+      yield* integrations.addCredential(gitea, {
+        label: "pasted",
+        secret: { _tag: "Value", value: Redacted.make("gitea-token") },
+        expiresAt: null
+      })
+      const resolved = yield* (yield* Credentials).resolve(names.gitea)
+      const fallback = yield* (yield* Credentials).resolve(names.githubApi)
+      const missing = yield* Effect.flip((yield* Credentials).resolve(names.githubGit))
+
+      expect(Redacted.value(resolved)).toBe(basic("tether-bot", "gitea-token"))
+      expect(Redacted.value(fallback)).toBe("token from-env")
+      expect(missing.message).toMatch(/no integration or setting holds it/)
+    }).pipe(Effect.provide(credentials))
   )
 })

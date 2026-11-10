@@ -247,8 +247,8 @@ const forward = (target: Effect.Effect<Option.Option<Target>>, host: string) =>
 export const outsideWith = (client: Layer.Layer<HttpClient.HttpClient>) =>
   Layer.mergeAll(
     Forges.layer({
-      gitea: { api: "http://world.test/github", cloneBase: "https://gitea.sthloc.vip", token: fake },
-      github: { api: "http://world.test/github", cloneBase: "https://github.com", token: fake }
+      gitea: { api: "http://world.test/github", cloneBase: "https://gitea.sthloc.vip", token: Effect.succeed(fake) },
+      github: { api: "http://world.test/github", cloneBase: "https://github.com", token: Effect.succeed(fake) }
     }),
     Chat.layer({
       slack: { api: "http://world.test/slack/api", bot: Option.some(fake), app: Option.none() },

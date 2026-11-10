@@ -20,12 +20,24 @@ import { Otlp } from "effect/observability"
 import { RpcSerialization, RpcServer, RpcTest } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Boxes, giteaHost, secrets } from "../src/Boxes.ts"
-import { Credentials } from "../src/Credentials.ts"
 import { Chat, type Place } from "../src/chat/Chat.ts"
 import { ChatListeners } from "../src/chat/Listeners.ts"
 import { ConsoleRoutes } from "../src/Console.ts"
 import { ConsoleHandlers } from "../src/ConsoleLive.ts"
 import { Forges } from "../src/Forge.ts"
+import { GitHubApps } from "../src/integrations/GitHubApp.ts"
+import type { IntegrationKind } from "../src/integrations/Integration.ts"
+import {
+  bindings,
+  fromIntegrations,
+  integrationToken,
+  seedFromEnvironment,
+  seeds
+} from "../src/integrations/IntegrationCredentials.ts"
+import { Integrations } from "../src/integrations/Integrations.ts"
+import { IntegrationsRepo } from "../src/integrations/IntegrationsRepo.ts"
+import { SecretKey } from "../src/integrations/SecretKey.ts"
+import { Sources } from "../src/integrations/Sources.ts"
 import { RunsHandlers } from "../src/Handlers.ts"
 import { Routes } from "../src/Hooks.ts"
 import { Jira } from "../src/Jira.ts"
@@ -102,6 +114,10 @@ const settings = Config.all({
   checkIns: Config.Number("TETHER_CHECK_INS").pipe(Config.withDefault(3)),
   reviewReminderSeconds: Config.Number("TETHER_REVIEW_REMINDER_SECONDS").pipe(Config.withDefault(86400)),
   world: Config.String("TETHER_WORLD").pipe(Config.withDefault("http://localhost:7800")),
+  githubApi: Config.String("TETHER_GITHUB_API").pipe(Config.withDefault("https://api.github.com")),
+  secretKey: Config.option(Config.Redacted("TETHER_SECRET_KEY")),
+  openbaoAddress: Config.option(Config.String("TETHER_OPENBAO_ADDR")),
+  openbaoToken: Config.option(Config.Redacted("TETHER_OPENBAO_TOKEN")),
   consoleAssets: Config.String("TETHER_CONSOLE_ASSETS").pipe(Config.withDefault(`${process.cwd()}/../console/dist`)),
   productRepo: Config.String("TETHER_PRODUCT_REPO").pipe(
     Config.withDefault("https://gitea.sthloc.vip/sth/acme-billing")
@@ -250,11 +266,40 @@ const main = Layer.unwrap(
       directory: `${config.home}/.local/state/tether/ward`
     }).pipe(Layer.provide(http))
 
-    const credentials = Credentials.fromRecord({
+    const sql = database(config.database)
+
+    const integrations = Integrations.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          IntegrationsRepo.layer.pipe(Layer.provide(sql), Layer.orDie),
+          Option.match(config.secretKey, {
+            onNone: () => SecretKey.missing,
+            onSome: (key) => SecretKey.layer(key).pipe(Layer.orDie)
+          }),
+          Sources.layer({
+            openbao: Option.zipWith(config.openbaoAddress, config.openbaoToken, (address, token) => ({
+              address,
+              token
+            }))
+          }).pipe(Layer.provide(http)),
+          GitHubApps.layer({ api: config.githubApi }).pipe(Layer.provide(http))
+        )
+      )
+    )
+
+    const seeded = Layer.effectDiscard(
+      seedFromEnvironment(seeds).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(`could not set up integrations from the environment: ${error.message}`)
+        )
+      )
+    ).pipe(Layer.provideMerge(integrations))
+
+    const credentials = fromIntegrations(bindings(secrets), {
       [secrets.githubApi]: Redacted.make(`token ${Redacted.value(config.github)}`),
       [secrets.githubGit]: basic("x-access-token", config.github),
       [secrets.gitea]: basic("tether-bot", config.gitea)
-    })
+    }).pipe(Layer.provide(seeded))
 
     const agent = Agent.layer({
       directory: `${config.home}/.local/state/tether/agent`,
@@ -262,10 +307,31 @@ const main = Layer.unwrap(
       arch: process.arch === "arm64" ? "arm64" : "x64"
     }).pipe(Layer.provide(mirrorFor(config)))
 
-    const forges = Forges.layer({
-      gitea: { api: `https://${giteaHost}/api/v1`, cloneBase: `https://${giteaHost}`, token: config.gitea },
-      github: { api: `${config.world}/github`, cloneBase: "https://github.com", token: fake }
-    }).pipe(Layer.provide(http))
+    const forges = Layer.unwrap(
+      Effect.gen(function* () {
+        const context = yield* Effect.context<Integrations | GitHubApps>()
+        const tokenFor = (kind: IntegrationKind, fallback: Redacted.Redacted) =>
+          Effect.provide(
+            Effect.map(
+              integrationToken(kind, "forge"),
+              Option.getOrElse(() => fallback)
+            ),
+            context
+          )
+        return Forges.layer({
+          gitea: {
+            api: `https://${giteaHost}/api/v1`,
+            cloneBase: `https://${giteaHost}`,
+            token: tokenFor("gitea", config.gitea)
+          },
+          github: {
+            api: config.githubApi,
+            cloneBase: "https://github.com",
+            token: tokenFor("github-app", config.github)
+          }
+        })
+      })
+    ).pipe(Layer.provide(seeded), Layer.provide(http))
 
     const realSlack = Option.isSome(config.slackApp)
     const chat = Chat.layer({
@@ -287,7 +353,6 @@ const main = Layer.unwrap(
 
     const jira = Jira.layer({ api: `${config.world}/jira`, token: fake }).pipe(Layer.provide(http))
 
-    const sql = database(config.database)
     const runs = RunsRepo.layer.pipe(Layer.provide(sql), Layer.orDie)
 
     const provisioner = yield* provisionerFor(config)

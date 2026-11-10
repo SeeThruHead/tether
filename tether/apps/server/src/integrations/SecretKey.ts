@@ -29,6 +29,12 @@ const keyFrom = Effect.fnUntraced(function* (secret: Redacted.Redacted) {
   })
 })
 
+const unset = (action: string) =>
+  new IntegrationsError({
+    action,
+    detail: "TETHER_SECRET_KEY is not set; use a reference (env: or openbao:) or set the key"
+  })
+
 export class SecretKey extends Context.Service<
   SecretKey,
   {
@@ -73,4 +79,12 @@ export class SecretKey extends Context.Service<
         return SecretKey.of({ seal, open })
       })
     )
+
+  static readonly missing = Layer.succeed(
+    SecretKey,
+    SecretKey.of({
+      seal: () => Effect.fail(unset("seal a credential")),
+      open: () => Effect.fail(unset("open a credential"))
+    })
+  )
 }
