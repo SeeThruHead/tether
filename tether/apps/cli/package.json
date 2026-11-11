@@ -7,8 +7,8 @@
   "type": "module",
   "scripts": {
     "tether": "bun tools/tether.ts",
-    "typecheck": "tsc -p tsconfig.json",
-    "lint": "oxlint --type-aware --deny-warnings -c ../../../tooling/lint/oxlintrc.json src tools",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json",
+    "lint": "effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings -c ../../../tooling/lint/oxlintrc.json src tools",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "bun --bun vitest run"
@@ -20,13 +20,12 @@
     "effect": "4.1.2"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.64.1",
+    "@effect/tsgo": "0.67.7",
     "@effect/vitest": "4.1.2",
     "@types/bun": "1.4.4",
     "@vitest/coverage-istanbul": "5.0.5",
     "oxfmt": "0.75.0",
-    "oxlint": "1.90.0",
-    "oxlint-tsgolint": "7.0.2005",
+    "oxlint": "1.91.0",
     "typescript": "7.0.2",
     "vitest": "5.0.5"
   }

@@ -64,7 +64,9 @@ const lintFixtures = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
   return yield* spawner.string(
-    ChildProcess.make("./node_modules/.bin/oxlint", [
+    ChildProcess.make("./node_modules/.bin/effect-tsgo", [
+      "--tsrs-lint",
+      "oxlint",
       "--type-aware",
       "--no-ignore",
       "-c",
@@ -86,7 +88,7 @@ layer(BunServices.layer)("house rules", (it) => {
       const report = yield* Schema.decodeEffect(Report)(output).pipe(
         Effect.catchTag("SchemaError", () =>
           Effect.die(
-            "oxlint produced no report; the @effect/tsgo patch is missing, run `bun run patch` at the repo root"
+            "oxlint produced no report; run `bun install` at the repo root so @effect/tsgo can find oxlint and tsrs"
           )
         )
       )

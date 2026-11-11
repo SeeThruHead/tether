@@ -9,8 +9,8 @@
     "storybook:build": "storybook build --output-dir dist/storybook",
     "design:examples": "vite build --config vite.design.config.ts",
     "design:workflow": "vite build --config vite.workflow.config.ts",
-    "typecheck": "tsc -p tsconfig.json",
-    "lint": "oxlint --type-aware --deny-warnings -c ../../../tooling/lint/oxlintrc.json src",
+    "typecheck": "effect-tsgo tsrs -p tsconfig.json",
+    "lint": "effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings -c ../../../tooling/lint/oxlintrc.json src",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "bun --bun vitest run"
@@ -24,7 +24,7 @@
     "foldkit": "0.170.0"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.64.1",
+    "@effect/tsgo": "0.67.7",
     "@effect/vitest": "4.1.2",
     "@foldkit/devtools": "0.170.0",
     "@foldkit/ui": "0.170.0",
@@ -34,8 +34,7 @@
     "@types/bun": "1.4.4",
     "@vitest/coverage-istanbul": "5.0.5",
     "oxfmt": "0.75.0",
-    "oxlint": "1.90.0",
-    "oxlint-tsgolint": "7.0.2005",
+    "oxlint": "1.91.0",
     "storybook": "10.6.2",
     "typescript": "7.0.2",
     "vite": "8.3.4",

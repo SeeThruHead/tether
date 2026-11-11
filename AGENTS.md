@@ -11,7 +11,10 @@ Every command is a package.json script; moon tasks wrap them with inputs for cac
 directly.
 
 - `bun run check`: format check, lint, typecheck and tests for every project (`moon run :check`).
-- `bun run setup`: patch TypeScript and oxlint with the Effect language service, install the git hooks.
+- `bun run setup`: install the git hooks. Typecheck runs on tsrs and lint's type-aware rules on `tsrs --lint`, both
+  through the `effect-tsgo` wrapper (`effect-tsgo tsrs`, `effect-tsgo --tsrs-lint oxlint`), so nothing in
+  `node_modules` is patched. `@effect/tsgo` is pinned exactly and decides which tsrs runs; its README lists the oxlint
+  versions it supports.
 - `bun run --cwd tether/apps/cli tether box --help`: the devbox CLI. Commands that reach boat need `BOAT_API_KEY`.
 - `GITHUB_TOKEN=$(gh auth token) bun run --cwd provisioner/apps/demo ward-demo [--fresh]`: starts a Docker sandbox behind the
   ward and runs reads, a push to main, `gh pr create` and an unlisted host through it, printing each decision. Needs

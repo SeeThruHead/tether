@@ -48,6 +48,18 @@
     // In plain code the only rewrite is a sync Schema codec, which schema-sync forbids; global-json-in-effect covers Effect code.
     "effecttsgo/global-json": "off",
     "effecttsgo/global-json-in-effect": "error",
+    "effecttsgo/global-date": "error",
+    "effecttsgo/global-date-in-effect": "error",
+    "effecttsgo/global-random": "error",
+    "effecttsgo/global-random-in-effect": "error",
+    "effecttsgo/crypto-random-uuid": "error",
+    "effecttsgo/crypto-random-uuid-in-effect": "error",
+    "effecttsgo/global-fetch": "error",
+    "effecttsgo/global-fetch-in-effect": "error",
+    "effecttsgo/schema-union-of-literals": "error",
+    "effecttsgo/match-to-result-or-option": "error",
+    "effecttsgo/unsafe-effect-type-assertion": "error",
+    "effecttsgo/prefer-schema-tagged-error": "error",
     "effecttsgo/prefer-effect-string": "error",
     "typescript/consistent-return": "off"
   },
