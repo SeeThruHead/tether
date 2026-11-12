@@ -75,4 +75,32 @@ describe("summarize", () => {
       ].join("\n")
     )
   })
+
+  it("names the line that says what went wrong, not the banner a tool printed first", () => {
+    const banner = "\u001B[38;2;56;56;56m\u256D\u2500\u2500\u2500\u256E\u001B[m"
+    const text = summarize(
+      [
+        row({
+          id: "r-hook",
+          workflow: "Review",
+          status: "failed",
+          input: '{"owner":"sth","repo":"sth-life"}',
+          error: [
+            `push 1 failed: exit 1: ${banner}`,
+            "\u2502 lefthook v2.2.2 hook: pre-push \u2502",
+            "\u2570\u2500\u2500\u2500\u256F",
+            "framework:lint | Found 0 warnings and 0 errors.",
+            "\u2713 explains sign up and log in failed attempts",
+            "habits:test-server | ERROR (#3): Error [AssertionError]: expected 'ward: CONNECT only' to equal 'ok'",
+            "error: failed to push some refs"
+          ].join("\n")
+        })
+      ],
+      console
+    )
+
+    expect(text).toContain(
+      "- Review sth/sth-life: push 1 failed: exit 1: habits:test-server | ERROR (#3): Error [AssertionError]: expected 'ward: CONNECT only' to equal 'ok' <https://tether.example/console/runs/r-hook>"
+    )
+  })
 })

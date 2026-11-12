@@ -38,6 +38,10 @@ export const specLines = (spec: Spec): ReadonlyArray<string> => [
   )
 ]
 
+const loopback = "localhost,127.0.0.1,0.0.0.0,::1,[::1],::,[::]"
+
+export const bypassEnv: ReadonlyArray<string> = Array.map(["NO_PROXY", "no_proxy"], (name) => `${name}=${loopback}`)
+
 export const proxyLines = (proxy: string, ward: { readonly host: string; readonly port: number }): string => {
   const parsed = new URL(proxy)
   const url = `${parsed.protocol}//${parsed.username}:${parsed.password}@${ward.host}:${ward.port}`
@@ -45,7 +49,7 @@ export const proxyLines = (proxy: string, ward: { readonly host: string; readonl
   return Array.join(
     [
       ...Array.map(["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"], (name) => `${name}=${url}`),
-      "NO_PROXY=localhost,127.0.0.1",
+      ...bypassEnv,
       ""
     ],
     "\n"

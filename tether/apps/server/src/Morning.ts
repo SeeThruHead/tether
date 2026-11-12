@@ -29,8 +29,23 @@ const escape = globalThis.String.fromCharCode(27)
 
 const ansi = new RegExp(`${escape}\\[[0-9;]*m`, "g")
 
-const firstLine = (text: string) =>
-  String.substring(0, 160)(String.trim(Array.headNonEmpty(String.split("\n")(String.replaceAll(ansi, "")(text)))))
+const drawing = /[\u2500-\u257f]/g
+
+const cause = /\berror\b|\bfailed\b|assert|exception|panic|\u00d7/i
+
+const readable = (line: string) => String.trim(String.replaceAll(drawing, "")(line))
+
+const meaningful = (line: string) => /[a-z0-9]/i.test(line) && !String.startsWith("\u2713")(line)
+
+const firstLine = (text: string) => {
+  const lines = Array.filter(Array.map(String.split("\n")(String.replaceAll(ansi, "")(text)), readable), meaningful)
+  const headline = String.replace(/:$/, "")(Array.head(lines).pipe(Option.getOrElse(() => String.trim(text))))
+  const reason = Array.findFirst(Array.drop(lines, 1), (line) => cause.test(line))
+  return String.substring(
+    0,
+    240
+  )(Option.match(reason, { onNone: () => headline, onSome: (line) => `${headline}: ${line}` }))
+}
 
 const targetOf = (run: RunRow): string =>
   Option.match(Schema.decodeOption(Target)(run.input), {

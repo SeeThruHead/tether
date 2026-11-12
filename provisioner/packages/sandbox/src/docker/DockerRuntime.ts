@@ -4,7 +4,7 @@ import type * as PlatformError from "effect/PlatformError"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Token } from "@tether/ward"
 import { type ExecResult, Runtime, SandboxError, type SandboxName } from "../Runtime.ts"
-import { quote } from "../Shell.ts"
+import { bypassEnv, quote } from "../Shell.ts"
 import type { Spec } from "../Spec.ts"
 
 const encoder = new TextEncoder()
@@ -295,8 +295,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
             network,
             ...hardened,
             ...proxyEnv(box.proxy),
-            "-e",
-            "NO_PROXY=localhost,127.0.0.1",
+            ...Array.flatMap(bypassEnv, (setting) => ["-e", setting]),
             box.image
           ],
           Option.none()

@@ -61,7 +61,8 @@ describe("PveRuntime", () => {
         `https_proxy=http://${token}:ward@192.168.0.29:7701`,
         `HTTP_PROXY=http://${token}:ward@192.168.0.29:7701`,
         `http_proxy=http://${token}:ward@192.168.0.29:7701`,
-        "NO_PROXY=localhost,127.0.0.1",
+        "NO_PROXY=localhost,127.0.0.1,0.0.0.0,::1,[::1],::,[::]",
+        "no_proxy=localhost,127.0.0.1,0.0.0.0,::1,[::1],::,[::]",
         ""
       ].join("\n")
     )
