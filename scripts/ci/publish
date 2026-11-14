@@ -6,6 +6,8 @@ tag="$IMAGE:$GITHUB_SHA"
 printf '%s' "$REGISTRY_TOKEN" | docker login "$registry" -u sth --password-stdin
 docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" \
   --build-arg "REVISION=${GITHUB_SHA:0:7}" \
+  --build-arg "NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}" \
+  --build-arg "APT_MIRROR=${CI_APT_MIRROR:-}" \
   -f deploy/homelab/Dockerfile -t "$tag" -t "$IMAGE:latest" .
 docker push "$tag"
 docker push "$IMAGE:latest"

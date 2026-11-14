@@ -1,7 +1,10 @@
 FROM docker:28-cli AS docker
 
 FROM oven/bun:1.3.12-debian
-RUN apt-get update \
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ARG APT_MIRROR=""
+RUN { [ -z "$APT_MIRROR" ] || sed -i "s#http://deb.debian.org#$APT_MIRROR#g" /etc/apt/sources.list.d/debian.sources; } \
+  && apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates openssl openssh-client git \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
