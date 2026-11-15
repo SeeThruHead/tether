@@ -243,7 +243,11 @@ export class Ward extends Context.Service<
 
             yield* http.serve(intercept(gate))
             yield* Ref.update(gates, HashMap.set(admission.token, gate))
-            yield* Effect.addFinalizer(() => Ref.update(gates, HashMap.remove(admission.token)))
+            yield* Effect.addFinalizer(() =>
+              Ref.update(gates, (all) =>
+                Option.contains(HashMap.get(all, admission.token), gate) ? HashMap.remove(all, admission.token) : all
+              )
+            )
 
             return `http://${admission.token}:ward@${options.advertise}:${listening}`
           },

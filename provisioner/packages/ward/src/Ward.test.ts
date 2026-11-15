@@ -1,7 +1,21 @@
 import { BunServices } from "@effect/platform-bun"
 import * as BunSocket from "@effect/platform-bun/BunSocket"
 import { describe, expect, it } from "@effect/vitest"
-import { Context, Effect, Fiber, FileSystem, Layer, Option, Redacted, Ref, Schema, Stream, String } from "effect"
+import {
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Redacted,
+  Ref,
+  Schema,
+  Scope,
+  Stream,
+  String
+} from "effect"
 import { Base64 } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Socket } from "effect/socket"
@@ -368,6 +382,28 @@ describe("Ward", () => {
       expect(call?.headers["x-api-key"]).toBe("sk-real")
       expect(call?.headers["authorization"]).toBeUndefined()
       expect(call?.headers["anthropic-version"]).toBe("2023-06-01")
+    }).pipe(Effect.scoped, Effect.provide(testLayer))
+  )
+
+  it.live("keeps a box's newer admission when an older one for the same token closes", () =>
+    Effect.gen(function* () {
+      const ward = yield* Ward
+      const admission = (credential: string) =>
+        ward.admit({
+          box: "box-again",
+          token: token("again"),
+          policy,
+          context: undefined,
+          credentials: [{ hosts: ["api.github.com"], authorization: Redacted.make(credential) }]
+        })
+      const older = yield* Scope.make()
+      yield* Scope.provide(admission("token old"), older)
+      const proxy = yield* admission("token new")
+      yield* Scope.close(older, Exit.void)
+      yield* through(proxy, ward.authority)(HttpClientRequest.get("https://api.github.com/user"))
+      const [call] = yield* forwarded
+
+      expect(call?.headers["authorization"]).toBe("token new")
     }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
