@@ -1,5 +1,6 @@
 import { Array, Context, Duration, Effect, Layer, Option, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
+import type { Answer } from "./Answer.ts"
 import { Mirror } from "./Mirror.ts"
 import * as Pi from "./pi/Pi.ts"
 import type { Reading } from "./Web.ts"
@@ -56,7 +57,7 @@ export class Agent extends Context.Service<
       readonly instructions: string
       readonly prompt: string
       readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
-    }): Effect.Effect<Pi.Answer, AgentError | OutOfTokens>
+    }): Effect.Effect<Answer, AgentError | OutOfTokens>
   }
 >()("tether/agent/Agent") {
   static readonly layerWith =

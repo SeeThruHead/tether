@@ -16,7 +16,7 @@ export default defineConfig({
       enabled: true,
       provider: "istanbul",
       include: ["src/**"],
-      exclude: ["**/*.test.ts", "**/*.fixtures.ts", "src/index.ts", "src/pi/**"],
+      exclude: ["**/*.test.ts", "**/*.fixtures.ts", "**/fixtures/**", "src/index.ts", "src/pi/**"],
       reporter: ["text-summary", "json-summary"]
     }
   }

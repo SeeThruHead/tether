@@ -2,7 +2,8 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option, Ref } from "effect"
 import { Agent, outOfTokens } from "./Agent.ts"
 import { Mirror, MirrorError } from "./Mirror.ts"
-import type { Answer, Ask } from "./pi/Pi.ts"
+import type { Answer } from "./Answer.ts"
+import type { Ask } from "./pi/Pi.ts"
 
 const answer: Answer = {
   text: "two tests, both pass",
