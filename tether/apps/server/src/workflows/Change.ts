@@ -15,6 +15,7 @@ import {
   openBox,
   recorded,
   run,
+  harnessOf,
   sealBox,
   step,
   think,
@@ -116,7 +117,7 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
         : `rm -rf repo && git clone -q ${cloneUrl} repo && cd repo && git fetch -q origin ${branch} && git checkout -q -B ${branch} origin/${branch} && git log -1 --format='%h %s'`
     )
     const prepared = fresh ? yield* plan.prepare(box) : ""
-    if (plan.sealed === true) yield* sealBox(box, ` ${round}`)
+    if (plan.sealed === true) yield* sealBox(box, ` ${round}`, harnessOf(input.model))
     const answered = yield* think({
       key: `${executionId}/${round}`,
       name: `agent ${round}`,
@@ -128,7 +129,7 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
       decision,
       ...(plan.reading === undefined ? {} : { reading: plan.reading })
     })
-    if (plan.sealed === true) yield* unsealBox(box, ` ${round}`)
+    if (plan.sealed === true) yield* unsealBox(box, ` ${round}`, harnessOf(input.model))
     const pushed = yield* run(
       box,
       `push ${round}`,

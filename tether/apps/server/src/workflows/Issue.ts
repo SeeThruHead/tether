@@ -5,7 +5,7 @@ import { Array, Effect, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { fenced } from "../Fenced.ts"
 import { Forges, type Repo } from "../Forge.ts"
-import { boxFor, closeBox, closeOnFailure, openBox, recorded, run, sealBox, step, think } from "../Steps.ts"
+import { boxFor, harnessOf, closeBox, closeOnFailure, openBox, recorded, run, sealBox, step, think } from "../Steps.ts"
 import { Change } from "./Change.ts"
 
 export const IssueTriage = Workflow.make("IssueTriage", {
@@ -95,7 +95,7 @@ export const IssueTriageLayer = IssueTriage.toLayer(
         "check out",
         `rm -rf repo && git clone -q --depth 1 ${cloneBase}/${input.owner}/${input.repo}.git repo && git -C repo log -1 --format='%h %s'`
       )
-      yield* sealBox(box, "")
+      yield* sealBox(box, "", harnessOf(input.model))
       const judged = yield* think({
         key: executionId,
         access: { _tag: "box", box },

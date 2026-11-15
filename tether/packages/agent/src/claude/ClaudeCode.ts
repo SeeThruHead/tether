@@ -17,7 +17,7 @@ import {
 } from "effect"
 import { Digest } from "effect/crypto"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { AgentError, type OutOfTokens, outOfTokens } from "../Agent.ts"
+import { AgentError, type OutOfTokens, outOfTokens } from "../Errors.ts"
 import { Answer } from "../Answer.ts"
 import { Mirror } from "../Mirror.ts"
 import { answerOf, argv, type ClaudeSession, type Event, eventOf, sessionOf, sessionPath } from "./Claude.ts"
@@ -33,10 +33,15 @@ export type BoxAccess = {
   readonly download: (path: string) => Effect.Effect<Uint8Array | null, AgentError>
 }
 
+export type ClaudeAuth = "subscription" | "api-key"
+
+export type ClaudeAsk = { readonly box: BoxAccess; readonly auth: ClaudeAuth }
+
 export type Ask = {
   readonly key: string
   readonly conversation: string
   readonly box: BoxAccess
+  readonly auth: ClaudeAuth
   readonly model: string
   readonly instructions: string
   readonly prompt: string
@@ -46,6 +51,9 @@ export type Ask = {
 export const staging = "/home/box/.tether-session"
 
 export const workDirectory = "/work"
+
+export const placeholderFor = (auth: ClaudeAuth): string =>
+  auth === "subscription" ? "CLAUDE_CODE_OAUTH_TOKEN=tether-ward" : "ANTHROPIC_API_KEY=tether-ward"
 
 const AnswerJson = Schema.fromJsonString(Answer)
 
@@ -203,6 +211,7 @@ export class ClaudeCode extends Context.Service<
             "env",
             "-C",
             workDirectory,
+            placeholderFor(input.auth),
             ...argv({
               session,
               resume,

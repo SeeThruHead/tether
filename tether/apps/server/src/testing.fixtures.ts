@@ -1,4 +1,4 @@
-import { Agent, AgentError, type Answer, OutOfTokens } from "@tether/agent"
+import { Agent, AgentError, type Answer, type ClaudeAuth, OutOfTokens } from "@tether/agent"
 import { BoxName } from "@tether/provisioner-client"
 import { initialState, routes as worldRoutes, State, World } from "@tether/world/Api.ts"
 import {
@@ -19,7 +19,7 @@ import { BunHttpPlatform, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { HttpClient, HttpClientResponse, HttpRouter } from "effect/http"
 import { WorkflowEngine } from "effect/workflow"
-import { Boxes } from "./Boxes.ts"
+import { Boxes, type Level } from "./Boxes.ts"
 import { Chat } from "./chat/Chat.ts"
 import { ConsoleRoutes } from "./Console.ts"
 import { Forges } from "./Forge.ts"
@@ -94,6 +94,11 @@ export const fakeBoxes = Layer.effect(
         }
       }),
       attach: (command: ReadonlyArray<string>) => Effect.succeed(["docker", "exec", "-i", name, ...command]),
+      upload: (path: string) => Ref.update(recorded.boxes, (all) => [...all, `upload ${name}:${path}`]),
+      download: () => Effect.succeed(null),
+      admitAs: (level: Level) => Ref.update(recorded.boxes, (all) => [...all, `admit ${name} ${level}`]),
+      level: Effect.succeed<Level>("run"),
+      claudeAuth: Effect.succeed<ClaudeAuth>("subscription"),
       remove: Effect.void,
       seal: Ref.update(recorded.boxes, (all) => [...all, `seal ${name}`]),
       unseal: Ref.update(recorded.boxes, (all) => [...all, `unseal ${name}`])

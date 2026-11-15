@@ -1,6 +1,6 @@
 ---
 id: tet-do00
-status: open
+status: closed
 deps: [tet-1tfm, tet-z4e6]
 links: []
 created: 2026-11-15T06:34:43Z

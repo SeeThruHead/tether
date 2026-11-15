@@ -1,7 +1,8 @@
-import { Agent } from "@tether/agent"
+import { Agent, type ClaudeAuth } from "@tether/agent"
 import { BoxName, BoxesClient, type ExecResult, ProvisionerError, type Size, Spec } from "@tether/provisioner-client"
 import { type Credential, Git, GitHub, Http, Policy, Token, Ward } from "@tether/ward"
-import { Array, Context, Effect, FileSystem, Layer, Option, RcMap, Ref, Schema, pipe } from "effect"
+import { Array, Context, Effect, FileSystem, Layer, Option, RcMap, Ref, Schema, ScopedRef, pipe } from "effect"
+import { anthropicCredential, authOf, claudeBox, modelPolicy } from "./ClaudeBox.ts"
 import { Credentials, SecretName } from "./Credentials.ts"
 
 export type Run = { readonly branch: string }
@@ -29,13 +30,15 @@ export const runSpec = pipe(
   Spec.install("bash", "curl", "git", "unzip", "ripgrep", "jq"),
   Spec.env("PROTO_OFFLINE", "0"),
   Spec.setup("curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash"),
-  Spec.setup("git config --system user.name tether && git config --system user.email tether-bot@sthloc.vip")
+  Spec.setup("git config --system user.name tether && git config --system user.email tether-bot@sthloc.vip"),
+  claudeBox
 )
 
 export const secrets = {
   githubApi: SecretName.make("github-api"),
   githubGit: SecretName.make("github-git"),
-  gitea: SecretName.make("gitea")
+  gitea: SecretName.make("gitea"),
+  anthropic: SecretName.make("anthropic")
 }
 
 export const packageHosts = ["registry.npmjs.org", "bun.sh", "ghcr.io", "pkg-containers.githubusercontent.com"]
@@ -56,12 +59,25 @@ export const injections: ReadonlyArray<{ readonly hosts: ReadonlyArray<string>; 
 
 export const daemonPath = "/home/box/pi-env"
 
+export type Level = "run" | "with model" | "model only"
+
+export const policyFor = (level: Level) => {
+  if (level === "run") return runPolicy
+  if (level === "with model") return Policy.combine<Run>(runPolicy, modelPolicy)
+  return modelPolicy
+}
+
 export type Box = {
   readonly name: BoxName
   readonly image: string
   readonly reused: { readonly image: boolean; readonly box: boolean }
   exec(command: string): Effect.Effect<ExecResult, ProvisionerError>
   attach(command: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<string>, ProvisionerError>
+  upload(path: string, content: Uint8Array): Effect.Effect<void, ProvisionerError>
+  download(path: string): Effect.Effect<Uint8Array | null, ProvisionerError>
+  admitAs(level: Level): Effect.Effect<void, ProvisionerError>
+  readonly level: Effect.Effect<Level>
+  readonly claudeAuth: Effect.Effect<ClaudeAuth, ProvisionerError>
   readonly seal: Effect.Effect<void, ProvisionerError>
   readonly unseal: Effect.Effect<void, ProvisionerError>
   readonly remove: Effect.Effect<void, ProvisionerError>
@@ -93,24 +109,40 @@ export class Boxes extends Context.Service<
         const scope = yield* Effect.scope
         const proxy = { ...options.proxy, authority: ward.authority }
 
-        const credentialsFor = (run: boolean) =>
-          run
-            ? Effect.forEach(injections, (injection) =>
-                Effect.map(store.resolve(injection.secret), (authorization): Credential => ({
-                  hosts: injection.hosts,
-                  authorization
-                }))
-              )
-            : Effect.succeed([])
+        const runCredentials = Effect.forEach(injections, (injection) =>
+          Effect.map(store.resolve(injection.secret), (authorization): Credential => ({
+            hosts: injection.hosts,
+            authorization
+          }))
+        )
 
-        const handle = (claimed: {
-          readonly name: BoxName
-          readonly image: string
-          readonly reused: { readonly image: boolean; readonly box: boolean }
-        }): Box => ({
+        const anthropic = Effect.map(store.resolve(secrets.anthropic), anthropicCredential)
+
+        const credentialsFor = (level: Level) => {
+          if (level === "run") return runCredentials
+          if (level === "with model")
+            return Effect.map(Effect.all([runCredentials, anthropic]), ([run, model]) => [...run, model])
+          return Effect.map(anthropic, (model) => [model])
+        }
+
+        const handle = (
+          claimed: {
+            readonly name: BoxName
+            readonly image: string
+            readonly reused: { readonly image: boolean; readonly box: boolean }
+          },
+          levels: {
+            readonly admitAs: (level: Level) => Effect.Effect<void, ProvisionerError>
+            readonly level: Effect.Effect<Level>
+          }
+        ): Box => ({
           ...claimed,
+          ...levels,
           exec: (command) => boxes.exec(claimed.name, command),
           attach: (command) => boxes.attach(claimed.name, command),
+          upload: (path, content) => boxes.upload(claimed.name, path, content, false),
+          download: (path) => boxes.download(claimed.name, path),
+          claudeAuth: Effect.map(store.resolve(secrets.anthropic), authOf),
           seal: boxes.seal(claimed.name),
           unseal: boxes.unseal(claimed.name),
           remove: boxes.release(claimed.name)
@@ -127,16 +159,24 @@ export class Boxes extends Context.Service<
             fresh: false
           })
           const token = yield* Effect.orDie(Schema.decodeEffect(Token)(claimed.token))
-          const credentials = yield* credentialsFor(run)
-          yield* ward
-            .admit({
-              box: name,
-              token,
-              policy: run ? runPolicy : Policy.make<Run>({}),
-              context: { branch: `tether/${name}` },
-              credentials
-            })
-            .pipe(Effect.mapError(failed(`admit ${name} to the ward`)))
+          const admit = (level: Level) =>
+            Effect.flatMap(run ? credentialsFor(level) : Effect.succeed([]), (credentials) =>
+              ward
+                .admit({
+                  box: name,
+                  token,
+                  policy: run ? policyFor(level) : Policy.make<Run>({}),
+                  context: { branch: `tether/${name}` },
+                  credentials
+                })
+                .pipe(Effect.mapError(failed(`admit ${name} to the ward`)))
+            )
+          const admission = yield* ScopedRef.fromAcquire(admit("run"))
+          const current = yield* Ref.make<Level>("run")
+          const levels = {
+            admitAs: (level: Level) => Effect.andThen(ScopedRef.set(admission, admit(level)), Ref.set(current, level)),
+            level: Ref.get(current)
+          }
           yield* Effect.annotateCurrentSpan({
             "box.name": name,
             "box.image": claimed.image,
@@ -148,7 +188,7 @@ export class Boxes extends Context.Service<
             yield* boxes.upload(claimed.name, daemonPath, daemon, true)
           }
 
-          return handle(claimed)
+          return handle(claimed, levels)
         })
 
         const warm = yield* RcMap.make({

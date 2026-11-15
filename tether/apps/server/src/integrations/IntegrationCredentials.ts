@@ -17,6 +17,7 @@ export const bindings = (names: {
   readonly githubApi: SecretName
   readonly githubGit: SecretName
   readonly gitea: SecretName
+  readonly anthropic: SecretName
 }): Readonly<Record<SecretName, Binding>> => ({
   [names.githubApi]: {
     kind: "github-app",
@@ -24,7 +25,8 @@ export const bindings = (names: {
     shape: (token) => Redacted.make(`token ${Redacted.value(token)}`)
   },
   [names.githubGit]: { kind: "github-app", app: true, shape: (token) => basicFor("x-access-token", token) },
-  [names.gitea]: { kind: "gitea", app: false, shape: (token) => basicFor("tether-bot", token) }
+  [names.gitea]: { kind: "gitea", app: false, shape: (token) => basicFor("tether-bot", token) },
+  [names.anthropic]: { kind: "anthropic", app: false, shape: (token) => token }
 })
 
 const refused = (secret: SecretName) => (error: { readonly message: string }) =>

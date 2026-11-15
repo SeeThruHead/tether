@@ -2,7 +2,19 @@ import { RunFailed } from "@tether/client"
 import { Array, Effect, Option, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { Forges, type Repo } from "../Forge.ts"
-import { boxFor, closeBox, closeOnFailure, openBox, recorded, run, sealBox, step, think, usageOf } from "../Steps.ts"
+import {
+  boxFor,
+  harnessOf,
+  closeBox,
+  closeOnFailure,
+  openBox,
+  recorded,
+  run,
+  sealBox,
+  step,
+  think,
+  usageOf
+} from "../Steps.ts"
 
 const Source = Schema.Struct({ owner: Schema.String, repo: Schema.String, ref: Schema.String })
 
@@ -168,7 +180,7 @@ export const CodexReviewLayer = CodexReview.toLayer(
           "tail -1 ../review/stat.txt"
         ].join(" && ")
       )
-      yield* sealBox(box, "")
+      yield* sealBox(box, "", harnessOf(input.model))
       const decided = yield* think({
         key: executionId,
         access: { _tag: "box", box },

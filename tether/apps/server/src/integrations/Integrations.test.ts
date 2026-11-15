@@ -170,7 +170,8 @@ describe("Integrations", () => {
 const names = {
   githubApi: SecretName.make("github-api"),
   githubGit: SecretName.make("github-git"),
-  gitea: SecretName.make("gitea")
+  gitea: SecretName.make("gitea"),
+  anthropic: SecretName.make("anthropic")
 }
 
 const store = Integrations.layer.pipe(

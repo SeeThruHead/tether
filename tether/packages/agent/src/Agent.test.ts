@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option, Ref } from "effect"
 import { Agent, outOfTokens } from "./Agent.ts"
+import { ClaudeCode, type BoxAccess } from "./claude/ClaudeCode.ts"
 import { Mirror, MirrorError } from "./Mirror.ts"
 import type { Answer } from "./Answer.ts"
 import type { Ask } from "./pi/Pi.ts"
@@ -193,5 +194,42 @@ describe("Agent", () => {
           "save /state/agent/run-1 run-1"
         ])
       })
+  )
+
+  it.effect("hands a step with a Claude Code box to Claude Code, and says when this server has none", () =>
+    Effect.gen(function* () {
+      const asked = yield* Ref.make<ReadonlyArray<string>>([])
+      const box: BoxAccess = {
+        id: "box:tether-run-1",
+        attach: (command) => Effect.succeed(command),
+        exec: () => Effect.succeed({ exitCode: 0, stdout: "", stderr: "" }),
+        upload: () => Effect.void,
+        download: () => Effect.succeed(null)
+      }
+      const pi = Agent.layerWith({
+        daemonFor: (arch) => `/daemons/linux-${arch}`,
+        ask: () => Promise.reject(new Error("Pi was asked"))
+      })({ directory: "/state/agent", credentials: "/c", arch: "x64" })
+      const claude = Layer.succeed(
+        ClaudeCode,
+        ClaudeCode.of({
+          ask: (request) =>
+            Effect.as(
+              Ref.update(asked, (all) => [...all, `${request.conversation} ${request.auth} ${request.box.id}`]),
+              answer
+            )
+        })
+      )
+      const withClaude = yield* Effect.provide(Agent, pi.pipe(Layer.provide(Layer.mergeAll(Mirror.none, claude))))
+      const without = yield* Effect.provide(Agent, pi.pipe(Layer.provide(Mirror.none)))
+      const got = yield* withClaude.ask({ ...input, claude: { box, auth: "api-key" } })
+      const missing = yield* Effect.flip(without.ask({ ...input, claude: { box, auth: "api-key" } }))
+
+      const seen = yield* Ref.get(asked)
+
+      expect(got).toEqual(answer)
+      expect(seen).toEqual(["run-1 api-key box:tether-run-1"])
+      expect(missing.message).toBe("the agent failed: Claude Code is not set up on this server")
+    })
   )
 })

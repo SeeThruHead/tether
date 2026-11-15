@@ -169,6 +169,16 @@ There is no shared package. Projects share types by installing each other's pack
   for) on a ChatGPT usage limit or a rate limit, and `think` in `Steps.ts` sleeps on a durable clock, then sends "carry
   on" into the same Pi conversation under a new request id, up to 40 times. The waits show as `out of tokens` and
   `waiting` events on the run.
+- Claude Code is the second agent kind (`docs/claude-code.md`). A `think` step whose model is a Claude model
+  (`claude-*`, `sonnet`, `opus`, `haiku`; `harnessOf` in `Steps.ts`) runs Claude Code in the box instead of Pi:
+  `ClaudeCode` (`tether/packages/agent/src/claude/`) starts `claude -p` with stream-json over the box's attach, reads
+  the events into the same `Answer`, opens a span per model turn and tool call, copies its session file out of the box
+  after every run and mirrors it, and records each answer by request key so a retry never runs a turn twice. Every box
+  image carries a pinned Claude Code (`claudeBox` in `ClaudeBox.ts`). The box never holds the model credential: for the
+  step, `withModel` admits the box to the ward again with `modelPolicy` added (only `POST /v1/messages` and
+  `count_tokens`, and reads, on `api.anthropic.com`) and the `anthropic` integration's token injected (a subscription
+  token as a bearer token, an API key as `x-api-key`), then takes it away. Sealing a Claude Code step admits the box
+  with the model only instead of taking it off the network.
 - CodexReview: every new head of main in `TETHER_CODEX_REPOS` is reviewed against Shane's Engineering Codex
   (`TETHER_CODEX_SOURCE`, `owner/repo@ref`, default `sth/engineering-codex@draft`) on `TETHER_CODEX_MODEL`. The watcher
   starts one run per commit (`codex:owner/repo@sha`, reviewing from the last head it saw, or the commit's parent after a

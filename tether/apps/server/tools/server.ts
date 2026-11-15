@@ -1,6 +1,6 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
-import { Agent, Mirror } from "@tether/agent"
+import { Agent, ClaudeCode, Mirror } from "@tether/agent"
 import { ConsoleRpcs, Runs } from "@tether/client"
 import {
   BoxesHandlers,
@@ -309,11 +309,15 @@ const main = Layer.unwrap(
       [secrets.gitea]: basic("tether-bot", config.gitea)
     }).pipe(Layer.provide(seeded))
 
+    const mirror = mirrorFor(config)
+    const claude = ClaudeCode.layer({ directory: `${config.home}/.local/state/tether/claude` }).pipe(
+      Layer.provide(mirror)
+    )
     const agent = Agent.layer({
       directory: `${config.home}/.local/state/tether/agent`,
       credentials: `${config.home}/.config/tether/credentials.json`,
       arch: process.arch === "arm64" ? "arm64" : "x64"
-    }).pipe(Layer.provide(mirrorFor(config)))
+    }).pipe(Layer.provide(Layer.mergeAll(mirror, claude)))
 
     const forges = Layer.unwrap(
       Effect.gen(function* () {

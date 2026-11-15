@@ -1,47 +1,45 @@
-import { Array, Context, Duration, Effect, Layer, Option, Schema } from "effect"
+import { Array, Context, Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import type { Answer } from "./Answer.ts"
+import { ClaudeCode, type ClaudeAsk } from "./claude/ClaudeCode.ts"
+import { AgentError, OutOfTokens, outOfTokens } from "./Errors.ts"
 import { Mirror } from "./Mirror.ts"
 import * as Pi from "./pi/Pi.ts"
 import type { Reading } from "./Web.ts"
-
-export class AgentError extends Schema.TaggedError<AgentError, { readonly brand: unique symbol }>()("AgentError", {
-  detail: Schema.String
-}) {
-  override get message() {
-    return `the agent failed: ${this.detail}`
-  }
-}
-
-export class OutOfTokens extends Schema.TaggedError<OutOfTokens, { readonly brand: unique symbol }>()("OutOfTokens", {
-  detail: Schema.String,
-  retryInMs: Schema.Finite
-}) {
-  override get message() {
-    return `the model is out of tokens for now: ${this.detail}`
-  }
-}
-
-const usageLimit = /usage limit|usage_limit_reached|usage_not_included|insufficient_quota/i
-const shortLimit = /rate.?limit|too many requests|overloaded|\b429\b/i
-const resetIn = /try again in ~?(\d+)\s*min/i
-
-const afterUsageLimit = Duration.toMillis(Duration.minutes(30))
-const afterShortLimit = Duration.toMillis(Duration.minutes(2))
-
-export const outOfTokens = (detail: string): Option.Option<OutOfTokens> => {
-  const minutes = resetIn.exec(detail)?.[1]
-  if (minutes !== undefined)
-    return Option.some(new OutOfTokens({ detail, retryInMs: Duration.toMillis(Duration.minutes(Number(minutes))) }))
-  if (usageLimit.test(detail)) return Option.some(new OutOfTokens({ detail, retryInMs: afterUsageLimit }))
-  if (shortLimit.test(detail)) return Option.some(new OutOfTokens({ detail, retryInMs: afterShortLimit }))
-  return Option.none()
-}
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 const fail = (error: unknown): AgentError | OutOfTokens =>
   Option.getOrElse(outOfTokens(messageOf(error)), () => new AgentError({ detail: messageOf(error) }))
+
+export { AgentError, OutOfTokens, outOfTokens } from "./Errors.ts"
+
+const toClaude = (
+  claude: Option.Option<ClaudeCode["Service"]>,
+  input: {
+    readonly key: string
+    readonly model: string
+    readonly instructions: string
+    readonly prompt: string
+    readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
+  },
+  to: ClaudeAsk,
+  conversation: string
+): Effect.Effect<Answer, AgentError | OutOfTokens> =>
+  Option.match(claude, {
+    onNone: () => Effect.fail(new AgentError({ detail: "Claude Code is not set up on this server" })),
+    onSome: (service) =>
+      service.ask({
+        key: input.key,
+        conversation,
+        box: to.box,
+        auth: to.auth,
+        model: input.model,
+        instructions: input.instructions,
+        prompt: input.prompt,
+        ...(input.decision === undefined ? {} : { decision: input.decision })
+      })
+  })
 
 export class Agent extends Context.Service<
   Agent,
@@ -57,6 +55,7 @@ export class Agent extends Context.Service<
       readonly instructions: string
       readonly prompt: string
       readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
+      readonly claude?: ClaudeAsk
     }): Effect.Effect<Answer, AgentError | OutOfTokens>
   }
 >()("tether/agent/Agent") {
@@ -65,11 +64,12 @@ export class Agent extends Context.Service<
     (options: { readonly directory: string; readonly credentials: string; readonly arch: "arm64" | "x64" }) =>
       Layer.effect(
         Agent,
-        Effect.map(Effect.service(Mirror), (mirror) =>
+        Effect.map(Effect.all([Effect.service(Mirror), Effect.serviceOption(ClaudeCode)]), ([mirror, claude]) =>
           Agent.of({
             daemon: pi.daemonFor(options.arch),
             ask: Effect.fn("Agent.ask")(function* (input) {
               const conversation = input.conversation ?? input.key
+              if (input.claude !== undefined) return yield* toClaude(claude, input, input.claude, conversation)
               const directory = `${options.directory}/${conversation}`
               yield* mirror
                 .restore(directory, conversation)

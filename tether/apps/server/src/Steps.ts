@@ -1,10 +1,10 @@
-import { Agent, Answer, type OutOfTokens, type Reading } from "@tether/agent"
+import { Agent, AgentError, Answer, type BoxAccess, type OutOfTokens, type Reading } from "@tether/agent"
 import { RunFailed, Step, type Usage } from "@tether/client"
 import { Array, Cause, Clock, Duration, Effect, Metric, Option, Predicate, Schedule, Schema, String } from "effect"
 import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
 import { attemptStatus, failureOf } from "./Failure.ts"
 import { type AttemptEnd, RunsRepo } from "./RunsRepo.ts"
-import { Boxes, daemonPath } from "./Boxes.ts"
+import { type Box, Boxes, daemonPath } from "./Boxes.ts"
 
 const Exec = Schema.Struct({ exitCode: Schema.Finite, stdout: Schema.String, stderr: Schema.String })
 
@@ -254,25 +254,58 @@ export const run = (box: string, title: string, command: string, mayFail = false
     { outcome: (result) => (result.exitCode === 0 ? "done" : "accepted"), input: { box, command, mayFail } }
   )
 
-export const sealBox = (box: string, label: string) =>
+export type Harness = "pi" | "claude"
+
+const claudeModels = /^(claude|sonnet|opus|haiku)\b/
+
+export const harnessOf = (model: string): Harness => (claudeModels.test(model) ? "claude" : "pi")
+
+export const sealBox = (box: string, label: string, harness: Harness = "pi") =>
   step(
     `seal box${label}`,
     Schema.Void,
     Effect.gen(function* () {
-      yield* (yield* (yield* Boxes).open(box)).seal
+      const sandbox = yield* (yield* Boxes).open(box)
+      yield* harness === "claude" ? sandbox.admitAs("model only") : sandbox.seal
     }),
-    () => `${box} is off every network; the agent works offline`
+    () =>
+      harness === "claude"
+        ? `${box} reaches nothing but the model; Claude Code works without the rest of the network`
+        : `${box} is off every network; the agent works offline`
   )
 
-export const unsealBox = (box: string, label: string) =>
+export const unsealBox = (box: string, label: string, harness: Harness = "pi") =>
   step(
     `unseal box${label}`,
     Schema.Void,
     Effect.gen(function* () {
-      yield* (yield* (yield* Boxes).open(box)).unseal
+      const sandbox = yield* (yield* Boxes).open(box)
+      yield* harness === "claude" ? sandbox.admitAs("run") : sandbox.unseal
     }),
     () => `${box} is back on the box network, reaching out only through the ward`
   )
+
+const agentError = (error: { readonly message: string }) => new AgentError({ detail: error.message })
+
+const accessOf = (name: string, box: Box): BoxAccess => ({
+  id: `box:${name}`,
+  attach: (command) => Effect.mapError(box.attach(command), agentError),
+  exec: (command) => Effect.mapError(box.exec(command), agentError),
+  upload: (path, content) => Effect.mapError(box.upload(path, content), agentError),
+  download: (path) => Effect.mapError(box.download(path), agentError)
+})
+
+export const withModel = Effect.fnUntraced(function* <A, E, R>(box: Box, effect: Effect.Effect<A, E, R>) {
+  const level = yield* box.level
+  if (level !== "run") return yield* effect
+  yield* box.admitAs("with model")
+  return yield* Effect.ensuring(
+    effect,
+    Effect.catch(box.admitAs("run"), (error) =>
+      Effect.logWarning(`could not take the model away from ${box.name} again: ${error.message}`)
+    )
+  )
+})
 
 export const closeBox = (box: string, label = "") =>
   step(
@@ -300,6 +333,7 @@ type Think = {
   readonly prompt: string
   readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
   readonly reading?: Reading
+  readonly harness?: Harness
 }
 
 const Attempt = Schema.Union([
@@ -315,42 +349,65 @@ const resumePrompt = [
 
 const attemptName = (input: Think, wait: number) => (wait === 0 ? nameOf(input) : `${nameOf(input)} after wait ${wait}`)
 
+const askOf = (input: Think, wait: number) => ({
+  key: wait === 0 ? input.key : `${input.key}/after-wait-${wait}`,
+  conversation: input.conversation ?? input.key,
+  model: input.model,
+  instructions: input.instructions,
+  prompt: wait === 0 ? input.prompt : resumePrompt,
+  ...(input.decision ? { decision: input.decision } : {})
+})
+
+const askPi = Effect.fnUntraced(function* (input: Think, wait: number) {
+  const agent = yield* Agent
+  const access = input.access
+  const where =
+    access._tag === "box"
+      ? {
+          box: {
+            id: `box:${access.box}`,
+            cwd: "/work",
+            command: yield* (yield* (yield* Boxes).open(access.box)).attach([daemonPath])
+          },
+          ...(access.helpCenter === undefined ? {} : { knowledge: { baseUrl: access.helpCenter } })
+        }
+      : { knowledge: { baseUrl: access.baseUrl } }
+  if (wait === 0)
+    yield* note(
+      "agent",
+      access._tag === "box"
+        ? `${nameOf(input)} works in box ${access.box} with read, write, edit and bash${access.helpCenter === undefined ? "" : ", plus the help center"}`
+        : `${nameOf(input)} has no box and no repository: help center tools only`
+    )
+  return yield* agent.ask({
+    ...askOf(input, wait),
+    ...where,
+    ...(input.reading === undefined ? {} : { reading: input.reading })
+  })
+})
+
+const askClaude = Effect.fnUntraced(function* (input: Think, box: string, wait: number) {
+  const agent = yield* Agent
+  const sandbox = yield* (yield* Boxes).open(box)
+  if (wait === 0)
+    yield* note("agent", `${nameOf(input)} is Claude Code working in box ${box}, reaching the model through the ward`)
+  return yield* withModel(
+    sandbox,
+    Effect.flatMap(sandbox.claudeAuth, (auth) =>
+      agent.ask({ ...askOf(input, wait), claude: { box: accessOf(box, sandbox), auth } })
+    )
+  )
+})
+
 const attempt = (input: Think, wait: number) =>
   step(
     attemptName(input, wait),
     Attempt,
     Effect.gen(function* () {
-      const agent = yield* Agent
       const access = input.access
-      const where =
-        access._tag === "box"
-          ? {
-              box: {
-                id: `box:${access.box}`,
-                cwd: "/work",
-                command: yield* (yield* (yield* Boxes).open(access.box)).attach([daemonPath])
-              },
-              ...(access.helpCenter === undefined ? {} : { knowledge: { baseUrl: access.helpCenter } })
-            }
-          : { knowledge: { baseUrl: access.baseUrl } }
-      if (wait === 0)
-        yield* note(
-          "agent",
-          access._tag === "box"
-            ? `${nameOf(input)} works in box ${access.box} with read, write, edit and bash${access.helpCenter === undefined ? "" : ", plus the help center"}`
-            : `${nameOf(input)} has no box and no repository: help center tools only`
-        )
-
-      const answer = yield* agent.ask({
-        key: wait === 0 ? input.key : `${input.key}/after-wait-${wait}`,
-        conversation: input.conversation ?? input.key,
-        ...where,
-        model: input.model,
-        instructions: input.instructions,
-        prompt: wait === 0 ? input.prompt : resumePrompt,
-        ...(input.decision ? { decision: input.decision } : {}),
-        ...(input.reading === undefined ? {} : { reading: input.reading })
-      })
+      const answer = yield* (input.harness ?? harnessOf(input.model)) === "claude" && access._tag === "box"
+        ? askClaude(input, access.box, wait)
+        : askPi(input, wait)
       yield* agentCost.pipe(Metric.withAttributes({ model: input.model }), Metric.update(answer.cost))
       yield* agentTokens.pipe(
         Metric.withAttributes({ model: input.model, kind: "input" }),
@@ -374,6 +431,7 @@ const attempt = (input: Think, wait: number) =>
     {
       input: {
         model: input.model,
+        harness: input.harness ?? harnessOf(input.model),
         access: input.access,
         conversation: input.conversation ?? input.key,
         wait,

@@ -1,9 +1,8 @@
+import type { ClaudeAuth } from "@tether/agent"
 import { Spec } from "@tether/provisioner-client"
 import { type Credential, Http, Policy } from "@tether/ward"
 import { Array, Redacted, String, pipe } from "effect"
 import type { Run } from "./Boxes.ts"
-
-export type ClaudeAuth = "subscription" | "api-key"
 
 export const anthropicHost = "api.anthropic.com"
 

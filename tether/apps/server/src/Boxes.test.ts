@@ -105,7 +105,8 @@ const machine = Effect.fnUntraced(function* (options: {
   const credentials = Credentials.fromRecord({
     [secrets.githubApi]: Redacted.make("token gh"),
     [secrets.githubGit]: Redacted.make("Basic gh"),
-    [secrets.gitea]: Redacted.make("Basic gitea")
+    [secrets.gitea]: Redacted.make("Basic gitea"),
+    [secrets.anthropic]: Redacted.make("sk-ant-oat01-abc")
   })
   const files = FileSystem.layerNoop({
     readFile: () => (options.noDaemon === true ? Effect.fail(daemonMissing) : Effect.succeed(new Uint8Array(3)))
@@ -159,6 +160,32 @@ describe("Boxes", () => {
       expect(all).toContain("admit tether-run-1 api.github.com github.com gitea.sthloc.vip")
       expect(all).toContain("size tether-run-1 4/8 CA")
       expect(injections.map((injection) => injection.secret)).toEqual(["github-api", "github-git", "gitea"])
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("admits a run's box with the model for a Claude Code step, with only the model when sealed, then back", () =>
+    Effect.gen(function* () {
+      const { calls, layer } = yield* machine({ failing: "tether-pool" })
+      const seen = yield* Effect.gen(function* () {
+        const box = yield* opening("tether-run-3")
+        yield* box.admitAs("with model")
+        const widened = yield* box.level
+        yield* box.admitAs("model only")
+        yield* box.admitAs("run")
+        const auth = yield* box.claudeAuth
+        yield* box.upload("/home/box/.tether-session", new Uint8Array(2))
+        const read = yield* box.download("/home/box/claude/s.jsonl")
+        return { widened, level: yield* box.level, auth, read }
+      }).pipe(Effect.provide(layer(0)))
+      const admitted = (yield* Ref.get(calls)).filter((call) => String.startsWith("admit tether-run-3")(call))
+
+      expect(seen).toEqual({ widened: "with model", level: "run", auth: "subscription", read: null })
+      expect(admitted).toEqual([
+        "admit tether-run-3 api.github.com github.com gitea.sthloc.vip",
+        "admit tether-run-3 api.github.com github.com gitea.sthloc.vip api.anthropic.com",
+        "admit tether-run-3 api.anthropic.com",
+        "admit tether-run-3 api.github.com github.com gitea.sthloc.vip"
+      ])
     }).pipe(Effect.scoped)
   )
 

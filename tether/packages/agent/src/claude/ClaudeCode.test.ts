@@ -83,6 +83,7 @@ const ask = (
       key,
       conversation: "review-1",
       box,
+      auth: "subscription",
       model: "sonnet",
       instructions: "Review it.",
       prompt: "Read note.txt"
@@ -128,7 +129,15 @@ describe("ClaudeCode", () => {
       expect(first.tools.map((tool) => tool.name)).toEqual(["Read", "Bash"])
       expect(again).toEqual(first)
       expect(runs).toHaveLength(1)
-      expect(runs[0]?.slice(0, 5)).toEqual(["attach", "tether-run", "env", "-C", "/work"])
+      expect(runs[0]?.slice(0, 7)).toEqual([
+        "attach",
+        "tether-run",
+        "env",
+        "-C",
+        "/work",
+        "CLAUDE_CODE_OAUTH_TOKEN=tether-ward",
+        "claude"
+      ])
       expect(flagAfter(runs[0], "--session-id")).toBe(session)
       expect(kept).toBe(`${tools.length}`)
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
