@@ -1,6 +1,6 @@
 ---
 id: tet-1tfm
-status: open
+status: closed
 deps: [tet-8giw]
 links: []
 created: 2026-11-15T06:34:43Z

@@ -22,7 +22,7 @@ export type IntegrationId = typeof IntegrationId.Type
 export const CredentialId = Schema.NonEmptyString.pipe(Schema.brand("CredentialId"))
 export type CredentialId = typeof CredentialId.Type
 
-export const IntegrationKind = Schema.Literals(["github-app", "discord", "gitea", "slack"])
+export const IntegrationKind = Schema.Literals(["github-app", "discord", "gitea", "slack", "anthropic"])
 export type IntegrationKind = typeof IntegrationKind.Type
 
 export const Integration = Schema.Struct({

@@ -91,7 +91,8 @@ export const seeds: ReadonlyArray<Seed> = [
   { kind: "gitea", name: "gitea", env: "TETHER_GITEA_TOKEN" },
   { kind: "github-app", name: "github", env: "TETHER_GITHUB_APP" },
   { kind: "discord", name: "discord", env: "TETHER_DISCORD_TOKEN" },
-  { kind: "slack", name: "slack", env: "TETHER_SLACK_BOT_TOKEN" }
+  { kind: "slack", name: "slack", env: "TETHER_SLACK_BOT_TOKEN" },
+  { kind: "anthropic", name: "anthropic", env: "TETHER_ANTHROPIC_TOKEN" }
 ]
 
 const isSet = (name: string) =>
