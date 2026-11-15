@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Redacted, Schema, String } from "effect"
+import { Context, Effect, Layer, Predicate, Redacted, Schema, String } from "effect"
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 export const GitHubLogin = Schema.NonEmptyString.pipe(Schema.brand("GitHubLogin"))
@@ -215,7 +215,7 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
     openIssues: (repo) =>
       Effect.map(
         get("list open issues", `${base(repo)}/issues?state=open&per_page=50`, Schema.Array(IssueRow)),
-        (rows) => rows.filter((row) => row.pull_request === undefined).map(issueOf)
+        (rows) => rows.filter((row) => Predicate.isNullish(row.pull_request)).map(issueOf)
       ),
     updateIssue: (repo, number, change) =>
       HttpClientRequest.patch(`${base(repo)}/issues/${number}`).pipe(

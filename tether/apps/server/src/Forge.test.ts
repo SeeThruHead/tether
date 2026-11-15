@@ -48,3 +48,29 @@ describe("a forge call that fails", () => {
       })
   )
 })
+
+describe("listing open issues", () => {
+  it.effect("keeps Gitea's issues, which carry a null pull_request, and drops its pull requests", () =>
+    Effect.gen(function* () {
+      const rows = [
+        { number: 6, title: "Codex findings on main", user: { login: "tether-bot" }, pull_request: null },
+        { number: 7, title: "A pull request", user: { login: "sth" }, pull_request: { merged: false } },
+        { number: 8, title: "GitHub style", user: { login: "sth" } }
+      ]
+      const client = HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response(JSON.stringify(rows), { status: 200 })))
+      )
+      const issues = yield* Effect.gen(function* () {
+        return yield* (yield* Forges).get("gitea").openIssues({ owner: "sth", repo: "tether" })
+      }).pipe(
+        Effect.provide(
+          Forges.layer({ gitea: config, github: config }).pipe(
+            Layer.provide(Layer.succeed(HttpClient.HttpClient, client))
+          )
+        )
+      )
+
+      expect(issues.map((issue) => issue.number)).toEqual([6, 8])
+    })
+  )
+})
