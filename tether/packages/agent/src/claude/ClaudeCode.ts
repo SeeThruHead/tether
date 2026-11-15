@@ -1,10 +1,27 @@
-import { Array, Clock, Context, Effect, FileSystem, Layer, Option, Result, Schema, Stream, String } from "effect"
+import {
+  Array,
+  Clock,
+  Context,
+  Effect,
+  Exit,
+  FileSystem,
+  HashMap,
+  Layer,
+  Option,
+  Ref,
+  Result,
+  Schema,
+  Stream,
+  String,
+  type Tracer
+} from "effect"
 import { Digest } from "effect/crypto"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { AgentError, type OutOfTokens, outOfTokens } from "../Agent.ts"
 import { Answer } from "../Answer.ts"
 import { Mirror } from "../Mirror.ts"
-import { answerOf, argv, type ClaudeSession, eventOf, sessionOf, sessionPath } from "./Claude.ts"
+import { answerOf, argv, type ClaudeSession, type Event, eventOf, sessionOf, sessionPath } from "./Claude.ts"
+import * as Trace from "./Trace.ts"
 
 export type Exec = { readonly exitCode: number; readonly stdout: string; readonly stderr: string }
 
@@ -42,6 +59,46 @@ const withStderr = (detail: string, stderr: string): string =>
 
 const local = (detail: string) =>
   Effect.mapError((error: { readonly message: string }) => new AgentError({ detail: `${detail}: ${error.message}` }))
+
+type Spans = { readonly open: Trace.Open; readonly live: HashMap.HashMap<string, Tracer.Span> }
+
+const traced = Effect.gen(function* () {
+  const state = yield* Ref.make<Spans>({ open: Trace.initial, live: HashMap.empty() })
+
+  const start = Effect.fnUntraced(function* (action: Extract<Trace.Action, { readonly _tag: "start" }>) {
+    const { live } = yield* Ref.get(state)
+    const parent = Option.flatMap(action.parent, (key) => HashMap.get(live, key))
+    const span = yield* Effect.makeSpan(action.name, {
+      attributes: action.attributes,
+      ...(Option.isSome(parent) ? { parent: parent.value } : {})
+    })
+    yield* Ref.update(state, (current) => ({ ...current, live: HashMap.set(current.live, action.key, span) }))
+  })
+
+  const end = Effect.fnUntraced(function* (action: Extract<Trace.Action, { readonly _tag: "end" }>) {
+    const { live } = yield* Ref.get(state)
+    const span = HashMap.get(live, action.key)
+    if (Option.isNone(span)) return
+    const now = yield* Clock.currentTimeNanos
+    Array.forEach(Object.entries(action.attributes), ([key, value]) => span.value.attribute(key, value))
+    span.value.end(now, Exit.void)
+    yield* Ref.update(state, (current) => ({ ...current, live: HashMap.remove(current.live, action.key) }))
+  })
+
+  const apply = (actions: ReadonlyArray<Trace.Action>) =>
+    Effect.forEach(actions, (action) => (action._tag === "start" ? start(action) : end(action)), { discard: true })
+
+  const observe = Effect.fnUntraced(function* (event: Event) {
+    const { open } = yield* Ref.get(state)
+    const stepped = Trace.step(open, event)
+    yield* Ref.update(state, (current) => ({ ...current, open: stepped.open }))
+    yield* apply(stepped.actions)
+  })
+
+  const close = Effect.flatMap(Ref.get(state), ({ open }) => apply(Trace.finish(open)))
+
+  return { observe, close }
+})
 
 export class ClaudeCode extends Context.Service<
   ClaudeCode,
@@ -100,6 +157,7 @@ export class ClaudeCode extends Context.Service<
 
         const run = Effect.fnUntraced(function* (command: ReadonlyArray<string>, prompt: string) {
           const [program = "claude", ...rest] = command
+          const spans = yield* traced
           const handle = yield* spawner.spawn(
             ChildProcess.make(program, rest, { stdin: Stream.make(new TextEncoder().encode(prompt)) })
           )
@@ -109,7 +167,9 @@ export class ClaudeCode extends Context.Service<
                 Stream.decodeText(),
                 Stream.splitLines,
                 Stream.filterMap((line) => Result.fromOption(eventOf(line), () => line)),
-                Stream.runCollect
+                Stream.tap(spans.observe),
+                Stream.runCollect,
+                Effect.ensuring(spans.close)
               ),
               handle.stderr.pipe(Stream.decodeText(), Stream.mkString)
             ],

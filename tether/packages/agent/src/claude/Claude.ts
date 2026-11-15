@@ -30,7 +30,7 @@ const ToolResult = Schema.Struct({
 })
 
 const Part = Schema.Union([Text, ToolUse, ToolResult])
-type Part = typeof Part.Type
+export type Part = typeof Part.Type
 
 const Assistant = Schema.Struct({
   type: Schema.Literal("assistant"),
@@ -101,7 +101,7 @@ const partOf = Schema.decodeUnknownOption(Part)
 
 const textOfPart = Schema.decodeUnknownOption(Text)
 
-const partsOf = (event: Event): ReadonlyArray<Part> => {
+export const partsOf = (event: Event): ReadonlyArray<Part> => {
   if (event.type === "result") return []
   const content = event.message.content
   return Predicate.isString(content) ? [{ type: "text", text: content }] : keep(content, (item) => partOf(item))
