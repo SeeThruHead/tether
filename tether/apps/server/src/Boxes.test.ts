@@ -74,6 +74,7 @@ const machine = Effect.fnUntraced(function* (options: {
       exec: (name, command) => Effect.succeed({ exitCode: 0, stdout: `${name}: ${command}`, stderr: "" }),
       upload: (name, path, content, executable) =>
         note(`upload ${name}:${path} ${content.length}${executable ? " executable" : ""}`),
+      download: () => Effect.succeed(null),
       resume: (name) => note(`resume ${name}`),
       seal: (name) => note(`seal ${name}`),
       unseal: (name) => note(`unseal ${name}`),

@@ -93,6 +93,14 @@ export const upload = Endpoint.call("upload", {
   error: ProvisionerError
 })
 
+export const download = Endpoint.call("download", {
+  description:
+    "Read a file out of a box, as for a conversation an agent kept there; null when the box has no file there.",
+  payload: Schema.Struct({ name: BoxName, path: Schema.String }),
+  success: Schema.NullOr(Schema.Uint8ArrayFromBase64),
+  error: ProvisionerError
+})
+
 export const resume = Endpoint.call("resume", {
   description: "Start a stopped box again, keeping its disk.",
   payload: named,
@@ -136,6 +144,18 @@ export const attach = Endpoint.call("attach", {
   error: ProvisionerError
 })
 
-export const Boxes = Endpoint.group(claim, find, exec, upload, resume, seal, unseal, rename, release, attach)
+export const Boxes = Endpoint.group(claim, find, exec, upload, download, resume, seal, unseal, rename, release, attach)
 
-export const BoxTools = Endpoint.toolkit(claim, find, exec, upload, resume, seal, unseal, rename, release, attach)
+export const BoxTools = Endpoint.toolkit(
+  claim,
+  find,
+  exec,
+  upload,
+  download,
+  resume,
+  seal,
+  unseal,
+  rename,
+  release,
+  attach
+)

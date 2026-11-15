@@ -6,7 +6,7 @@ import { PveRuntime, Spec } from "@tether/sandbox"
 import { fakePve } from "@tether/sandbox/testing"
 import { Array, Effect, FileSystem, Layer, Option, PlatformError, Redacted, Ref, String, pipe } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
-import { BoxesHandlers, proxyUrl } from "./BoxesHandlers.ts"
+import { BoxesHandlers, proxyUrl, readIn, readOut } from "./BoxesHandlers.ts"
 import { ReadOnlyPaths } from "./Needs.ts"
 import { PveLimits, PveSecretFiles } from "./pve/PveProvisioner.ts"
 
@@ -218,6 +218,34 @@ describe("the provisioner's Boxes calls", () => {
         )
 
         expect(failed.message).toMatch(/^could not copy .* into tether-run: scp failed$/)
+      })
+    )
+  )
+
+  it.effect("reads a file out of a box, null when the box has none, and says why when it cannot", () =>
+    Effect.gen(function* () {
+      const read = yield* readIn("/home/box/claude/s.jsonl", { exitCode: 0, stdout: "aGkK\n", stderr: "" })
+      const none = yield* readIn("/home/box/claude/s.jsonl", { exitCode: 3, stdout: "", stderr: "" })
+      const denied = yield* Effect.flip(
+        readIn("/home/box/claude/s.jsonl", { exitCode: 1, stdout: "", stderr: "base64: Permission denied\n" })
+      )
+
+      expect(readOut("/home/box/it's.jsonl")).toBe(
+        "test -f '/home/box/it'\\''s.jsonl' || exit 3; base64 -w0 '/home/box/it'\\''s.jsonl'"
+      )
+      expect(new TextDecoder().decode(read ?? new Uint8Array())).toBe("hi\n")
+      expect(none).toBeNull()
+      expect(denied.message).toBe("could not read /home/box/claude/s.jsonl out of the box: base64: Permission denied")
+    })
+  )
+
+  it.effect("says when what came out of the box is not a file's contents", () =>
+    withClient(
+      Effect.fnUntraced(function* (client: Client) {
+        yield* client.claim(request)
+        const failed = yield* Effect.flip(client.download({ name: box, path: "/home/box/claude/s.jsonl" }))
+
+        expect(failed.message).toMatch(/^could not read \/home\/box\/claude\/s.jsonl out of the box: /)
       })
     )
   )

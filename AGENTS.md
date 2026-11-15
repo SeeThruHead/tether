@@ -129,8 +129,9 @@ There is no shared package. Projects share types by installing each other's pack
   local.
 - `provisioner/packages/client` (`@tether/provisioner-client`): the provisioner's public client, what other apps install
   to use it, like an SDK. `Boxes.ts` is the contract: the spec, size and proxy (host, port and the certificate
-  authority to trust) as Schemas and the calls claim, find, exec, upload, resume, seal, unseal, rename, release and
-  attach. claim builds or reuses the image named by the spec's hash, starts or reattaches the box, mints its ward token
+  authority to trust) as Schemas and the calls claim, find, exec, upload, download, resume, seal, unseal, rename,
+  release and attach. download reads a file out of a box through exec and base64, on every runtime, and answers null
+  when the box has no file there. claim builds or reuses the image named by the spec's hash, starts or reattaches the box, mints its ward token
   and points it at the proxy; the caller admits that token to its own ward. `BoxesClient` is the client over HTTP; its
   attach answers with an argv that runs `tools/attach.ts`, the relay in `Bridge.ts`, which carries a command's stdio
   over a WebSocket to the provisioner's `/attach` (the box and command in the first text frame, then stdin as binary

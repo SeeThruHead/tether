@@ -1,6 +1,6 @@
 ---
 id: tet-04y0
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-11-15T06:34:43Z

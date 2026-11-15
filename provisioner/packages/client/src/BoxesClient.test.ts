@@ -19,6 +19,7 @@ const stub = (seen: Ref.Ref<ReadonlyArray<string>>) =>
           : Effect.succeed({ exitCode: 0, stdout: input.command, stderr: "" }),
       upload: (input) =>
         Ref.update(seen, (all) => [...all, `upload ${input.path} ${input.content.length} ${input.executable}`]),
+      download: (input) => Effect.succeed(input.path === "/home/box/kept" ? new Uint8Array([4, 5]) : null),
       resume: (input) => Ref.update(seen, (all) => [...all, `resume ${input.name}`]),
       seal: (input) => Ref.update(seen, (all) => [...all, `seal ${input.name}`]),
       unseal: (input) => Ref.update(seen, (all) => [...all, `unseal ${input.name}`]),
@@ -49,13 +50,15 @@ describe("BoxesClient", () => {
         const ran = yield* boxes.exec(box, "echo hi")
         const failed = yield* Effect.flip(boxes.exec(box, "fail"))
         yield* boxes.upload(box, "/home/box/pi-env", new Uint8Array([1, 2, 3]), true)
+        const kept = yield* boxes.download(box, "/home/box/kept")
+        const absent = yield* boxes.download(box, "/home/box/absent")
         yield* boxes.resume(box)
         yield* boxes.seal(box)
         yield* boxes.unseal(box)
         yield* boxes.rename(box, BoxName.make("tether-other"))
         yield* boxes.release(box)
         const argv = yield* boxes.attach(box, ["pi-env"])
-        return { claimed, found, missing, ran, failed, argv }
+        return { claimed, found, missing, ran, failed, argv, kept, absent }
       }).pipe(Effect.provide(stub(seen)), Effect.scoped)
       const calls = yield* Ref.get(seen)
 
@@ -65,6 +68,8 @@ describe("BoxesClient", () => {
       expect(result.ran.stdout).toBe("echo hi")
       expect(result.failed.message).toBe("could not run fail: no")
       expect(result.argv).toEqual(["ssh", "tether-run", "pi-env"])
+      expect(result.kept).toEqual(new Uint8Array([4, 5]))
+      expect(result.absent).toBeNull()
       expect(calls).toEqual([
         "upload /home/box/pi-env 3 true",
         "resume tether-run",
@@ -93,6 +98,7 @@ describe("BoxesClient", () => {
               find: () => Effect.die("unused"),
               exec: () => Effect.die("unused"),
               upload: () => Effect.die("unused"),
+              download: () => Effect.die("unused"),
               resume: () => Effect.die("unused"),
               seal: () => Effect.die("unused"),
               unseal: () => Effect.die("unused"),
