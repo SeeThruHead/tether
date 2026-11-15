@@ -65,6 +65,10 @@ export type Event = typeof Event.Type
 
 type Placed = { readonly part: Part; readonly at: number; readonly event: Event; readonly index: number }
 
+type Calls = ReturnType<typeof toolUses>
+
+type Results = ReturnType<typeof toolResults>
+
 export class Unfinished extends Schema.TaggedError<Unfinished, { readonly brand: unique symbol }>()("Unfinished", {}) {
   override get message() {
     return "Claude Code stopped before it gave a result"
@@ -139,10 +143,6 @@ const toolUses = (parts: ReadonlyArray<Placed>) =>
 
 const toolResults = (parts: ReadonlyArray<Placed>) =>
   keep(parts, ({ part, at }) => (part.type === "tool_result" ? Option.some({ ...part, at }) : Option.none()))
-
-type Calls = ReturnType<typeof toolUses>
-
-type Results = ReturnType<typeof toolResults>
 
 const firstOfMessage = (events: ReadonlyArray<Event>, event: Event, index: number): boolean => {
   if (event.type !== "assistant") return false

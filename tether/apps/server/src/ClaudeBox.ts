@@ -1,8 +1,11 @@
 import type { ClaudeAuth } from "@tether/agent"
 import { Spec } from "@tether/provisioner-client"
 import { type Credential, Http, Policy } from "@tether/ward"
-import { Array, Redacted, String, pipe } from "effect"
+import { Array, Redacted, Schema, String, pipe } from "effect"
 import type { Run } from "./Boxes.ts"
+
+export const AnthropicToken = Schema.String.pipe(Schema.brand("AnthropicToken"))
+export type AnthropicToken = typeof AnthropicToken.Type
 
 export const anthropicHost = "api.anthropic.com"
 
@@ -47,10 +50,13 @@ export const modelPolicy = Policy.make<Run>({
   ]
 })
 
-export const authOf = (token: Redacted.Redacted): ClaudeAuth =>
+export const anthropicTokenOf = (secret: Redacted.Redacted): Redacted.Redacted<AnthropicToken> =>
+  Redacted.make(AnthropicToken.make(Redacted.value(secret)))
+
+export const authOf = (token: Redacted.Redacted<AnthropicToken>): ClaudeAuth =>
   String.startsWith(subscriptionPrefix)(Redacted.value(token)) ? "subscription" : "api-key"
 
-export const anthropicCredential = (token: Redacted.Redacted): Credential =>
+export const anthropicCredential = (token: Redacted.Redacted<AnthropicToken>): Credential =>
   authOf(token) === "subscription"
     ? { hosts: [anthropicHost], authorization: Redacted.make(`Bearer ${Redacted.value(token)}`) }
     : { hosts: [anthropicHost], authorization: token, header: "x-api-key" }

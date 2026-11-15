@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
 import { Array, Effect, FileSystem, Option } from "effect"
 import { eventsOf } from "./Claude.ts"
-import { type Action, finish, initial, type Open, step } from "./Trace.ts"
+import { type Action, finish, initial, type Open, SpanKey, step } from "./Trace.ts"
 
 const empty: { readonly open: Open; readonly actions: ReadonlyArray<Action> } = { open: initial, actions: [] }
 
@@ -39,7 +39,7 @@ describe("Claude Code spans", () => {
   )
 
   it("closes what a stream left open, marked unfinished", () => {
-    const open: Open = { turn: Option.some("turn:m"), tools: ["tool:t"] }
+    const open: Open = { turn: Option.some(SpanKey.make("turn:m")), tools: [SpanKey.make("tool:t")] }
 
     expect(finish(open)).toEqual([
       { _tag: "end", key: "tool:t", attributes: { "claude.unfinished": true } },

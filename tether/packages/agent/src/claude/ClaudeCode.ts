@@ -68,7 +68,7 @@ const withStderr = (detail: string, stderr: string): string =>
 const local = (detail: string) =>
   Effect.mapError((error: { readonly message: string }) => new AgentError({ detail: `${detail}: ${error.message}` }))
 
-type Spans = { readonly open: Trace.Open; readonly live: HashMap.HashMap<string, Tracer.Span> }
+type Spans = { readonly open: Trace.Open; readonly live: HashMap.HashMap<Trace.SpanKey, Tracer.Span> }
 
 const traced = Effect.gen(function* () {
   const state = yield* Ref.make<Spans>({ open: Trace.initial, live: HashMap.empty() })

@@ -2,7 +2,7 @@ import { Agent, type ClaudeAuth } from "@tether/agent"
 import { BoxName, BoxesClient, type ExecResult, ProvisionerError, type Size, Spec } from "@tether/provisioner-client"
 import { type Credential, Git, GitHub, Http, Policy, Token, Ward } from "@tether/ward"
 import { Array, Context, Effect, FileSystem, Layer, Option, RcMap, Ref, Schema, ScopedRef, pipe } from "effect"
-import { anthropicCredential, authOf, claudeBox, modelPolicy } from "./ClaudeBox.ts"
+import { anthropicCredential, anthropicTokenOf, authOf, claudeBox, modelPolicy } from "./ClaudeBox.ts"
 import { Credentials, SecretName } from "./Credentials.ts"
 
 export type Run = { readonly branch: string }
@@ -116,7 +116,9 @@ export class Boxes extends Context.Service<
           }))
         )
 
-        const anthropic = Effect.map(store.resolve(secrets.anthropic), anthropicCredential)
+        const anthropicToken = Effect.map(store.resolve(secrets.anthropic), anthropicTokenOf)
+
+        const anthropic = Effect.map(anthropicToken, anthropicCredential)
 
         const credentialsFor = (level: Level) => {
           if (level === "run") return runCredentials
@@ -142,7 +144,7 @@ export class Boxes extends Context.Service<
           attach: (command) => boxes.attach(claimed.name, command),
           upload: (path, content) => boxes.upload(claimed.name, path, content, false),
           download: (path) => boxes.download(claimed.name, path),
-          claudeAuth: Effect.map(store.resolve(secrets.anthropic), authOf),
+          claudeAuth: Effect.map(anthropicToken, authOf),
           seal: boxes.seal(claimed.name),
           unseal: boxes.unseal(claimed.name),
           remove: boxes.release(claimed.name)

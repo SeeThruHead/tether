@@ -1,27 +1,30 @@
-import { Array, Option, String } from "effect"
+import { Array, Option, Schema, String } from "effect"
 import { type Event, partsOf } from "./Claude.ts"
 
-export type Open = { readonly turn: Option.Option<string>; readonly tools: ReadonlyArray<string> }
+export const SpanKey = Schema.String.pipe(Schema.brand("SpanKey"))
+export type SpanKey = typeof SpanKey.Type
+
+export type Open = { readonly turn: Option.Option<SpanKey>; readonly tools: ReadonlyArray<SpanKey> }
 
 export type Action =
   | {
       readonly _tag: "start"
-      readonly key: string
+      readonly key: SpanKey
       readonly name: string
-      readonly parent: Option.Option<string>
+      readonly parent: Option.Option<SpanKey>
       readonly attributes: Readonly<Record<string, unknown>>
     }
-  | { readonly _tag: "end"; readonly key: string; readonly attributes: Readonly<Record<string, unknown>> }
+  | { readonly _tag: "end"; readonly key: SpanKey; readonly attributes: Readonly<Record<string, unknown>> }
 
 export type Stepped = { readonly open: Open; readonly actions: ReadonlyArray<Action> }
 
 export const initial: Open = { turn: Option.none(), tools: [] }
 
-const turnKey = (message: string) => `turn:${message}`
+const turnKey = (message: string) => SpanKey.make(`turn:${message}`)
 
-const toolKey = (use: string) => `tool:${use}`
+const toolKey = (use: string) => SpanKey.make(`tool:${use}`)
 
-const end = (key: string, attributes: Readonly<Record<string, unknown>> = {}): Action => ({
+const end = (key: SpanKey, attributes: Readonly<Record<string, unknown>> = {}): Action => ({
   _tag: "end",
   key,
   attributes
@@ -32,8 +35,8 @@ const endTurn = (open: Open): ReadonlyArray<Action> =>
 
 const assistant = (open: Open, event: Extract<Event, { readonly type: "assistant" }>): Stepped => {
   const key = turnKey(event.message.id)
-  const same = Option.contains(open.turn, key)
-  const turn: ReadonlyArray<Action> = same
+  const isSameTurn = Option.contains(open.turn, key)
+  const turn: ReadonlyArray<Action> = isSameTurn
     ? []
     : [
         ...endTurn(open),

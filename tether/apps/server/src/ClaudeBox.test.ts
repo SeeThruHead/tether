@@ -3,7 +3,7 @@ import { Spec } from "@tether/provisioner-client"
 import { Policy } from "@tether/ward"
 import { Redacted } from "effect"
 import { runSpec } from "./Boxes.ts"
-import { anthropicCredential, authOf, claudeBox, claudeVersion, modelPolicy } from "./ClaudeBox.ts"
+import { anthropicCredential, anthropicTokenOf, authOf, claudeBox, claudeVersion, modelPolicy } from "./ClaudeBox.ts"
 
 const call = (method: string, path: string, host = "api.anthropic.com") => ({
   host,
@@ -29,8 +29,8 @@ describe("the Claude Code box", () => {
   })
 
   it("sends a subscription token as a bearer token and an API key as x-api-key", () => {
-    const subscription = Redacted.make("sk-ant-oat01-abc")
-    const key = Redacted.make("sk-ant-api03-abc")
+    const subscription = anthropicTokenOf(Redacted.make("sk-ant-oat01-abc"))
+    const key = anthropicTokenOf(Redacted.make("sk-ant-api03-abc"))
     const bearer = anthropicCredential(subscription)
     const apiKey = anthropicCredential(key)
 
