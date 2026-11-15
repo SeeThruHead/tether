@@ -1,24 +1,25 @@
-export type ToolCall = {
-  readonly name: string
-  readonly arguments: string
-  readonly failed: boolean
-}
+import { Schema } from "effect"
 
-export type Turn = {
-  readonly role: "user" | "assistant" | "tool call" | "tool result" | "model turn"
-  readonly text: string
-  readonly tool: string
-  readonly failed: boolean
-  readonly at: number
-  readonly ms: number
-}
+export const ToolCall = Schema.Struct({ name: Schema.String, arguments: Schema.String, failed: Schema.Boolean })
+export type ToolCall = typeof ToolCall.Type
 
-export type Answer = {
-  readonly text: string
-  readonly transcript: ReadonlyArray<Turn>
-  readonly decision: unknown
-  readonly tools: ReadonlyArray<ToolCall>
-  readonly turns: number
-  readonly tokens: { readonly input: number; readonly output: number; readonly cached: number }
-  readonly cost: number
-}
+export const Turn = Schema.Struct({
+  role: Schema.Literals(["user", "assistant", "tool call", "tool result", "model turn"]),
+  text: Schema.String,
+  tool: Schema.String,
+  failed: Schema.Boolean,
+  at: Schema.Finite,
+  ms: Schema.Finite
+})
+export type Turn = typeof Turn.Type
+
+export const Answer = Schema.Struct({
+  text: Schema.String,
+  transcript: Schema.Array(Turn),
+  decision: Schema.Unknown,
+  tools: Schema.Array(ToolCall),
+  turns: Schema.Finite,
+  tokens: Schema.Struct({ input: Schema.Finite, output: Schema.Finite, cached: Schema.Finite }),
+  cost: Schema.Finite
+})
+export type Answer = typeof Answer.Type

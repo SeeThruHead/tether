@@ -1,4 +1,4 @@
-import { Agent, type Answer, type OutOfTokens, type Reading } from "@tether/agent"
+import { Agent, Answer, type OutOfTokens, type Reading } from "@tether/agent"
 import { RunFailed, Step, type Usage } from "@tether/client"
 import { Array, Cause, Clock, Duration, Effect, Metric, Option, Predicate, Schedule, Schema, String } from "effect"
 import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
@@ -284,25 +284,6 @@ export const closeBox = (box: string, label = "") =>
     () => `removed ${box}`
   )
 
-const AnswerSchema = Schema.Struct({
-  text: Schema.String,
-  transcript: Schema.Array(
-    Schema.Struct({
-      role: Schema.Literals(["user", "assistant", "tool call", "tool result", "model turn"]),
-      text: Schema.String,
-      tool: Schema.String,
-      failed: Schema.Boolean,
-      at: Schema.Finite,
-      ms: Schema.Finite
-    })
-  ),
-  decision: Schema.Unknown,
-  tools: Schema.Array(Schema.Struct({ name: Schema.String, arguments: Schema.String, failed: Schema.Boolean })),
-  turns: Schema.Finite,
-  tokens: Schema.Struct({ input: Schema.Finite, output: Schema.Finite, cached: Schema.Finite }),
-  cost: Schema.Finite
-})
-
 export type Access =
   | { readonly _tag: "box"; readonly box: string; readonly helpCenter?: string }
   | { readonly _tag: "knowledge"; readonly baseUrl: string }
@@ -322,7 +303,7 @@ type Think = {
 }
 
 const Attempt = Schema.Union([
-  Schema.TaggedStruct("answered", { answer: AnswerSchema }),
+  Schema.TaggedStruct("answered", { answer: Answer }),
   Schema.TaggedStruct("outOfTokens", { detail: Schema.String, retryInMs: Schema.Finite })
 ])
 

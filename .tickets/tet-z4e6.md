@@ -1,6 +1,6 @@
 ---
 id: tet-z4e6
-status: open
+status: closed
 deps: [tet-04y0, tet-m8cw]
 links: []
 created: 2026-11-15T06:34:43Z

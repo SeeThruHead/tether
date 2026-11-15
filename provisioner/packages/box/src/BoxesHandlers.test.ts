@@ -166,27 +166,29 @@ describe("the provisioner's Boxes calls", () => {
     )
   )
 
-  it.effect("stages an upload asked to be executable with mode 755, so the copy in the box can run", () =>
-    Effect.gen(function* () {
-      const modes = yield* Ref.make<ReadonlyArray<string>>([])
-      const staging = FileSystem.layerNoop({
-        makeTempFileScoped: () => Effect.succeed("/staged"),
-        writeFile: () => Effect.void,
-        chmod: (path, mode) => Ref.update(modes, (all) => [...all, `${path} ${mode.toString(8)}`])
-      })
-      yield* withClient(
-        Effect.fnUntraced(function* (client: Client) {
-          yield* client.claim(request)
-          const content = new TextEncoder().encode("x")
-          yield* client.upload({ name: box, path: "/home/box/pi-env", content, executable: true })
-          yield* client.upload({ name: box, path: "/home/box/notes", content, executable: false })
-        }),
-        Layer.mergeAll(BunServices.layer, staging)
-      )
-      const changed = yield* Ref.get(modes)
+  it.effect(
+    "stages an upload with mode 755 when asked to be executable and 644 otherwise, so the box user can use it",
+    () =>
+      Effect.gen(function* () {
+        const modes = yield* Ref.make<ReadonlyArray<string>>([])
+        const staging = FileSystem.layerNoop({
+          makeTempFileScoped: () => Effect.succeed("/staged"),
+          writeFile: () => Effect.void,
+          chmod: (path, mode) => Ref.update(modes, (all) => [...all, `${path} ${mode.toString(8)}`])
+        })
+        yield* withClient(
+          Effect.fnUntraced(function* (client: Client) {
+            yield* client.claim(request)
+            const content = new TextEncoder().encode("x")
+            yield* client.upload({ name: box, path: "/home/box/pi-env", content, executable: true })
+            yield* client.upload({ name: box, path: "/home/box/notes", content, executable: false })
+          }),
+          Layer.mergeAll(BunServices.layer, staging)
+        )
+        const changed = yield* Ref.get(modes)
 
-      expect(changed).toEqual(["/staged 755"])
-    })
+        expect(changed).toEqual(["/staged 755", "/staged 644"])
+      })
   )
 
   it.effect("locks paths read-only where the provisioner can", () =>

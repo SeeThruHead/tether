@@ -95,7 +95,7 @@ export const BoxesHandlers = Boxes.toLayer(
       }) {
         const local = yield* fs.makeTempFileScoped()
         yield* fs.writeFile(local, input.content)
-        if (input.executable) yield* fs.chmod(local, 0o755)
+        yield* fs.chmod(local, input.executable ? 0o755 : 0o644)
         yield* runtime.upload(nameOf(input.name), local, input.path)
       },
       Effect.scoped,
