@@ -8,9 +8,11 @@ import {
   HashMap,
   Layer,
   Option,
+  RcMap,
   Ref,
   Result,
   Schema,
+  Semaphore,
   Stream,
   String,
   type Tracer
@@ -123,7 +125,7 @@ export class ClaudeCode extends Context.Service<
 
         const recordPath = Effect.fnUntraced(function* (directory: string, key: string) {
           const hashed = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(key))
-          return `${directory}/answers/${hashed}.json`
+          return `${directory}/answer-${hashed}.json`
         })
 
         const recorded = Effect.fnUntraced(function* (path: string) {
@@ -187,14 +189,39 @@ export class ClaudeCode extends Context.Service<
           return { events, stderr }
         }, Effect.scoped)
 
-        const ask = Effect.fn("ClaudeCode.ask")(function* (input: Ask) {
+        const answered = Effect.fnUntraced(function* (
+          input: Ask,
+          command: ReadonlyArray<string>,
+          session: ClaudeSession,
+          kept: string,
+          answerPath: string
+        ) {
+          const startedAt = yield* Clock.currentTimeMillis
+          const output = yield* run(command, input.prompt).pipe(
+            local("run Claude Code"),
+            Effect.ensuring(
+              keep(input.box, session, kept).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
+            )
+          )
+          const answer = yield* Result.match(answerOf(input.prompt, output.events, startedAt), {
+            onFailure: (error) =>
+              Effect.fail(
+                error._tag === "Unfinished"
+                  ? new AgentError({ detail: withStderr(error.message, output.stderr) })
+                  : failed(error.detail)
+              ),
+            onSuccess: Effect.succeed
+          })
+          yield* record(answerPath, answer)
+          return answer
+        })
+
+        const askOnce = Effect.fn("ClaudeCode.ask")(function* (input: Ask) {
           const directory = `${options.directory}/${input.conversation}`
-          yield* fs
-            .makeDirectory(`${directory}/answers`, { recursive: true })
-            .pipe(local("make the conversation directory"))
           yield* mirror
             .restore(directory, input.conversation)
             .pipe(Effect.catch((error) => Effect.logWarning(error.message)))
+          yield* fs.makeDirectory(directory, { recursive: true }).pipe(local("make the conversation directory"))
           const answerPath = yield* recordPath(directory, input.key)
           const earlier = yield* recorded(answerPath)
           if (Option.isSome(earlier)) return earlier.value
@@ -220,26 +247,11 @@ export class ClaudeCode extends Context.Service<
               decision: input.decision
             })
           ])
-          const startedAt = yield* Clock.currentTimeMillis
-          const output = yield* run(command, input.prompt).pipe(
-            local("run Claude Code"),
+          const answer = yield* answered(input, command, session, kept, answerPath).pipe(
             Effect.ensuring(
-              keep(input.box, session, kept).pipe(
-                Effect.andThen(mirror.save(directory, input.conversation)),
-                Effect.catch((error) => Effect.logWarning(error.message))
-              )
+              mirror.save(directory, input.conversation).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
             )
           )
-          const answer = yield* Result.match(answerOf(input.prompt, output.events, startedAt), {
-            onFailure: (error) =>
-              Effect.fail(
-                error._tag === "Unfinished"
-                  ? new AgentError({ detail: withStderr(error.message, output.stderr) })
-                  : failed(error.detail)
-              ),
-            onSuccess: Effect.succeed
-          })
-          yield* record(answerPath, answer)
           yield* Effect.annotateCurrentSpan({
             "agent.turns": answer.turns,
             "agent.tool_calls": answer.tools.length,
@@ -251,6 +263,16 @@ export class ClaudeCode extends Context.Service<
 
           return answer
         })
+
+        const locks = yield* RcMap.make({
+          lookup: (_conversation: string) => Semaphore.make(1),
+          idleTimeToLive: "1 hour"
+        })
+
+        const ask = (input: Ask) =>
+          Effect.scoped(
+            Effect.flatMap(RcMap.get(locks, input.conversation), (lock) => Semaphore.withPermit(lock, askOnce(input)))
+          )
 
         return ClaudeCode.of({ ask })
       })

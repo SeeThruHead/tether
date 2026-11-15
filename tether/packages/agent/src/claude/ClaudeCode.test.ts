@@ -1,9 +1,10 @@
 import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Layer, Predicate, Ref, Sink, Stream } from "effect"
+import { Effect, FileSystem, Layer, Option, Predicate, Ref, Sink, Stream } from "effect"
 import { Digest } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
-import { Mirror } from "../Mirror.ts"
+import { Mirror, S3Sdk } from "../Mirror.ts"
+import { fakeS3 } from "../Mirror.fixtures.ts"
 import { sessionOf, sessionPath } from "./Claude.ts"
 import { type BoxAccess, ClaudeCode, staging } from "./ClaudeCode.ts"
 
@@ -75,7 +76,8 @@ const ask = (
   stdout: string,
   stderr: string,
   key: string,
-  box: BoxAccess = boxOf(world)
+  box: BoxAccess = boxOf(world),
+  mirror: Layer.Layer<Mirror> = Mirror.none
 ) =>
   Effect.gen(function* () {
     const claude = yield* ClaudeCode
@@ -93,7 +95,7 @@ const ask = (
       ClaudeCode.layer({ directory }).pipe(
         Layer.provide(
           Layer.mergeAll(
-            Mirror.none,
+            mirror,
             Digest.layerWebCrypto,
             Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner(world, stdout, stderr, "review-1"))
           )
@@ -215,6 +217,77 @@ describe("ClaudeCode", () => {
 
       expect(seen).toEqual([])
       expect(failed.message).toBe("the agent failed: put the session back in the box: cp: Permission denied")
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  )
+
+  it.effect("brings the session and the recorded answers back from the mirror on a host that has never seen them", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const first = yield* fs.makeTempDirectoryScoped()
+      const second = yield* fs.makeTempDirectoryScoped()
+      const box = yield* world
+      const tools = yield* fixture("tools")
+      const s3 = fakeS3()
+      const mirror = Mirror.s3With({
+        bucket: "tether-state",
+        prefix: "conversations/",
+        region: "us-east-1",
+        endpoint: Option.none(),
+        credentials: Option.none()
+      }).pipe(Layer.provide(Layer.mergeAll(Layer.succeed(S3Sdk, S3Sdk.of({ client: s3.client })), BunServices.layer)))
+
+      const answer = yield* ask(box, first, tools, "", "review-1/first", boxOf(box), mirror)
+      yield* Ref.set(box.files, new Map())
+      const again = yield* ask(box, second, tools, "", "review-1/first", boxOf(box), mirror)
+      yield* ask(box, second, tools, "", "review-1/second", boxOf(box), mirror)
+      const runs = yield* Ref.get(box.runs)
+      const seen = yield* Ref.get(box.seen)
+
+      expect(again).toEqual(answer)
+      expect(runs).toHaveLength(2)
+      expect(runs[1]).toContain("--resume")
+      expect(seen[0]).toBe(`upload ${staging}`)
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+  )
+
+  it.effect("runs one ask at a time per conversation, so a duplicate waits and gets the recorded answer", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const directory = yield* fs.makeTempDirectoryScoped()
+      const box = yield* world
+      const tools = yield* fixture("tools")
+      const asking = Effect.gen(function* () {
+        const claude = yield* ClaudeCode
+        const once = claude.ask({
+          key: "review-1/first",
+          conversation: "review-1",
+          box: boxOf(box),
+          auth: "api-key",
+          model: "sonnet",
+          instructions: "Review it.",
+          prompt: "Read note.txt"
+        })
+        return yield* Effect.all([once, once], { concurrency: 2 })
+      }).pipe(
+        Effect.provide(
+          ClaudeCode.layer({ directory }).pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                Mirror.none,
+                Digest.layerWebCrypto,
+                Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner(box, tools, "", "review-1"))
+              )
+            )
+          )
+        )
+      )
+
+      const [one, two] = yield* asking
+      const runs = yield* Ref.get(box.runs)
+
+      expect(two).toEqual(one)
+      expect(runs).toHaveLength(1)
+      expect(runs[0]).toContain("ANTHROPIC_API_KEY=tether-ward")
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   )
 })
