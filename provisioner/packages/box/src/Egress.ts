@@ -1,8 +1,12 @@
-import { Policy } from "@tether/ward"
+import { type CredentialHeader, Policy } from "@tether/ward"
 import { Pipeable } from "effect"
 import type { Credentials, EgressProxy, SecretName } from "./Needs.ts"
 
-export type Injection = { readonly hosts: ReadonlyArray<string>; readonly secret: SecretName }
+export type Injection = {
+  readonly hosts: ReadonlyArray<string>
+  readonly secret: SecretName
+  readonly header: CredentialHeader
+}
 
 export type Egress<R, C> = Pipeable.Pipeable & {
   readonly policy: Policy.Policy<C>
@@ -29,8 +33,8 @@ export const allow = <C>(hosts: ReadonlyArray<string>, match: Policy.Match<C>) =
 export const tunnel = (...hosts: ReadonlyArray<string>) => rules(Policy.make<unknown>({ tunnel: hosts }))
 
 export const inject =
-  (hosts: ReadonlyArray<string>, secret: SecretName) =>
+  (hosts: ReadonlyArray<string>, secret: SecretName, header: CredentialHeader = "authorization") =>
   <R, C>(egress: Egress<R, C>): Egress<R | Credentials, C> => ({
     ...egress,
-    injections: [...egress.injections, { hosts, secret }]
+    injections: [...egress.injections, { hosts, secret, header }]
   })

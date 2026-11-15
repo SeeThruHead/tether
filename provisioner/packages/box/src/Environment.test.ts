@@ -114,7 +114,15 @@ describe("Egress", () => {
     expect([egress.policy.intercept, egress.policy.tunnel]).toEqual([["gitea.example"], ["registry.npmjs.org"]])
     expect(Policy.decide(egress.policy, call, { branch: "b" })).toEqual(Policy.allowed)
     expect(Policy.decide(egress.policy, { ...call, method: "POST" }, { branch: "b" })._tag).toBe("Deny")
-    expect(egress.injections).toEqual([{ hosts: ["gitea.example"], secret: gitea }])
+    expect(egress.injections).toEqual([{ hosts: ["gitea.example"], secret: gitea, header: "authorization" }])
+  })
+
+  it("names the header an injected secret goes in, as an API key that is not an Authorization header", () => {
+    const anthropic = SecretName.make("anthropic")
+
+    expect(Egress.inject(["api.anthropic.com"], anthropic, "x-api-key")(Egress.proxy).injections).toEqual([
+      { hosts: ["api.anthropic.com"], secret: anthropic, header: "x-api-key" }
+    ])
   })
 })
 
@@ -181,8 +189,8 @@ describe("Environment", () => {
           "read-only box /work/.gitea",
           "secrets box /run/secrets/pg=pg-password"
         ])
-        expect(credentials?.map((found) => [found.hosts, Redacted.value(found.authorization)])).toEqual([
-          [["gitea.example"], "Basic real"]
+        expect(credentials?.map((found) => [found.hosts, Redacted.value(found.authorization), found.header])).toEqual([
+          [["gitea.example"], "Basic real", "authorization"]
         ])
       })
   )

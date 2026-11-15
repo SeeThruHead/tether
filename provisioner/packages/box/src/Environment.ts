@@ -81,7 +81,8 @@ const planInjections = Effect.fnUntraced(function* (name: SandboxName, injection
   return yield* Effect.forEach(injections, (injection) =>
     Effect.map(store.resolve(injection.secret), (authorization): Credential => ({
       hosts: injection.hosts,
-      authorization
+      authorization,
+      header: injection.header
     }))
   )
 })

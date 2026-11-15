@@ -31,6 +31,7 @@ import { type Call, type Policy, type Route, type Verdict, decide, hostOf, refus
 export type Credential = {
   readonly hosts: ReadonlyArray<string>
   readonly authorization: Redacted.Redacted
+  readonly header?: Exchange.CredentialHeader
 }
 
 export type Decision = {
@@ -60,7 +61,7 @@ type Gate = {
   readonly port: number
   readonly route: (host: string, port: number) => Route
   readonly judge: (call: Call) => Verdict
-  readonly credential: (host: string) => Option.Option<Redacted.Redacted>
+  readonly credential: (host: string) => Option.Option<Exchange.Injected>
 }
 
 const internalName = "ward.tether.internal"
@@ -236,7 +237,7 @@ export class Ward extends Context.Service<
               credential: (host) =>
                 Option.map(
                   Array.findFirst(admission.credentials, (credential) => Array.contains(credential.hosts, host)),
-                  (found) => found.authorization
+                  (found) => ({ header: found.header ?? "authorization", value: found.authorization })
                 )
             }
 

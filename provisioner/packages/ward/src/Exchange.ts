@@ -17,13 +17,19 @@ const notReturned = ["content-length", "content-encoding", "transfer-encoding", 
 const without = (headers: Headers.Headers, names: ReadonlyArray<string>) =>
   Object.fromEntries(Object.entries(headers).filter(([name]) => !Array.contains(names, name)))
 
-const boxCredentials = ["authorization", "cookie"]
+const boxCredentials = ["authorization", "cookie", "x-api-key"]
 
-export const outbound = (headers: Headers.Headers, authorization: Option.Option<Redacted.Redacted>, reading: boolean) =>
-  Option.match(authorization, {
-    onNone: () => without(headers, reading ? notForwarded : [...notForwarded, ...boxCredentials]),
-    onSome: (value) => ({ ...without(headers, notForwarded), authorization: Redacted.value(value) })
+export type CredentialHeader = "authorization" | "x-api-key"
+
+export type Injected = { readonly header: CredentialHeader; readonly value: Redacted.Redacted }
+
+export const outbound = (headers: Headers.Headers, credential: Option.Option<Injected>, reading: boolean) => {
+  const forwarded = without(headers, reading ? notForwarded : [...notForwarded, ...boxCredentials])
+  return Option.match(credential, {
+    onNone: () => forwarded,
+    onSome: (injected) => ({ ...forwarded, [injected.header]: Redacted.value(injected.value) })
   })
+}
 
 export const inbound = (headers: Headers.Headers) => without(headers, notReturned)
 

@@ -325,17 +325,50 @@ describe("Ward", () => {
         const request = yield* admitted
         yield* request(
           HttpClientRequest.post("https://uploads.github.com/graphql", {
-            headers: { authorization: "token box", cookie: "session=box", "x-request-id": "kept" }
+            headers: { authorization: "token box", cookie: "session=box", "x-api-key": "box", "x-request-id": "kept" }
           }).pipe(HttpClientRequest.bodyJsonUnsafe({ query: "query { viewer { login } }" }))
         )
         const [call] = yield* forwarded
 
         expect(call?.headers["authorization"]).toBeUndefined()
         expect(call?.headers["cookie"]).toBeUndefined()
+        expect(call?.headers["x-api-key"]).toBeUndefined()
         expect(call?.headers["x-request-id"]).toBe("kept")
         expect(call?.body._tag).toBe("Uint8Array")
         expect(call?.body._tag === "Uint8Array" ? call.body.contentType : "").toBe("application/json")
       }).pipe(Effect.scoped, Effect.provide(testLayer))
+  )
+
+  it.live("injects an API key in the header the credential names, in place of the box's own on a write", () =>
+    Effect.gen(function* () {
+      const ward = yield* Ward
+      const proxy = yield* ward.admit({
+        box: "box-key",
+        token: token("key"),
+        policy: Policy.combine(
+          policy,
+          Policy.make<undefined>({
+            intercept: ["api.anthropic.com"],
+            rules: [Policy.allow((call) => call.host === "api.anthropic.com")]
+          })
+        ),
+        context: undefined,
+        credentials: [{ hosts: ["api.anthropic.com"], authorization: Redacted.make("sk-real"), header: "x-api-key" }]
+      })
+      yield* through(
+        proxy,
+        ward.authority
+      )(
+        HttpClientRequest.post("https://api.anthropic.com/v1/messages", {
+          headers: { "x-api-key": "tether-ward", authorization: "Bearer box", "anthropic-version": "2023-06-01" }
+        }).pipe(HttpClientRequest.bodyJsonUnsafe({ model: "claude" }))
+      )
+      const [call] = yield* forwarded
+
+      expect(call?.headers["x-api-key"]).toBe("sk-real")
+      expect(call?.headers["authorization"]).toBeUndefined()
+      expect(call?.headers["anthropic-version"]).toBe("2023-06-01")
+    }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 
   it.live("answers 502 when the upstream cannot be reached", () =>

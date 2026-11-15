@@ -274,9 +274,10 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   pool, gets the same one.
 - Boxes hold no credentials unless a box asks for one with `Box.secret`, and tether's own boxes do not. The ward adds
   credentials on the way out, and only those the box's egress injects (`Egress.inject`): each admission carries its
-  own, so a pooled box or one whose egress injects none gets none. A box's own `Authorization` and `Cookie` headers go
-  out only on reads (registries hand out anonymous tokens the box must send back), never on a write, so code in a box
-  cannot use a credential of its own to carry data out. Boxes and egresses name secrets
+  own, so a pooled box or one whose egress injects none gets none. An injection names the header it sets,
+  `Authorization` unless it says `x-api-key` (Anthropic's API keys). A box's own `Authorization`, `Cookie` and
+  `x-api-key` headers go out only on reads (registries hand out anonymous tokens the box must send back), never on a
+  write, also when the ward injects one, so code in a box cannot use a credential of its own to carry data out. Boxes and egresses name secrets
   (`SecretName`); the server's `Credentials` layer holds the values.
 - A box cannot skip the ward or reach another box. Each box has its own internal Docker network
   (`tether-boxes-<token>`, named by its ward token so it survives the rename out of the pool) with no route out; the
