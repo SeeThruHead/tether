@@ -4,7 +4,8 @@ import { describe, expect, it } from "@effect/vitest"
 import { BoxName, Boxes, type ClaimRequest } from "@tether/provisioner-client"
 import { PveRuntime, Spec } from "@tether/sandbox"
 import { fakePve } from "@tether/sandbox/testing"
-import { Array, Effect, FileSystem, Layer, Option, PlatformError, Redacted, Ref, String, pipe } from "effect"
+import { Array, Effect, FileSystem, Layer, Option, PlatformError, Redacted, Ref, Stream, String, pipe } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { type RpcClient, RpcTest } from "effect/rpc"
 import { BoxesHandlers, proxyUrl, readIn, readOut } from "./BoxesHandlers.ts"
 import { ReadOnlyPaths } from "./Needs.ts"
@@ -224,21 +225,39 @@ describe("the provisioner's Boxes calls", () => {
     )
   )
 
-  it.effect("reads a file out of a box, null when the box has none, and says why when it cannot", () =>
-    Effect.gen(function* () {
-      const read = yield* readIn("/home/box/claude/s.jsonl", { exitCode: 0, stdout: "aGkK\n", stderr: "" })
-      const none = yield* readIn("/home/box/claude/s.jsonl", { exitCode: 3, stdout: "", stderr: "" })
-      const denied = yield* Effect.flip(
-        readIn("/home/box/claude/s.jsonl", { exitCode: 1, stdout: "", stderr: "base64: Permission denied\n" })
-      )
+  it.effect(
+    "reads a file out of a box with an awkward name, null when there is none, and says why when it cannot",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+        const directory = yield* fs.makeTempDirectoryScoped()
+        const bash = (path: string) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const handle = yield* spawner.spawn(ChildProcess.make("bash", ["-c", readOut(path)]))
+              const [stdout, stderr] = yield* Effect.all(
+                [Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr))],
+                { concurrency: 2 }
+              )
+              const exitCode = yield* handle.exitCode
+              return yield* readIn(path, { exitCode, stdout, stderr })
+            })
+          )
+        yield* fs.writeFileString(`${directory}/it's here.jsonl`, "hi\n")
+        yield* fs.makeDirectory(`${directory}/locked`)
+        yield* fs.writeFileString(`${directory}/locked/s.jsonl`, "hidden")
+        yield* fs.chmod(`${directory}/locked`, 0o000)
 
-      expect(readOut("/home/box/it's.jsonl")).toBe(
-        "test -f '/home/box/it'\\''s.jsonl' || exit 3; base64 -w0 '/home/box/it'\\''s.jsonl'"
-      )
-      expect(new TextDecoder().decode(read ?? new Uint8Array())).toBe("hi\n")
-      expect(none).toBeNull()
-      expect(denied.message).toBe("could not read /home/box/claude/s.jsonl out of the box: base64: Permission denied")
-    })
+        const read = yield* bash(`${directory}/it's here.jsonl`)
+        const none = yield* bash(`${directory}/absent.jsonl`)
+        const denied = yield* Effect.flip(bash(`${directory}/locked/s.jsonl`))
+        yield* fs.chmod(`${directory}/locked`, 0o755)
+
+        expect(new TextDecoder().decode(read ?? new Uint8Array())).toBe("hi\n")
+        expect(none).toBeNull()
+        expect(denied.message).toMatch(/^could not read .*\/locked\/s.jsonl out of the box: .*Permission denied$/)
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
   )
 
   it.effect("says when what came out of the box is not a file's contents", () =>

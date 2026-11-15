@@ -4,7 +4,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { AgentError, type OutOfTokens, outOfTokens } from "../Agent.ts"
 import { Answer } from "../Answer.ts"
 import { Mirror } from "../Mirror.ts"
-import { answerOf, argv, eventOf, sessionOf, sessionPath } from "./Claude.ts"
+import { answerOf, argv, type ClaudeSession, eventOf, sessionOf, sessionPath } from "./Claude.ts"
 
 export type Exec = { readonly exitCode: number; readonly stdout: string; readonly stderr: string }
 
@@ -73,7 +73,7 @@ export class ClaudeCode extends Context.Service<
           yield* fs.writeFileString(path, text).pipe(local("write the answer"))
         })
 
-        const putBack = Effect.fnUntraced(function* (box: BoxAccess, session: string, kept: string) {
+        const putBack = Effect.fnUntraced(function* (box: BoxAccess, session: ClaudeSession, kept: string) {
           const content = yield* fs.readFile(kept).pipe(local("read the kept session"))
           yield* box.upload(staging, content)
           const target = sessionPath(session)
@@ -84,7 +84,7 @@ export class ClaudeCode extends Context.Service<
             return yield* new AgentError({ detail: `put the session back in the box: ${String.trim(placed.stderr)}` })
         })
 
-        const restore = Effect.fnUntraced(function* (box: BoxAccess, session: string, kept: string) {
+        const restore = Effect.fnUntraced(function* (box: BoxAccess, session: ClaudeSession, kept: string) {
           const inBox = yield* box.download(sessionPath(session))
           if (inBox !== null) return true
           if (!(yield* fs.exists(kept).pipe(local("look for the kept session")))) return false
@@ -92,7 +92,7 @@ export class ClaudeCode extends Context.Service<
           return true
         })
 
-        const keep = Effect.fnUntraced(function* (box: BoxAccess, session: string, kept: string) {
+        const keep = Effect.fnUntraced(function* (box: BoxAccess, session: ClaudeSession, kept: string) {
           const content = yield* box.download(sessionPath(session))
           if (content === null) return
           yield* fs.writeFile(kept, content).pipe(local("keep the session"))
@@ -162,7 +162,12 @@ export class ClaudeCode extends Context.Service<
             )
           )
           const answer = yield* Result.match(answerOf(input.prompt, output.events, startedAt), {
-            onFailure: (detail) => Effect.fail(failed(withStderr(detail, output.stderr))),
+            onFailure: (error) =>
+              Effect.fail(
+                error._tag === "Unfinished"
+                  ? new AgentError({ detail: withStderr(error.message, output.stderr) })
+                  : failed(error.detail)
+              ),
             onSuccess: Effect.succeed
           })
           yield* record(answerPath, answer)

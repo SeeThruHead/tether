@@ -3,13 +3,16 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Option, Result, String } from "effect"
 import { Digest } from "effect/crypto"
 import { outOfTokens } from "../Agent.ts"
-import { answerOf, argv, eventOf, eventsOf, sessionOf, sessionPath } from "./Claude.ts"
+import { answerOf, argv, ClaudeSession, eventOf, eventsOf, sessionOf, sessionPath } from "./Claude.ts"
 
 const fixture = (name: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     return yield* fs.readFileString(`${import.meta.dirname}/fixtures/${name}.jsonl`)
   }).pipe(Effect.provide(BunServices.layer), Effect.orDie)
+
+const messageOf = <A>(result: Result.Result<A, { readonly message: string }>) =>
+  Result.map(Result.flip(result), (error) => error.message)
 
 const startedAt = Date.UTC(2026, 10, 15, 6, 41, 5)
 
@@ -29,7 +32,13 @@ describe("Claude Code", () => {
   )
 
   it("starts a conversation with its session id and resumes it after, with no settings, MCP servers or web tools", () => {
-    const run = { session: "s-1", resume: false, model: "sonnet", instructions: "Be brief.", decision: undefined }
+    const run = {
+      session: ClaudeSession.make("s-1"),
+      resume: false,
+      model: "sonnet",
+      instructions: "Be brief.",
+      decision: undefined
+    }
 
     expect(argv(run)).toEqual([
       "claude",
@@ -57,7 +66,7 @@ describe("Claude Code", () => {
   it("asks for a decision through a JSON schema and says what the decision is for", () => {
     const schema = { type: "object", properties: { empty: { type: "boolean" } } }
     const args = argv({
-      session: "s-1",
+      session: ClaudeSession.make("s-1"),
       resume: false,
       model: "sonnet",
       instructions: "Be brief.",
@@ -121,7 +130,7 @@ describe("Claude Code", () => {
   it.effect("fails with what Claude Code said when it hit a limit, which tether reads as out of tokens", () =>
     Effect.gen(function* () {
       const limit = yield* fixture("limit")
-      const failed = Result.flip(answerOf("carry on", eventsOf(limit), startedAt))
+      const failed = messageOf(answerOf("carry on", eventsOf(limit), startedAt))
 
       expect(failed).toEqual(Result.succeed("Claude usage limit reached. Your limit will reset at 3am."))
       expect(Option.isSome(outOfTokens(Result.getOrThrow(failed)))).toBe(true)
@@ -133,7 +142,7 @@ describe("Claude Code", () => {
       const tools = yield* fixture("tools")
       const cut = eventsOf(String.split("\n")(tools).slice(0, 3).join("\n"))
 
-      expect(Result.flip(answerOf("x", cut, startedAt))).toEqual(
+      expect(messageOf(answerOf("x", cut, startedAt))).toEqual(
         Result.succeed("Claude Code stopped before it gave a result")
       )
       expect(eventOf("not json")).toEqual(Option.none())
@@ -170,7 +179,7 @@ describe("Claude Code", () => {
     const answer = Result.getOrThrow(
       answerOf("p", eventsOf(lines.map((line) => JSON.stringify(line)).join("\n")), startedAt)
     )
-    const failed = Result.flip(
+    const failed = messageOf(
       answerOf("p", eventsOf(JSON.stringify({ ...lines[3], is_error: true, subtype: "error_max_turns" })), startedAt)
     )
 
@@ -215,5 +224,30 @@ describe("Claude Code", () => {
 
     expect(answer.transcript[2]?.text).toBe(`${String.repeat(4000)("x")}\n… (100 more characters)`)
     expect(answer.transcript[3]?.ms).toBe(0)
+  })
+
+  it("keeps the stream's order when a result has no time of its own", () => {
+    const lines = [
+      {
+        type: "assistant",
+        message: { id: "m1", content: [{ type: "tool_use", id: "t", name: "Bash", input: { command: "ls" } }] },
+        timestamp: "2026-11-15T06:41:09.000Z"
+      },
+      { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t", content: "a.txt" }] } },
+      {
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        total_cost_usd: 0,
+        usage: { input_tokens: 1, output_tokens: 1 },
+        session_id: "s"
+      }
+    ]
+    const answer = Result.getOrThrow(
+      answerOf("p", eventsOf(lines.map((line) => JSON.stringify(line)).join("\n")), startedAt)
+    )
+
+    expect(answer.transcript.map((turn) => turn.role)).toEqual(["user", "model turn", "tool call", "tool result"])
+    expect(answer.transcript[3]?.at).toBe(answer.transcript[2]?.at)
   })
 })

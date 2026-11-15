@@ -3,6 +3,10 @@ import { type Headers, HttpServerResponse } from "effect/http"
 import * as Git from "./Git.ts"
 import { type Call, type Message, render } from "./Policy.ts"
 
+export type CredentialHeader = "authorization" | "x-api-key"
+
+export type Injected = { readonly header: CredentialHeader; readonly value: Redacted.Redacted }
+
 const notForwarded = [
   "host",
   "connection",
@@ -18,10 +22,6 @@ const without = (headers: Headers.Headers, names: ReadonlyArray<string>) =>
   Object.fromEntries(Object.entries(headers).filter(([name]) => !Array.contains(names, name)))
 
 const boxCredentials = ["authorization", "cookie", "x-api-key"]
-
-export type CredentialHeader = "authorization" | "x-api-key"
-
-export type Injected = { readonly header: CredentialHeader; readonly value: Redacted.Redacted }
 
 export const outbound = (headers: Headers.Headers, credential: Option.Option<Injected>, reading: boolean) => {
   const forwarded = without(headers, reading ? notForwarded : [...notForwarded, ...boxCredentials])

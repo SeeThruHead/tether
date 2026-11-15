@@ -25,7 +25,7 @@ import { openNodeJsonlStorage } from "@earendil-works/pi-durable/storage/jsonl/n
 import { CodingTools } from "@earendil-works/pi-durable/tools"
 import { Connection, packagedDaemon, RemoteExecutionEnv } from "@earendil-works/pi-env"
 import { Option } from "effect"
-import type { Answer, Turn } from "../Answer.ts"
+import { type Answer, clip, type Turn } from "../Answer.ts"
 import { mostHops, nextHop, permitted, type Reading, readable, refusal } from "../Web.ts"
 
 export type Box = {
@@ -130,9 +130,6 @@ const textOf = (entry: EntryRecord | undefined): string =>
     .flatMap(partsOf)
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("")
-
-const clip = (text: string): string =>
-  text.length > 4000 ? `${text.substring(0, 4000)}\n… (${text.length - 4000} more characters)` : text
 
 const textOfMessage = (message: Message): string =>
   typeof message.content === "string"

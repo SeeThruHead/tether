@@ -19,16 +19,16 @@ const cannot = (name: BoxName, need: string) =>
 
 const nameOf = (name: BoxName) => SandboxName.make(name)
 
-const missing = 3
+const notFound = /No such file or directory/
 
-export const readOut = (path: string): string => `test -f ${quote(path)} || exit ${missing}; base64 -w0 ${quote(path)}`
+export const readOut = (path: string): string => `base64 -w0 ${quote(path)}`
 
 export const readIn = (
   path: string,
   result: { readonly exitCode: number; readonly stdout: string; readonly stderr: string }
 ): Effect.Effect<Uint8Array | null, ProvisionerError> => {
   const action = `read ${path} out of the box`
-  if (result.exitCode === missing) return Effect.succeed(null)
+  if (result.exitCode !== 0 && notFound.test(result.stderr)) return Effect.succeed(null)
   if (result.exitCode !== 0) return Effect.fail(refused({ action, detail: String.trim(result.stderr) }))
   return Effect.mapError(Effect.fromResult(Base64.decode(String.trim(result.stdout))), (error) =>
     refused({ action, detail: error.message })

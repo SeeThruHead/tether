@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, String } from "effect"
 
 export const ToolCall = Schema.Struct({ name: Schema.String, arguments: Schema.String, failed: Schema.Boolean })
 export type ToolCall = typeof ToolCall.Type
@@ -23,3 +23,8 @@ export const Answer = Schema.Struct({
   cost: Schema.Finite
 })
 export type Answer = typeof Answer.Type
+
+const clipAt = 4000
+
+export const clip = (text: string): string =>
+  text.length > clipAt ? `${String.substring(0, clipAt)(text)}\n… (${text.length - clipAt} more characters)` : text

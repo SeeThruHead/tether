@@ -1,58 +1,17 @@
-import { Array, DateTime, Effect, Option, Order, Predicate, Result, Schema, String } from "effect"
+import { Array, DateTime, Effect, Option, Predicate, Result, Schema, String } from "effect"
 import { Digest } from "effect/crypto"
-import type { Answer, ToolCall, Turn } from "../Answer.ts"
+import { type Answer, clip, type ToolCall, type Turn } from "../Answer.ts"
 
-export const configDirectory = "/home/box/claude"
-
-export const sessionPath = (session: string): string => `${configDirectory}/projects/-work/${session}.jsonl`
-
-const hex = (from: number, to: number) => String.substring(from, to)
-
-const uuidOf = (digest: string): string =>
-  `${hex(0, 8)(digest)}-${hex(8, 12)(digest)}-4${hex(13, 16)(digest)}-8${hex(17, 20)(digest)}-${hex(20, 32)(digest)}`
-
-export const sessionOf = Effect.fn("Claude.sessionOf")(function* (conversation: string) {
-  const digest = yield* Digest.Digest
-  const hashed = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(`tether claude ${conversation}`))
-  return uuidOf(hashed)
-})
+export const ClaudeSession = Schema.String.pipe(Schema.brand("ClaudeSession"))
+export type ClaudeSession = typeof ClaudeSession.Type
 
 export type Run = {
-  readonly session: string
+  readonly session: ClaudeSession
   readonly resume: boolean
   readonly model: string
   readonly instructions: string
   readonly decision: { readonly description: string; readonly schema: Record<string, unknown> } | undefined
 }
-
-const instructionsOf = (run: Run): string =>
-  run.decision === undefined
-    ? run.instructions
-    : `${run.instructions}\n\nWhen you are done, give your decision as the structured output: ${run.decision.description}`
-
-export const argv = (run: Run): ReadonlyArray<string> => [
-  "claude",
-  "-p",
-  "--output-format",
-  "stream-json",
-  "--verbose",
-  ...(run.resume ? ["--resume", run.session] : ["--session-id", run.session]),
-  "--model",
-  run.model,
-  "--append-system-prompt",
-  instructionsOf(run),
-  "--permission-mode",
-  "bypassPermissions",
-  "--setting-sources",
-  "",
-  "--strict-mcp-config",
-  "--disallowed-tools",
-  "WebFetch,WebSearch",
-  ...(run.decision === undefined ? [] : ["--json-schema", JSON.stringify(run.decision.schema)])
-]
-
-const keep = <A, B>(items: ReadonlyArray<A>, pick: (item: A, index: number) => Option.Option<B>): Array<B> =>
-  Array.getSomes(Array.map(items, pick))
 
 const Text = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
 
@@ -104,9 +63,43 @@ const Finished = Schema.Struct({
 const Event = Schema.Union([Assistant, User, Finished])
 export type Event = typeof Event.Type
 
-export const eventOf: (line: string) => Option.Option<Event> = Schema.decodeUnknownOption(Schema.fromJsonString(Event))
+type Placed = { readonly part: Part; readonly at: number; readonly event: Event; readonly index: number }
+
+export class Unfinished extends Schema.TaggedError<Unfinished, { readonly brand: unique symbol }>()("Unfinished", {}) {
+  override get message() {
+    return "Claude Code stopped before it gave a result"
+  }
+}
+
+export class ClaudeFailed extends Schema.TaggedError<ClaudeFailed, { readonly brand: unique symbol }>()(
+  "ClaudeFailed",
+  { subtype: Schema.String, detail: Schema.String }
+) {
+  override get message() {
+    return this.detail
+  }
+}
+
+export const configDirectory = "/home/box/claude"
+
+const hex = (from: number, to: number) => String.substring(from, to)
+
+const uuidOf = (digest: string): ClaudeSession =>
+  ClaudeSession.make(
+    `${hex(0, 8)(digest)}-${hex(8, 12)(digest)}-4${hex(13, 16)(digest)}-8${hex(17, 20)(digest)}-${hex(20, 32)(digest)}`
+  )
+
+const instructionsOf = (run: Run): string =>
+  run.decision === undefined
+    ? run.instructions
+    : `${run.instructions}\n\nWhen you are done, give your decision as the structured output: ${run.decision.description}`
+
+const keep = <A, B>(items: ReadonlyArray<A>, pick: (item: A, index: number) => Option.Option<B>): Array<B> =>
+  Array.getSomes(Array.map(items, pick))
 
 const partOf = Schema.decodeUnknownOption(Part)
+
+const textOfPart = Schema.decodeUnknownOption(Text)
 
 const partsOf = (event: Event): ReadonlyArray<Part> => {
   if (event.type === "result") return []
@@ -114,35 +107,42 @@ const partsOf = (event: Event): ReadonlyArray<Part> => {
   return Predicate.isString(content) ? [{ type: "text", text: content }] : keep(content, (item) => partOf(item))
 }
 
-const clip = (text: string): string =>
-  text.length > 4000 ? `${String.substring(0, 4000)(text)}\n… (${text.length - 4000} more characters)` : text
-
 const textOf = (content: unknown): string => {
   if (Predicate.isString(content)) return content
   if (!Array.isArray(content)) return ""
   return Array.join(
-    keep(content, (item) => Option.map(Schema.decodeUnknownOption(Text)(item), (text) => text.text)),
+    keep(content, (item) => Option.map(textOfPart(item), (text) => text.text)),
     ""
   )
 }
 
-const millisOf = (event: Event, fallback: number): number => {
-  if (event.type === "result" || event.timestamp === undefined) return fallback
-  return Option.match(DateTime.make(event.timestamp), { onNone: () => fallback, onSome: DateTime.toEpochMillis })
+const millisOf = (event: Event, previous: number): number => {
+  if (event.type === "result" || event.timestamp === undefined) return previous
+  return Option.match(DateTime.make(event.timestamp), { onNone: () => previous, onSome: DateTime.toEpochMillis })
 }
 
-type Placed = { readonly part: Part; readonly at: number; readonly event: Event; readonly index: number }
-
-const placed = (events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray<Placed> =>
-  Array.flatMap(events, (event, index) =>
-    Array.map(partsOf(event), (part) => ({ part, at: millisOf(event, startedAt), event, index }))
+const timesOf = (events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray<number> =>
+  Array.drop(
+    Array.scan(events, startedAt, (previous, event) => millisOf(event, previous)),
+    1
   )
+
+const placed = (events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray<Placed> => {
+  const times = timesOf(events, startedAt)
+  return Array.flatMap(events, (event, index) =>
+    Array.map(partsOf(event), (part) => ({ part, at: times[index] ?? startedAt, event, index }))
+  )
+}
 
 const toolUses = (parts: ReadonlyArray<Placed>) =>
   keep(parts, ({ part, at }) => (part.type === "tool_use" ? Option.some({ ...part, at }) : Option.none()))
 
 const toolResults = (parts: ReadonlyArray<Placed>) =>
   keep(parts, ({ part, at }) => (part.type === "tool_result" ? Option.some({ ...part, at }) : Option.none()))
+
+type Calls = ReturnType<typeof toolUses>
+
+type Results = ReturnType<typeof toolResults>
 
 const firstOfMessage = (events: ReadonlyArray<Event>, event: Event, index: number): boolean => {
   if (event.type !== "assistant") return false
@@ -153,17 +153,10 @@ const firstOfMessage = (events: ReadonlyArray<Event>, event: Event, index: numbe
   return Option.contains(first, index)
 }
 
-const modelTurn = (event: Event, startedAt: number): Turn => ({
-  role: "model turn",
-  text: "",
-  tool: "",
-  failed: false,
-  at: millisOf(event, startedAt),
-  ms: 0
-})
+const modelTurn = (at: number): Turn => ({ role: "model turn", text: "", tool: "", failed: false, at, ms: 0 })
 
 const turnOf =
-  (calls: ReturnType<typeof toolUses>, results: ReturnType<typeof toolResults>) =>
+  (calls: Calls, results: Results) =>
   ({ part, at, event }: Placed): ReadonlyArray<Turn> => {
     const role = event.type === "assistant" ? "assistant" : "user"
     if (part.type === "text")
@@ -196,21 +189,18 @@ const turnOf =
     ]
   }
 
-const byTime: Order.Order<Turn> = Order.mapInput(Order.Number, (turn: Turn) => turn.at)
-
 const transcriptOf = (prompt: string, events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray<Turn> => {
   const parts = placed(events, startedAt)
-  const calls = toolUses(parts)
-  const results = toolResults(parts)
+  const times = timesOf(events, startedAt)
+  const turn = turnOf(toolUses(parts), toolResults(parts))
   const said = Array.flatMap(events, (event, index) => [
-    ...(firstOfMessage(events, event, index) ? [modelTurn(event, startedAt)] : []),
+    ...(firstOfMessage(events, event, index) ? [modelTurn(times[index] ?? startedAt)] : []),
     ...Array.flatMap(
       Array.filter(parts, (part) => part.index === index),
-      turnOf(calls, results)
+      turn
     )
   ])
-  const user: Turn = { role: "user", text: clip(prompt), tool: "", failed: false, at: startedAt, ms: 0 }
-  return [user, ...Array.sort(said, byTime)]
+  return [{ role: "user", text: clip(prompt), tool: "", failed: false, at: startedAt, ms: 0 }, ...said]
 }
 
 const toolsOf = (events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray<ToolCall> => {
@@ -228,16 +218,52 @@ const toolsOf = (events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray
 const turnsOf = (events: ReadonlyArray<Event>): number =>
   Array.length(Array.filter(events, (event, index) => firstOfMessage(events, event, index)))
 
+export const sessionPath = (session: ClaudeSession): string => `${configDirectory}/projects/-work/${session}.jsonl`
+
+export const sessionOf = Effect.fn("Claude.sessionOf")(function* (conversation: string) {
+  const digest = yield* Digest.Digest
+  const hashed = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(`tether claude ${conversation}`))
+  return uuidOf(hashed)
+})
+
+export const argv = (run: Run): ReadonlyArray<string> => [
+  "claude",
+  "-p",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  ...(run.resume ? ["--resume", run.session] : ["--session-id", run.session]),
+  "--model",
+  run.model,
+  "--append-system-prompt",
+  instructionsOf(run),
+  "--permission-mode",
+  "bypassPermissions",
+  "--setting-sources",
+  "",
+  "--strict-mcp-config",
+  "--disallowed-tools",
+  "WebFetch,WebSearch",
+  ...(run.decision === undefined ? [] : ["--json-schema", JSON.stringify(run.decision.schema)])
+]
+
+export const eventOf: (line: string) => Option.Option<Event> = Schema.decodeUnknownOption(Schema.fromJsonString(Event))
+
+export const eventsOf = (output: string): ReadonlyArray<Event> =>
+  keep(Array.filter(String.split("\n")(output), String.isNonEmpty), (line) => eventOf(line))
+
 export const answerOf = (
   prompt: string,
   events: ReadonlyArray<Event>,
   startedAt: number
-): Result.Result<Answer, string> => {
+): Result.Result<Answer, Unfinished | ClaudeFailed> => {
   const finished = Array.findLast(events, (event) => event.type === "result")
-  if (Option.isNone(finished) || finished.value.type !== "result")
-    return Result.fail("Claude Code stopped before it gave a result")
+  if (Option.isNone(finished) || finished.value.type !== "result") return Result.fail(new Unfinished())
   const result = finished.value
-  if (result.is_error) return Result.fail(result.result ?? `Claude Code failed: ${result.subtype}`)
+  if (result.is_error)
+    return Result.fail(
+      new ClaudeFailed({ subtype: result.subtype, detail: result.result ?? `Claude Code failed: ${result.subtype}` })
+    )
   const read = result.usage.cache_read_input_tokens ?? 0
   const written = result.usage.cache_creation_input_tokens ?? 0
 
@@ -251,6 +277,3 @@ export const answerOf = (
     cost: result.total_cost_usd
   })
 }
-
-export const eventsOf = (output: string): ReadonlyArray<Event> =>
-  keep(Array.filter(String.split("\n")(output), String.isNonEmpty), (line) => eventOf(line))
