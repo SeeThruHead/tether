@@ -2,7 +2,7 @@
 id: tet-qdgp
 status: open
 deps: []
-links: []
+links: [tet-kt2k]
 created: 2026-11-15T06:34:43Z
 type: epic
 priority: 1

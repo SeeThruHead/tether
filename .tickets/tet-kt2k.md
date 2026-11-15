@@ -2,7 +2,7 @@
 id: tet-kt2k
 status: open
 deps: []
-links: []
+links: [tet-qdgp]
 created: 2026-10-31T17:06:40Z
 type: feature
 priority: 2
