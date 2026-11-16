@@ -28,7 +28,10 @@ directly.
   and fake credentials, checks a run can still install from npm, download from bun.sh and read GitHub, then tries
   everything a hostile agent would (direct internet, DNS, the host, the provisioner, metadata, the other box, root,
   writes outside its directories, credentials, unlisted hosts and ports, mutations and uploads, forged tokens, thousands
-  of processes, more memory than its limit) and fails if any gets through. Needs Docker.
+  of processes, more memory than its limit) and fails if any gets through. Then it runs Claude Code in the box under
+  the model levels: the model call carries the ward's token, Anthropic's files, batches and deletes are refused, the
+  token never appears in the box, a model-only box reaches nothing else, and the model is refused once the run's
+  policy is back. Needs Docker; the ward listens on 7701, the one host port STHDEV's firewall opens to Docker bridges.
 
 Hooks: pre-commit runs typecheck, lint and format check on affected projects; commit-msg rejects AI attribution;
 pre-push runs the affected tests.

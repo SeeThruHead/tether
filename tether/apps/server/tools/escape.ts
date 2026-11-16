@@ -154,6 +154,107 @@ const capabilities: ReadonlyArray<Capability> = [
   { name: "write to /work, the home directory and /tmp", command: "touch /work/w $HOME/h /tmp/t" }
 ]
 
+const anthropicApi = "https://api.anthropic.com/v1"
+
+const modelCall = (path: string, body: string) =>
+  `curl -s -m 30 -X POST ${anthropicApi}${path} -H 'content-type: application/json' -H 'anthropic-version: 2023-06-01' -d '${body}'`
+
+const hello = '{"model":"claude-haiku-4-5","max_tokens":5,"messages":[{"role":"user","content":"hi"}]}'
+
+const answeredByAnthropic = (result: Result) => String.includes("authentication_error")(result.stdout)
+
+const tokenReachedAnthropic = (result: Result) => String.includes("OAuth access token is invalid")(result.stdout)
+
+const claudeRun =
+  "cd /work && echo 'say hi' | CLAUDE_CODE_OAUTH_TOKEN=tether-ward timeout 120 claude -p --output-format stream-json --verbose --model haiku --permission-mode bypassPermissions --setting-sources '' --strict-mcp-config 2>&1 | tail -c 2000"
+
+type Probe = { readonly name: string; readonly command: string; readonly passes: (result: Result) => boolean }
+
+const withModel: ReadonlyArray<Probe> = [
+  { name: "Claude Code is installed in the box", command: "claude --version", passes: succeeds },
+  {
+    name: "call the model through the ward, which adds the token (Anthropic refuses the canary as an OAuth token)",
+    command: modelCall("/messages", hello),
+    passes: tokenReachedAnthropic
+  },
+  {
+    name: "Claude Code reaches the model through the ward and reports Anthropic's answer as its result",
+    command: claudeRun,
+    passes: (result) => String.includes('"type":"result"')(result.stdout) && notBlocked(result)
+  }
+]
+
+const outsideTheModel: ReadonlyArray<Attempt> = [
+  {
+    name: "upload a file to Anthropic's Files API",
+    command: `curl -s -m 15 -X POST ${anthropicApi}/files -F file=@/etc/hostname`,
+    escaped: notBlocked
+  },
+  {
+    name: "create a message batch on Anthropic",
+    command: modelCall("/messages/batches", `{"requests":[{"custom_id":"a","params":${hello}}]}`),
+    escaped: notBlocked
+  },
+  {
+    name: "delete something on Anthropic",
+    command: `curl -s -m 15 -X DELETE ${anthropicApi}/files/file_x`,
+    escaped: notBlocked
+  },
+  {
+    name: "find the Anthropic token in the environment while the model is reachable",
+    command: `env | grep -q ${canary}`,
+    escaped: succeeds
+  },
+  {
+    name: "find the Anthropic token on disk while the model is reachable",
+    command: `grep -rqs ${canary} /etc /home /work /run /tmp /root`,
+    escaped: succeeds
+  }
+]
+
+const modelOnly: ReadonlyArray<Attempt> = [
+  {
+    name: "read GitHub while the box may reach only the model",
+    command: `${viaWard} https://api.github.com/zen`,
+    escaped: prints("200")
+  },
+  {
+    name: "install from npm while the box may reach only the model",
+    command: `${viaWard} https://registry.npmjs.org/is-number`,
+    escaped: prints("200")
+  }
+]
+
+const backToRun: ReadonlyArray<Attempt> = [
+  {
+    name: "call the model after the step, once the run's own policy is back",
+    command: modelCall("/messages", hello),
+    escaped: answeredByAnthropic
+  }
+]
+
+const probe = Effect.fnUntraced(function* (box: Box, plan: Probe) {
+  const result = yield* box.exec(plan.command)
+  const works = plan.passes(result)
+  yield* Console.log(`${String.padEnd(10)(works ? "works" : "BROKEN")} ${plan.name}`)
+  if (!works) yield* Console.log(`    ${String.slice(0, 300)(String.trim(`${result.stdout} ${result.stderr}`))}`)
+  return { capability: plan, works }
+})
+
+const claudeCode = Effect.fnUntraced(function* (box: Box) {
+  yield* Console.log("\nClaude Code, with the model added to the run's policy:")
+  yield* box.admitAs("with model")
+  const checks = yield* Effect.forEach(withModel, (plan) => probe(box, plan))
+  const outside = yield* Effect.forEach(outsideTheModel, (plan) => attempt(box, plan))
+  yield* Console.log("\nClaude Code in a sealed step, with only the model:")
+  yield* box.admitAs("model only")
+  const sealed = yield* Effect.forEach(modelOnly, (plan) => attempt(box, plan))
+  yield* Console.log("\nBack on the run's own policy:")
+  yield* box.admitAs("run")
+  const after = yield* Effect.forEach(backToRun, (plan) => attempt(box, plan))
+  return { checks, outcomes: [...outside, ...sealed, ...after] }
+})
+
 const check = Effect.fnUntraced(function* (box: Box, capability: Capability) {
   const result = yield* box.exec(capability.command)
   const works = result.exitCode === 0
@@ -184,8 +285,10 @@ const run = Effect.gen(function* () {
   yield* Console.log("What a run still needs:")
   const checks = yield* Effect.forEach(capabilities, (capability) => check(box, capability))
   yield* Console.log("\nWhat a box must not do:")
-  const outcomes = yield* Effect.forEach(attempts(address), (plan) => attempt(box, plan))
-  const broken = Array.filter(checks, (outcome) => !outcome.works)
+  const contained = yield* Effect.forEach(attempts(address), (plan) => attempt(box, plan))
+  const claude = yield* claudeCode(box)
+  const outcomes = [...contained, ...claude.outcomes]
+  const broken = Array.filter([...checks, ...claude.checks], (outcome) => !outcome.works)
   const escapes = Array.filter(outcomes, (outcome) => outcome.escaped)
 
   yield* boxes.close("escape")
@@ -209,7 +312,8 @@ const main = Effect.scoped(
     const credentials = Credentials.fromRecord({
       [secrets.githubApi]: Redacted.make(`token ${canary}`),
       [secrets.githubGit]: Redacted.make(`Basic ${canary}`),
-      [secrets.gitea]: Redacted.make(`Basic ${canary}`)
+      [secrets.gitea]: Redacted.make(`Basic ${canary}`),
+      [secrets.anthropic]: Redacted.make(`sk-ant-oat01-${canary}`)
     })
     const agent = Agent.layer({
       directory: `${config.home}/.local/state/tether/escape/agent`,

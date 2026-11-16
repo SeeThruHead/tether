@@ -114,9 +114,18 @@ route to the collector, and the events carry everything the spans need.
 
 ### Escape tests
 
-`escape-e2e` gains a Claude Code box: it checks the box holds only the placeholder, the model call works with the
-injected credential, a box's own `x-api-key` and `Authorization` never go out on a write, the files and batches APIs
-are refused, and under the model-only level everything else is refused, including GitHub and the package hosts.
+`escape-e2e` runs Claude Code in the same box after the run's own attempts, with a canary token as the `anthropic`
+credential. Admitted with the model, the box has Claude Code, a model call reaches Anthropic carrying the token the
+ward added (Anthropic refuses the canary as an OAuth token, which it can only see if the ward sent it), and `claude -p`
+reports that refusal as its result instead of hanging. The files and batches APIs and deletes are refused, and the
+canary is in neither the box's environment nor its disk. Admitted with the model only, GitHub and npm are refused.
+Back on the run's own policy, the model is refused again. A box's own `x-api-key`, `Authorization` and `Cookie` on a
+write are covered by the ward's tests rather than here: with a canary token Anthropic refuses either way, so the
+answer cannot tell the two apart.
+
+Running it showed that Claude Code also reads `/api/claude_code/settings` and `/api/claude_code/policy_limits` at
+start, even with nonessential traffic off. `modelPolicy` allows reads on `api.anthropic.com`, so those pass; they carry
+no data out.
 
 ## How it fits the existing steps
 

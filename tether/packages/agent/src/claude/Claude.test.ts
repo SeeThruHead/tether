@@ -137,6 +137,16 @@ describe("Claude Code", () => {
     })
   )
 
+  it.effect("fails with Anthropic's refusal when the ward's token is refused, recorded behind a real ward", () =>
+    Effect.gen(function* () {
+      const auth = yield* fixture("auth")
+      const failed = messageOf(answerOf("say hi", eventsOf(auth), startedAt))
+
+      expect(failed).toEqual(Result.succeed("Failed to authenticate. API Error: 401 OAuth access token is invalid."))
+      expect(Option.isNone(outOfTokens(Result.getOrThrow(failed)))).toBe(true)
+    })
+  )
+
   it.effect("fails when the stream stopped before a result, and skips lines that are not its events", () =>
     Effect.gen(function* () {
       const tools = yield* fixture("tools")
