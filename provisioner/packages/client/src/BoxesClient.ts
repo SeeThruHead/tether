@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect"
+import { Context, Duration, Effect, Layer, Predicate, Schedule, String } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import {
@@ -14,11 +14,33 @@ import * as Bridge from "./Bridge.ts"
 
 type Call<A> = Effect.Effect<A, ProvisionerError>
 
+const causeOf = (cause: unknown): string => {
+  if (!Predicate.hasProperty(cause, "message")) return ""
+  if (!Predicate.isString(cause.message)) return ""
+  return String.isEmpty(cause.message) ? "" : `: ${cause.message}`
+}
+
+const detailOf = (error: RpcClientError.RpcClientError): string =>
+  error.reason._tag === "HttpError" ? `HttpError ${error.reason.kind}${causeOf(error.reason.cause)}` : error.message
+
 const unreachable = (error: RpcClientError.RpcClientError) =>
-  new ProvisionerError({ action: "reach the provisioner", detail: error.message })
+  new ProvisionerError({ action: "reach the provisioner", detail: detailOf(error) })
 
 const reached = <A>(effect: Effect.Effect<A, ProvisionerError | RpcClientError.RpcClientError>): Call<A> =>
   Effect.catchTag(effect, "RpcClientError", (error) => Effect.fail(unreachable(error)))
+
+const notAnswering = (error: ProvisionerError | RpcClientError.RpcClientError): boolean =>
+  error._tag === "RpcClientError" && error.reason._tag === "HttpError" && error.reason.kind === "TransportError"
+
+const whileRestarting =
+  (patience: Duration.Duration) =>
+  <A>(effect: Effect.Effect<A, ProvisionerError | RpcClientError.RpcClientError>): Call<A> =>
+    reached(
+      Effect.retry(effect, {
+        schedule: Schedule.spaced(Duration.seconds(2)).pipe(Schedule.upTo({ duration: patience })),
+        while: notAnswering
+      })
+    )
 
 export class BoxesClient extends Context.Service<
   BoxesClient,
@@ -36,31 +58,41 @@ export class BoxesClient extends Context.Service<
     attach(name: BoxName, command: ReadonlyArray<string>): Call<ReadonlyArray<string>>
   }
 >()("tether/provisioner-client/BoxesClient") {
-  static readonly fromClient = (client: RpcClient.FromGroup<typeof Boxes, RpcClientError.RpcClientError>) =>
-    BoxesClient.of({
-      claim: (request) => reached(client.claim(request)),
-      find: (name) => reached(client.find({ name })),
+  static readonly fromClient = (
+    client: RpcClient.FromGroup<typeof Boxes, RpcClientError.RpcClientError>,
+    patience: Duration.Duration = Duration.zero
+  ) => {
+    const again = whileRestarting(patience)
+    return BoxesClient.of({
+      claim: (request) => again(client.claim(request)),
+      find: (name) => again(client.find({ name })),
       exec: (name, command) => reached(client.exec({ name, command })),
-      upload: (name, path, content, executable) => reached(client.upload({ name, path, content, executable })),
-      download: (name, path) => reached(client.download({ name, path })),
-      resume: (name) => reached(client.resume({ name })),
-      seal: (name) => reached(client.seal({ name })),
-      unseal: (name) => reached(client.unseal({ name })),
+      upload: (name, path, content, executable) => again(client.upload({ name, path, content, executable })),
+      download: (name, path) => again(client.download({ name, path })),
+      resume: (name) => again(client.resume({ name })),
+      seal: (name) => again(client.seal({ name })),
+      unseal: (name) => again(client.unseal({ name })),
       rename: (from, to) => reached(client.rename({ from, to })),
-      release: (name) => reached(client.release({ name })),
-      attach: (name, command) => reached(client.attach({ name, command }))
+      release: (name) => again(client.release({ name })),
+      attach: (name, command) => again(client.attach({ name, command }))
     })
+  }
 
-  static readonly remote = (client: RpcClient.FromGroup<typeof Boxes, RpcClientError.RpcClientError>, url: string) =>
+  static readonly remote = (
+    client: RpcClient.FromGroup<typeof Boxes, RpcClientError.RpcClientError>,
+    url: string,
+    patience: Duration.Duration = Duration.zero
+  ) =>
     BoxesClient.of({
-      ...BoxesClient.fromClient(client),
-      attach: (name, command) => Effect.as(reached(client.attach({ name, command })), Bridge.argv(url, name, command))
+      ...BoxesClient.fromClient(client, patience),
+      attach: (name, command) =>
+        Effect.as(whileRestarting(patience)(client.attach({ name, command })), Bridge.argv(url, name, command))
     })
 
-  static readonly layer = (url: string) =>
+  static readonly layer = (url: string, patience: Duration.Duration = Duration.seconds(90)) =>
     Layer.effect(
       BoxesClient,
-      Effect.map(RpcClient.make(Boxes), (client) => BoxesClient.remote(client, url))
+      Effect.map(RpcClient.make(Boxes), (client) => BoxesClient.remote(client, url, patience))
     ).pipe(
       Layer.provide(RpcClient.layerProtocolHttp({ url })),
       Layer.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer])

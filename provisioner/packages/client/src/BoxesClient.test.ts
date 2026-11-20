@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Ref } from "effect"
+import { Clock, Duration, Effect, Layer, Ref } from "effect"
 import { RpcTest } from "effect/rpc"
 import { BoxName, Boxes, ProvisionerError } from "./Boxes.ts"
 import { BoxesClient } from "./BoxesClient.ts"
@@ -135,12 +135,30 @@ describe("BoxesClient", () => {
     Effect.gen(function* () {
       const failed = yield* Effect.flip(
         Effect.flatMap(Effect.service(BoxesClient), (boxes) => boxes.find(box)).pipe(
-          Effect.provide(BoxesClient.layer("http://127.0.0.1:9/rpc"))
+          Effect.provide(BoxesClient.layer("http://127.0.0.1:9/rpc", Duration.zero))
         )
       )
 
-      expect(failed.message).toContain("could not reach the provisioner")
+      expect(failed.message).toMatch(/^could not reach the provisioner: HttpError TransportError: \S/)
       expect(Layer.isLayer(BoxesClient.layer("http://x"))).toBe(true)
+    })
+  )
+
+  it.live("keeps trying a call that is safe to repeat while the provisioner restarts, but never an exec", () =>
+    Effect.gen(function* () {
+      const layer = BoxesClient.layer("http://127.0.0.1:9/rpc", Duration.seconds(3))
+      const started = yield* Clock.currentTimeMillis
+      yield* Effect.flip(
+        Effect.flatMap(Effect.service(BoxesClient), (boxes) => boxes.find(box)).pipe(Effect.provide(layer))
+      )
+      const found = yield* Clock.currentTimeMillis
+      yield* Effect.flip(
+        Effect.flatMap(Effect.service(BoxesClient), (boxes) => boxes.exec(box, "true")).pipe(Effect.provide(layer))
+      )
+      const executed = yield* Clock.currentTimeMillis
+
+      expect(found - started).toBeGreaterThanOrEqual(2000)
+      expect(executed - found).toBeLessThan(1000)
     })
   )
 })
