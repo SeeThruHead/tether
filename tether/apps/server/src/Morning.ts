@@ -49,11 +49,19 @@ export const firstLine = (text: string) => {
   )(Option.match(reason, { onNone: () => headline, onSome: (line) => `${headline}: ${line}` }))
 }
 
+const scheme = /^[a-z]+:\/\//
+
+const repoOf = (target: { readonly owner?: string; readonly repo?: string }): string => {
+  if (target.owner !== undefined) return ` ${target.owner}/${target.repo ?? ""}`
+  if (target.repo === undefined) return ""
+  return ` ${String.replace(/\.git$/, "")(String.replace(scheme, "")(target.repo))}`
+}
+
 export const targetOf = (run: RunRow): string =>
   Option.match(Schema.decodeOption(Target)(run.input), {
     onNone: () => "",
     onSome: (target) => {
-      const repo = target.owner === undefined ? "" : ` ${target.owner}/${target.repo ?? ""}`
+      const repo = repoOf(target)
       const pull = target.number === undefined ? "" : `#${target.number}`
       const commit = target.sha === undefined ? "" : `@${String.substring(0, 7)(target.sha)}`
       return `${repo}${pull}${commit}`

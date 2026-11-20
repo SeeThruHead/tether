@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Layer, Option, Ref } from "effect"
 import { Chat } from "./chat/Chat.ts"
 import { TimeZone } from "./Cron.ts"
-import { forRooms, sendSummary, summarize } from "./Morning.ts"
+import { forRooms, sendSummary, summarize, targetOf } from "./Morning.ts"
 import { type RoomMessage, RoomChannel, Rooms } from "./Rooms.ts"
 import type { RunRow } from "./RunsRepo.ts"
 import { runsRepo } from "./testing.fixtures.ts"
@@ -126,6 +126,14 @@ const quietChat = Layer.succeed(
     slackSocketUrl: Effect.die("no Slack")
   })
 )
+
+describe("targetOf", () => {
+  it("names a repo given as a clone URL, as inspect runs record it", () => {
+    expect(targetOf(row({ input: '{"repo":"https://gitea.sthloc.vip/sth/shop.git"}' }))).toBe(
+      " gitea.sthloc.vip/sth/shop"
+    )
+  })
+})
 
 describe("sendSummary", () => {
   it.live("posts the summary to the rooms too, with plain links and one key per day", () =>
