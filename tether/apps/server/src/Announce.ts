@@ -1,15 +1,17 @@
-import { DateTime, Duration, Effect, Layer, Schedule } from "effect"
+import { Array, DateTime, Duration, Effect, Layer, Option, Schedule } from "effect"
 import { firstLine, targetOf } from "./Morning.ts"
-import { type RoomChannel, RoomMessageKey, Rooms } from "./Rooms.ts"
-import { type FailedRun, RunsRepo } from "./RunsRepo.ts"
+import { type RoomAgent, type RoomChannel, RoomMessageKey, Rooms, type RoomsError } from "./Rooms.ts"
+import { AnnouncedTo, type FailedRun, RunsRepo } from "./RunsRepo.ts"
 
 export type AnnounceOptions = {
   readonly channel: RoomChannel
-  readonly mention: string
+  readonly mention: RoomAgent
   readonly console: string
-  readonly every: Duration.Input
-  readonly lookBack: Duration.Input
+  readonly every: Duration.Duration
+  readonly lookBack: Duration.Duration
 }
+
+const longestWait = Duration.minutes(10)
 
 export const failureText = (run: FailedRun, options: Pick<AnnounceOptions, "mention" | "console">): string => {
   const step = run.failed_step === null ? "" : `, step ${run.failed_step}`
@@ -17,29 +19,38 @@ export const failureText = (run: FailedRun, options: Pick<AnnounceOptions, "ment
   return `@${options.mention} tether run failed: ${run.workflow}${targetOf(run)}${step}: ${why} ${options.console}/console/runs/${run.id}`
 }
 
-const markOf = (channel: RoomChannel) => `#${channel}`
+const markOf = (channel: RoomChannel) => AnnouncedTo.make(`#${channel}`)
 
-export const announceFailures = Effect.fn("Announce.failures")(function* (options: AnnounceOptions, from: Date) {
+const announceOne = Effect.fnUntraced(function* (options: AnnounceOptions, run: FailedRun) {
   const repo = yield* RunsRepo
   const rooms = yield* Rooms
   const mark = markOf(options.channel)
-  const failed = yield* repo.unannounced(mark, from)
-  yield* Effect.forEach(
-    failed,
-    (run) =>
-      rooms
-        .post({
-          channel: options.channel,
-          text: failureText(run, options),
-          key: RoomMessageKey.make(`tether:failed:${run.id}`)
-        })
-        .pipe(
-          Effect.andThen(repo.eventOnce(run.id, "announced", mark)),
-          Effect.catch((error) => Effect.logWarning(`could not announce failed run ${run.id}: ${error.message}`))
-        ),
-    { discard: true }
+  const posted = yield* Effect.result(
+    rooms.post({
+      channel: options.channel,
+      text: failureText(run, options),
+      key: RoomMessageKey.make(`tether:failed:${run.id}`)
+    })
   )
+  if (posted._tag === "Success") {
+    yield* repo.eventOnce(run.id, "announced", mark)
+    return Option.none<RoomsError>()
+  }
+  const error = posted.failure
+  yield* Effect.logWarning(`could not announce failed run ${run.id}: ${error.message}`)
+  if (error.retryable) return Option.some(error)
+  yield* repo.eventOnce(run.id, "announce refused", `${mark}: ${error.detail}`)
+  return Option.none<RoomsError>()
 })
+
+export const announceFailures = Effect.fn("Announce.failures")(function* (options: AnnounceOptions, from: Date) {
+  const failed = yield* (yield* RunsRepo).unannounced(markOf(options.channel), from)
+  const transient = yield* Effect.forEach(failed, (run) => announceOne(options, run))
+  const first = Array.head(Array.getSomes(transient))
+  if (Option.isSome(first)) return yield* first.value
+})
+
+const backoff = (every: Duration.Duration) => Schedule.min([Schedule.exponential(every), Schedule.spaced(longestWait)])
 
 export const FailedRunAnnouncer = (options: AnnounceOptions) =>
   Layer.effectDiscard(
@@ -48,7 +59,11 @@ export const FailedRunAnnouncer = (options: AnnounceOptions) =>
       const from = DateTime.toDateUtc(DateTime.subtractDuration(now, options.lookBack))
       yield* Effect.forkScoped(
         announceFailures(options, from).pipe(
-          Effect.catch((error) => Effect.logWarning(`could not list failed runs to announce: ${error.message}`)),
+          Effect.retry({
+            schedule: backoff(options.every),
+            while: (error) => error._tag === "RoomsError"
+          }),
+          Effect.catch((error) => Effect.logWarning(`could not announce failed runs: ${error.message}`)),
           Effect.repeat(Schedule.spaced(options.every))
         )
       )

@@ -135,6 +135,10 @@ const sendEverywhere = Effect.fnUntraced(function* (options: SummaryOptions, kin
     onSome: (channel) => rooms.post({ channel, text: forRooms(text), key: keyFor(kind, now) })
   })
   const [chatPost, roomsPost] = yield* Effect.all([Effect.result(toChat), Effect.result(toRooms)])
+  if (chatPost._tag === "Failure")
+    yield* Effect.logWarning(`the ${kind} did not reach chat: ${chatPost.failure.message}`)
+  if (roomsPost._tag === "Failure")
+    yield* Effect.logWarning(`the ${kind} did not reach the rooms: ${roomsPost.failure.message}`)
   if (chatPost._tag === "Failure") return yield* chatPost.failure
   if (roomsPost._tag === "Failure") return yield* roomsPost.failure
 })

@@ -7,11 +7,23 @@ export const RoomChannel = Schema.String.pipe(
 )
 export type RoomChannel = typeof RoomChannel.Type
 
+export const RoomAgent = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[A-Za-z0-9._-]+$/)),
+  Schema.brand("RoomAgent")
+)
+export type RoomAgent = typeof RoomAgent.Type
+
 export const RoomMessageKey = Schema.String.pipe(Schema.brand("RoomMessageKey"))
 export type RoomMessageKey = typeof RoomMessageKey.Type
 
+export const RoomsToken = Schema.String.pipe(Schema.brand("RoomsToken"))
+export type RoomsToken = typeof RoomsToken.Type
+
 export class RoomsError extends Schema.TaggedError<RoomsError, { readonly brand: unique symbol }>()("RoomsError", {
-  detail: Schema.String
+  detail: Schema.String,
+  status: Schema.NullOr(Schema.Finite),
+  retryable: Schema.Boolean,
+  cause: Schema.optionalKey(Schema.Defect())
 }) {
   override get message() {
     return `the agent rooms did not take the message: ${this.detail}`
@@ -20,19 +32,29 @@ export class RoomsError extends Schema.TaggedError<RoomsError, { readonly brand:
 
 export type RoomMessage = { readonly channel: RoomChannel; readonly text: string; readonly key: RoomMessageKey }
 
-export type RoomsConfig = { readonly url: string; readonly token: Redacted.Redacted }
+export type RoomsConfig = { readonly url: string; readonly token: Redacted.Redacted<RoomsToken> }
 
 const Refusal = Schema.Struct({ message: Schema.String })
 
 const timeout = Duration.seconds(20)
 
-const refusal = (detail: string) => new RoomsError({ detail })
+const retryableStatus = (status: number) => status >= 500 || status === 429
 
-const reasonOf = (status: number, body: unknown): string =>
-  Option.match(Schema.decodeUnknownOption(Refusal)(body), {
-    onNone: () => `answered ${status}`,
-    onSome: (refused) => refused.message
+const unreachable = (cause: { readonly message: string }) =>
+  new RoomsError({ detail: cause.message, status: null, retryable: true, cause })
+
+const refused = (status: number, body: unknown) =>
+  new RoomsError({
+    detail: Option.match(Schema.decodeUnknownOption(Refusal)(body), {
+      onNone: () => `answered ${status}`,
+      onSome: (refusal) => refusal.message
+    }),
+    status,
+    retryable: retryableStatus(status)
   })
+
+export const roomsTokenOf = (secret: Redacted.Redacted): Redacted.Redacted<RoomsToken> =>
+  Redacted.make(RoomsToken.make(Redacted.value(secret)))
 
 export class Rooms extends Context.Service<Rooms, { post(message: RoomMessage): Effect.Effect<void, RoomsError> }>()(
   "tether/server/Rooms"
@@ -57,9 +79,9 @@ export class Rooms extends Context.Service<Rooms, { post(message: RoomMessage): 
               )
             ),
             Effect.timeout(timeout),
-            Effect.mapError((error) => refusal(error.message))
+            Effect.mapError(unreachable)
           )
-          if (answer.status >= 300) return yield* refusal(reasonOf(answer.status, answer.body))
+          if (answer.status >= 300) return yield* refused(answer.status, answer.body)
         })
 
         return Rooms.of({ post })

@@ -3,13 +3,13 @@ import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Duration, Effect, Layer, Random, Ref } from "effect"
 import { type AnnounceOptions, announceFailures } from "./Announce.ts"
-import { type RoomMessage, RoomChannel, Rooms, RoomsError } from "./Rooms.ts"
+import { RoomAgent, type RoomMessage, RoomChannel, Rooms, RoomsError } from "./Rooms.ts"
 import { RunsRepo } from "./RunsRepo.ts"
 import { runsRepo } from "./testing.fixtures.ts"
 
 const options: AnnounceOptions = {
   channel: RoomChannel.make("homelab"),
-  mention: "chief-of-staff",
+  mention: RoomAgent.make("chief-of-staff"),
   console: "https://tether.example",
   every: Duration.seconds(30),
   lookBack: Duration.minutes(15)
@@ -19,6 +19,8 @@ const database = runsRepo.pipe(Layer.provide([BunServices.layer, BunCrypto.layer
 
 const recording = (posts: Ref.Ref<ReadonlyArray<RoomMessage>>) =>
   Layer.succeed(Rooms, Rooms.of({ post: (message) => Ref.update(posts, (all) => [...all, message]) }))
+
+const failing = (error: RoomsError) => Layer.succeed(Rooms, Rooms.of({ post: () => Effect.fail(error) }))
 
 const failedRun = Effect.fnUntraced(function* (error: string) {
   const repo = yield* RunsRepo
@@ -71,21 +73,41 @@ describe("announceFailures", () => {
       }).pipe(Effect.provide(database))
   )
 
-  it.live("tries again on the next pass when the rooms did not take the post", () =>
+  it.live("fails the pass when the rooms are down, so it backs off, and posts the run once they are back", () =>
     Effect.gen(function* () {
       const posts = yield* Ref.make<ReadonlyArray<RoomMessage>>([])
       const id = yield* failedRun("box went away")
       const from = yield* recently
-      const refusing = Layer.succeed(
-        Rooms,
-        Rooms.of({ post: () => Effect.fail(new RoomsError({ detail: "router is down" })) })
+      const down = failing(new RoomsError({ detail: "answered 503", status: 503, retryable: true }))
+
+      const failed = yield* Effect.flip(announceFailures(options, from).pipe(Effect.provide(down)))
+      yield* announceFailures(options, from).pipe(Effect.provide(recording(posts)))
+      const mine = (yield* Ref.get(posts)).filter((post) => post.key === `tether:failed:${id}`)
+
+      expect(failed._tag === "RoomsError" && failed.retryable).toBe(true)
+      expect(mine).toHaveLength(1)
+    }).pipe(Effect.provide(database))
+  )
+
+  it.live("records a refusal that cannot succeed on the run and does not try that run again", () =>
+    Effect.gen(function* () {
+      const posts = yield* Ref.make<ReadonlyArray<RoomMessage>>([])
+      const id = yield* failedRun("box went away")
+      const from = yield* recently
+      const refusing = failing(
+        new RoomsError({ detail: "There is no channel #homelab.", status: 422, retryable: false })
       )
 
       yield* announceFailures(options, from).pipe(Effect.provide(refusing))
       yield* announceFailures(options, from).pipe(Effect.provide(recording(posts)))
       const mine = (yield* Ref.get(posts)).filter((post) => post.key === `tether:failed:${id}`)
+      const found = yield* (yield* RunsRepo).find(id)
+      const events = found._tag === "Some" ? found.value.events : []
 
-      expect(mine).toHaveLength(1)
+      expect(mine).toEqual([])
+      expect(events.filter((event) => event.kind === "announce refused").map((event) => event.detail)).toEqual([
+        "#homelab: There is no channel #homelab."
+      ])
     }).pipe(Effect.provide(database))
   )
 })

@@ -35,6 +35,9 @@ export type RunRow = typeof RunRow.Type
 export const FailedRun = Schema.Struct({ ...RunRow.fields, failed_step: Schema.NullOr(Schema.String) })
 export type FailedRun = typeof FailedRun.Type
 
+export const AnnouncedTo = Schema.String.pipe(Schema.brand("AnnouncedTo"))
+export type AnnouncedTo = typeof AnnouncedTo.Type
+
 export const StepRow = Schema.Struct({
   name: Schema.String,
   ms: Schema.Finite,
@@ -137,7 +140,7 @@ export class RunsRepo extends Context.Service<
     search(query: string, limit: number): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
     unfinished(workflow: string): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
     since(from: Date): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
-    unannounced(to: string, from: Date): Effect.Effect<ReadonlyArray<FailedRun>, RunsRepoError>
+    unannounced(to: AnnouncedTo, from: Date): Effect.Effect<ReadonlyArray<FailedRun>, RunsRepoError>
     find(id: string): Effect.Effect<
       Option.Option<{
         readonly run: RunRow
@@ -392,7 +395,9 @@ export class RunsRepo extends Context.Service<
                   order by s.started_at desc limit 1) as failed_step
                from tether_runs r
                where r.status = 'failed' and r.ended_at >= $1
-                 and not exists (select 1 from tether_events e where e.run_id = r.id and e.kind = 'announced' and e.detail = $2)
+                 and not exists (select 1 from tether_events e where e.run_id = r.id
+                   and ((e.kind = 'announced' and e.detail = $2)
+                     or (e.kind = 'announce refused' and starts_with(e.detail, $2 || ': '))))
                order by r.ended_at`,
               [from, to]
             )

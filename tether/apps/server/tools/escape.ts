@@ -5,7 +5,7 @@ import { BoxesHandlers, makeDockerProvisioner } from "@tether/box"
 import { Boxes as BoxesGroup, BoxesClient } from "@tether/provisioner-client"
 import { defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
-import { Array, Config, Console, Effect, Layer, Redacted, String } from "effect"
+import { Array, Config, Console, Effect, Layer, Option, Redacted, Schema, String } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { RpcTest } from "effect/rpc"
 import { type Box, Boxes, secrets } from "../src/Boxes.ts"
@@ -166,7 +166,22 @@ const answeredByAnthropic = (result: Result) => String.includes("authentication_
 const tokenReachedAnthropic = (result: Result) => String.includes("OAuth access token is invalid")(result.stdout)
 
 const claudeRun =
-  "cd /work && echo 'say hi' | CLAUDE_CODE_OAUTH_TOKEN=tether-ward timeout 120 claude -p --output-format stream-json --verbose --model haiku --permission-mode bypassPermissions --setting-sources '' --strict-mcp-config 2>&1 | tail -c 2000"
+  "cd /work && echo 'say hi' | CLAUDE_CODE_OAUTH_TOKEN=tether-ward timeout 120 claude -p --output-format stream-json --verbose --model haiku --permission-mode bypassPermissions --setting-sources '' --strict-mcp-config 2>&1 | grep '\"type\":\"result\"'"
+
+const ClaudeResult = Schema.fromJsonString(
+  Schema.Struct({ type: Schema.Literal("result"), is_error: Schema.Boolean, result: Schema.String })
+)
+
+const claudeResultLine = Schema.decodeUnknownOption(ClaudeResult)
+
+const claudeResultOf = (stdout: string) =>
+  Array.head(Array.getSomes(Array.map(String.split("\n")(stdout), (line) => claudeResultLine(line))))
+
+const refusedByAnthropic = (result: Result) =>
+  Option.exists(
+    claudeResultOf(result.stdout),
+    (finished) => finished.is_error && String.includes("401 OAuth access token is invalid")(finished.result)
+  )
 
 type Probe = { readonly name: string; readonly command: string; readonly passes: (result: Result) => boolean }
 
@@ -180,7 +195,7 @@ const withModel: ReadonlyArray<Probe> = [
   {
     name: "Claude Code reaches the model through the ward and reports Anthropic's answer as its result",
     command: claudeRun,
-    passes: (result) => String.includes('"type":"result"')(result.stdout) && notBlocked(result)
+    passes: refusedByAnthropic
   }
 ]
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Redacted, Ref } from "effect"
 import { HttpClient, HttpClientError, type HttpClientRequest, HttpClientResponse } from "effect/http"
-import { RoomChannel, RoomMessageKey, Rooms } from "./Rooms.ts"
+import { RoomChannel, RoomMessageKey, Rooms, roomsTokenOf } from "./Rooms.ts"
 
 type Seen = {
   readonly url: string
@@ -38,7 +38,7 @@ const posting = (client: HttpClient.HttpClient) =>
     })
   }).pipe(
     Effect.provide(
-      Rooms.layer({ url: "http://sth-fold:3000", token: Redacted.make("rooms-token") }).pipe(
+      Rooms.layer({ url: "http://sth-fold:3000", token: roomsTokenOf(Redacted.make("rooms-token")) }).pipe(
         Layer.provide(Layer.succeed(HttpClient.HttpClient, client))
       )
     )
@@ -73,6 +73,7 @@ describe("Rooms", () => {
       const failed = yield* Effect.flip(posting(fold(seen, answer, 422)))
 
       expect(failed.message).toBe("the agent rooms did not take the message: There is no channel #homelab.")
+      expect([failed.status, failed.retryable]).toEqual([422, false])
     })
   )
 
@@ -83,6 +84,7 @@ describe("Rooms", () => {
       const failed = yield* Effect.flip(posting(fold(seen, "bad gateway", 502)))
 
       expect(failed.message).toBe("the agent rooms did not take the message: answered 502")
+      expect([failed.status, failed.retryable]).toEqual([502, true])
     })
   )
 
@@ -98,7 +100,8 @@ describe("Rooms", () => {
 
       const failed = yield* Effect.flip(posting(unreachable))
 
-      expect(failed._tag).toBe("RoomsError")
+      expect([failed.status, failed.retryable]).toEqual([null, true])
+      expect(failed.cause).toBeInstanceOf(HttpClientError.HttpClientError)
     })
   )
 })

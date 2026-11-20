@@ -13,7 +13,7 @@ import {
 import { Boxes as BoxesGroup, BoxesClient } from "@tether/provisioner-client"
 import { type Runtime, SandboxError, defaultEgress } from "@tether/sandbox"
 import { Ward } from "@tether/ward"
-import { Array, Config, Effect, FileSystem, Layer, Option, Redacted, Schema, Stream, String } from "effect"
+import { Array, Config, Duration, Effect, FileSystem, Layer, Option, Redacted, Schema, Stream, String } from "effect"
 import { Base64 } from "effect/encoding"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Otlp } from "effect/observability"
@@ -49,7 +49,7 @@ import { settingsFromSecret } from "../src/Secrets.ts"
 import { NightlyReviews } from "../src/Nightly.ts"
 import { MorningSummary } from "../src/Morning.ts"
 import { FailedRunAnnouncer } from "../src/Announce.ts"
-import { RoomChannel, Rooms } from "../src/Rooms.ts"
+import { RoomAgent, RoomChannel, Rooms, roomsTokenOf } from "../src/Rooms.ts"
 import { GiteaWatch } from "../src/Watch.ts"
 import { AskLayer } from "../src/workflows/Ask.ts"
 import { InspectLayer } from "../src/workflows/Inspect.ts"
@@ -91,12 +91,15 @@ const settings = Config.all({
   summaryChannel: Config.option(Config.String("TETHER_SUMMARY_CHANNEL")),
   summaryCron: Config.String("TETHER_SUMMARY_CRON").pipe(Config.withDefault("0 8 * * *")),
   roomsUrl: Config.option(Config.String("TETHER_ROOMS_URL")),
-  roomsToken: Config.option(Config.Redacted("TETHER_ROOMS_TOKEN")),
+  roomsToken: Config.option(Config.Redacted("TETHER_ROOMS_TOKEN").pipe(Config.map(roomsTokenOf))),
   roomsChannel: Config.String("TETHER_ROOMS_CHANNEL").pipe(
     Config.withDefault("homelab"),
     Config.map((name) => RoomChannel.make(name))
   ),
-  roomsMention: Config.String("TETHER_ROOMS_MENTION").pipe(Config.withDefault("chief-of-staff")),
+  roomsMention: Config.String("TETHER_ROOMS_MENTION").pipe(
+    Config.withDefault("chief-of-staff"),
+    Config.map((name) => RoomAgent.make(name))
+  ),
   timeZone: Config.String("TETHER_TIME_ZONE").pipe(
     Config.orElse(() => Config.String("TZ")),
     Config.withDefault("America/Toronto")
@@ -499,8 +502,8 @@ const main = Layer.unwrap(
           channel,
           mention: config.roomsMention,
           console: config.publicUrl,
-          every: "30 seconds",
-          lookBack: "15 minutes"
+          every: Duration.seconds(30),
+          lookBack: Duration.minutes(15)
         }).pipe(Layer.provide(Layer.mergeAll(runs, rooms)))
     })
 
