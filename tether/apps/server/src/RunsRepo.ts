@@ -32,6 +32,9 @@ export const RunRow = Schema.Struct({
 })
 export type RunRow = typeof RunRow.Type
 
+export const FailedRun = Schema.Struct({ ...RunRow.fields, failed_step: Schema.NullOr(Schema.String) })
+export type FailedRun = typeof FailedRun.Type
+
 export const StepRow = Schema.Struct({
   name: Schema.String,
   ms: Schema.Finite,
@@ -134,6 +137,7 @@ export class RunsRepo extends Context.Service<
     search(query: string, limit: number): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
     unfinished(workflow: string): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
     since(from: Date): Effect.Effect<ReadonlyArray<RunRow>, RunsRepoError>
+    unannounced(to: string, from: Date): Effect.Effect<ReadonlyArray<FailedRun>, RunsRepoError>
     find(id: string): Effect.Effect<
       Option.Option<{
         readonly run: RunRow
@@ -220,6 +224,7 @@ export class RunsRepo extends Context.Service<
       )
 
       const decodeRuns = Schema.decodeUnknownEffect(Schema.Array(RunRow))
+      const decodeFailed = Schema.decodeUnknownEffect(Schema.Array(FailedRun))
       const decodeSteps = Schema.decodeUnknownEffect(Schema.Array(StepRow))
       const decodeEvents = Schema.decodeUnknownEffect(Schema.Array(EventRow))
       const decodeAttempts = Schema.decodeUnknownEffect(Schema.Array(AttemptRow))
@@ -379,6 +384,19 @@ export class RunsRepo extends Context.Service<
               [from]
             )
             .pipe(Effect.flatMap(decodeRuns), Effect.mapError(failure("list recent runs"))),
+        unannounced: (to, from) =>
+          sql
+            .unsafe(
+              `select ${runColumns},
+                 (select s.name from tether_steps s where s.run_id = r.id and s.status = 'failed'
+                  order by s.started_at desc limit 1) as failed_step
+               from tether_runs r
+               where r.status = 'failed' and r.ended_at >= $1
+                 and not exists (select 1 from tether_events e where e.run_id = r.id and e.kind = 'announced' and e.detail = $2)
+               order by r.ended_at`,
+              [from, to]
+            )
+            .pipe(Effect.flatMap(decodeFailed), Effect.mapError(failure("list failed runs to announce"))),
         find: (id) =>
           Effect.gen(function* () {
             const runs = yield* sql

@@ -48,6 +48,8 @@ import { RunsRepo } from "../src/RunsRepo.ts"
 import { settingsFromSecret } from "../src/Secrets.ts"
 import { NightlyReviews } from "../src/Nightly.ts"
 import { MorningSummary } from "../src/Morning.ts"
+import { FailedRunAnnouncer } from "../src/Announce.ts"
+import { RoomChannel, Rooms } from "../src/Rooms.ts"
 import { GiteaWatch } from "../src/Watch.ts"
 import { AskLayer } from "../src/workflows/Ask.ts"
 import { InspectLayer } from "../src/workflows/Inspect.ts"
@@ -88,6 +90,13 @@ const settings = Config.all({
   publicUrl: Config.String("TETHER_PUBLIC_URL").pipe(Config.withDefault("https://tether.sthloc.vip")),
   summaryChannel: Config.option(Config.String("TETHER_SUMMARY_CHANNEL")),
   summaryCron: Config.String("TETHER_SUMMARY_CRON").pipe(Config.withDefault("0 8 * * *")),
+  roomsUrl: Config.option(Config.String("TETHER_ROOMS_URL")),
+  roomsToken: Config.option(Config.Redacted("TETHER_ROOMS_TOKEN")),
+  roomsChannel: Config.String("TETHER_ROOMS_CHANNEL").pipe(
+    Config.withDefault("homelab"),
+    Config.map((name) => RoomChannel.make(name))
+  ),
+  roomsMention: Config.String("TETHER_ROOMS_MENTION").pipe(Config.withDefault("chief-of-staff")),
   timeZone: Config.String("TETHER_TIME_ZONE").pipe(
     Config.orElse(() => Config.String("TZ")),
     Config.withDefault("America/Toronto")
@@ -466,12 +475,33 @@ const main = Layer.unwrap(
       })
     ).pipe(Layer.provide(seeded), Layer.provide(Layer.mergeAll(forges, runs)))
 
-    const summary = Option.match(Option.flatMap(config.summaryChannel, placeIn), {
+    const roomsConfig = Option.all({ url: config.roomsUrl, token: config.roomsToken })
+    const rooms = Option.match(roomsConfig, {
+      onNone: () => Rooms.none,
+      onSome: (access) => Rooms.layer(access).pipe(Layer.provide(http))
+    })
+    const roomsChannel = Option.as(roomsConfig, config.roomsChannel)
+    const place = Option.flatMap(config.summaryChannel, placeIn)
+    const summary =
+      Option.isNone(place) && Option.isNone(roomsChannel)
+        ? Layer.empty
+        : MorningSummary({
+            place,
+            rooms: roomsChannel,
+            cron: config.summaryCron,
+            timeZone,
+            console: config.publicUrl
+          }).pipe(Layer.provide(Layer.mergeAll(chat, runs, rooms)))
+    const announcer = Option.match(roomsChannel, {
       onNone: () => Layer.empty,
-      onSome: (place) =>
-        MorningSummary({ place, cron: config.summaryCron, timeZone, console: config.publicUrl }).pipe(
-          Layer.provide(Layer.mergeAll(chat, runs))
-        )
+      onSome: (channel) =>
+        FailedRunAnnouncer({
+          channel,
+          mention: config.roomsMention,
+          console: config.publicUrl,
+          every: "30 seconds",
+          lookBack: "15 minutes"
+        }).pipe(Layer.provide(Layer.mergeAll(runs, rooms)))
     })
 
     return Layer.mergeAll(
@@ -481,6 +511,7 @@ const main = Layer.unwrap(
       issues,
       nightly,
       summary,
+      announcer,
       listeners,
       logDecisions.pipe(Layer.provide(boxes))
     ).pipe(Layer.provideMerge(journal), Layer.provide(sql), Layer.provide(telemetry))

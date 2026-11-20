@@ -66,6 +66,7 @@ const brokenLog = Layer.succeed(
     search: () => Effect.fail(down),
     unfinished: () => Effect.fail(down),
     since: () => Effect.fail(down),
+    unannounced: () => Effect.fail(down),
     find: () => Effect.fail(down)
   })
 )

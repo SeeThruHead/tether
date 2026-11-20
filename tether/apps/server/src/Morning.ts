@@ -1,10 +1,12 @@
 import { onCron, type TimeZone } from "./Cron.ts"
 import { Array, DateTime, Duration, Effect, Layer, Option, Order, Record, Schema, String } from "effect"
 import { Chat, type Place } from "./chat/Chat.ts"
+import { type RoomChannel, RoomMessageKey, Rooms } from "./Rooms.ts"
 import { type RunRow, RunsRepo } from "./RunsRepo.ts"
 
 export type SummaryOptions = {
-  readonly place: Place
+  readonly place: Option.Option<Place>
+  readonly rooms: Option.Option<RoomChannel>
   readonly cron: string
   readonly timeZone: TimeZone
   readonly console: string
@@ -37,7 +39,7 @@ const readable = (line: string) => String.trim(String.replaceAll(drawing, "")(li
 
 const meaningful = (line: string) => /[a-z0-9]/i.test(line) && !String.startsWith("\u2713")(line)
 
-const firstLine = (text: string) => {
+export const firstLine = (text: string) => {
   const lines = Array.filter(Array.map(String.split("\n")(String.replaceAll(ansi, "")(text)), readable), meaningful)
   const headline = String.replace(/:$/, "")(Array.head(lines).pipe(Option.getOrElse(() => String.trim(text))))
   const reason = Array.findFirst(Array.drop(lines, 1), (line) => cause.test(line))
@@ -47,7 +49,7 @@ const firstLine = (text: string) => {
   )(Option.match(reason, { onNone: () => headline, onSome: (line) => `${headline}: ${line}` }))
 }
 
-const targetOf = (run: RunRow): string =>
+export const targetOf = (run: RunRow): string =>
   Option.match(Schema.decodeOption(Target)(run.input), {
     onNone: () => "",
     onSome: (target) => {
@@ -116,18 +118,41 @@ export const summarize = (runs: ReadonlyArray<RunRow>, console: string): string 
   )
 }
 
+const bracketedLink = /<(https?:\/\/[^>\s]+)>/g
+
+export const forRooms = (text: string): string => String.replaceAll(bracketedLink, "$1")(text)
+
+const keyFor = (kind: string, now: DateTime.Utc) =>
+  RoomMessageKey.make(`tether:${kind}:${DateTime.formatIsoDateUtc(now)}`)
+
+const sendEverywhere = Effect.fnUntraced(function* (options: SummaryOptions, kind: string, text: string) {
+  const now = yield* DateTime.now
+  const chat = yield* Chat
+  const rooms = yield* Rooms
+  const toChat = Option.match(options.place, { onNone: () => Effect.void, onSome: (place) => chat.post(place, text) })
+  const toRooms = Option.match(options.rooms, {
+    onNone: () => Effect.void,
+    onSome: (channel) => rooms.post({ channel, text: forRooms(text), key: keyFor(kind, now) })
+  })
+  const [chatPost, roomsPost] = yield* Effect.all([Effect.result(toChat), Effect.result(toRooms)])
+  if (chatPost._tag === "Failure") return yield* chatPost.failure
+  if (roomsPost._tag === "Failure") return yield* roomsPost.failure
+})
+
 export const sendSummary = Effect.fn("Morning.sendSummary")(function* (options: SummaryOptions) {
   const now = yield* DateTime.now
   const from = DateTime.toDateUtc(DateTime.subtractDuration(now, window))
   const runs = yield* (yield* RunsRepo).since(from)
-  yield* (yield* Chat).post(options.place, summarize(runs, options.console))
+  yield* sendEverywhere(options, "summary", summarize(runs, options.console))
 })
 
 const reportFailure = Effect.fnUntraced(function* (options: SummaryOptions, reason: string) {
   yield* Effect.logWarning(`could not send the morning summary: ${reason}`)
-  yield* (yield* Chat)
-    .post(options.place, `**tether could not build this morning's summary:** ${firstLine(reason)}`)
-    .pipe(Effect.catch((error) => Effect.logError(`could not report the failed summary either: ${error.message}`)))
+  yield* sendEverywhere(
+    options,
+    "summary-failed",
+    `**tether could not build this morning's summary:** ${firstLine(reason)}`
+  ).pipe(Effect.catch((error) => Effect.logError(`could not report the failed summary either: ${error.message}`)))
 })
 
 export const MorningSummary = (options: SummaryOptions) =>

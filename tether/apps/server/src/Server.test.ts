@@ -1,6 +1,7 @@
 import { TimeZone } from "./Cron.ts"
 import { describe, expect, it } from "@effect/vitest"
-import { Context, Effect, Layer, Random, Ref, Schedule, Schema, String } from "effect"
+import { Context, Effect, Layer, Option, Random, Ref, Schedule, Schema, String } from "effect"
+import { Rooms } from "./Rooms.ts"
 import { Hex } from "effect/encoding"
 import { RunsRepo } from "./RunsRepo.ts"
 import { NightlyReviews, startReviews } from "./Nightly.ts"
@@ -705,11 +706,12 @@ describe("tether against the fake world", () => {
       const channel = `summary-${yield* nonce}`
       yield* Effect.provide(
         sendSummary({
-          place: { platform: "discord", channel, thread: "" },
+          place: Option.some({ platform: "discord", channel, thread: "" }),
+          rooms: Option.none(),
           cron: "0 8 * * *",
           timeZone: TimeZone.make("UTC"),
           console: "https://tether.example"
-        }),
+        }).pipe(Effect.provide(Rooms.none)),
         harness.context
       )
       const state = (yield* harness.world("GET", "/state")).json

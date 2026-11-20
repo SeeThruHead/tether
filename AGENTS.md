@@ -219,6 +219,13 @@ There is no shared package. Projects share types by installing each other's pack
   what failed with its first line, what is still going with its latest event, Codex findings with their issues, and a
   count of what finished, each linked to its run in the console. If it cannot be built, it says so in the channel. In the homelab it posts to `#tether` on Shane's
   Discord, where @mentions of tether-bot start a Reply run.
+- The agent rooms (`src/Rooms.ts`, `src/Announce.ts`): with `TETHER_ROOMS_URL` (sth-fold) and `TETHER_ROOMS_TOKEN` (tether's
+  own rooms-only app token, `rooms:tether:<token>` in sth-fold's `APP_TOKENS`), the same summary also goes to
+  `TETHER_ROOMS_CHANNEL` (default `homelab`) with plain links, and every 30 seconds tether posts each run that failed
+  since it started (looking back 15 minutes) there, mentioning `TETHER_ROOMS_MENTION` (default `chief-of-staff`): the
+  workflow, repo, failing step, the error's first line and the run's link. A post is authored as the tether service.
+  Each message carries a call id (`tether:failed:<run>`, `tether:summary:<date>`), so a retry is stored once; a posted
+  failure gets an `announced` event on its run, and one the rooms refused is tried again on the next pass.
 - Review (`tether run review`, nightly in the homelab): clone, install, typecheck and lint, fast tests, then an agent on
   `gpt-6-astra` reviews the architecture against the repo's AGENTS.md, writes `docs/reviews/architecture-<date>.md`,
   fixes what is small and safe, and opens a PR; from there it is Change's loop (comments start new rounds, a merge or
