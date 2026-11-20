@@ -88,6 +88,17 @@ describe("Rooms", () => {
     })
   )
 
+  it.effect("treats a wrong address or token as worth retrying, since it is tether's setup and not the message", () =>
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<ReadonlyArray<Seen>>([])
+
+      const missing = yield* Effect.flip(posting(fold(seen, '{"error":"not found"}', 404)))
+      const unauthorized = yield* Effect.flip(posting(fold(seen, '{"_tag":"Unauthorized","message":"no"}', 401)))
+
+      expect([missing.retryable, unauthorized.retryable]).toEqual([true, true])
+    })
+  )
+
   it.effect("fails when sth-fold cannot be reached", () =>
     Effect.gen(function* () {
       const unreachable = HttpClient.make((request) =>

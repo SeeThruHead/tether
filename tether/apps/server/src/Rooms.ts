@@ -38,7 +38,9 @@ const Refusal = Schema.Struct({ message: Schema.String })
 
 const timeout = Duration.seconds(20)
 
-const retryableStatus = (status: number) => status >= 500 || status === 429
+const setupProblems: ReadonlyArray<number> = [401, 403, 404, 408, 429]
+
+const retryableStatus = (status: number) => status >= 500 || setupProblems.includes(status)
 
 const unreachable = (cause: { readonly message: string }) =>
   new RoomsError({ detail: cause.message, status: null, retryable: true, cause })
