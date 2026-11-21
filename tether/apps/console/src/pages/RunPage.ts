@@ -12,7 +12,7 @@ import {
   type StuckTone,
   Timeline,
   duration
-} from "@tether/ui"
+} from "@effect-workflow/ui"
 import type { RunDetail, StepView } from "@tether/client"
 import { String } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"

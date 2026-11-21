@@ -1,4 +1,4 @@
-import { RunList } from "@tether/ui"
+import { RunList } from "@effect-workflow/ui"
 import type { RunSummary } from "@tether/client"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { Message } from "../app/messages.ts"

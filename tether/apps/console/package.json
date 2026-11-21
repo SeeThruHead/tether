@@ -16,10 +16,10 @@
     "test": "bun --bun vitest run"
   },
   "dependencies": {
+    "@effect-workflow/ui": "0.1.0",
     "@effect/platform-browser": "4.1.2",
     "@stylexjs/stylex": "0.19.1",
     "@tether/client": "workspace:*",
-    "@tether/ui": "workspace:*",
     "effect": "4.1.2",
     "foldkit": "0.170.0"
   },

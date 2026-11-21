@@ -8,7 +8,7 @@ import {
   type GanttStatus,
   clock,
   duration
-} from "@tether/ui"
+} from "@effect-workflow/ui"
 import { Array as Arr, Option } from "effect"
 import type { Html } from "foldkit/html"
 import type { Execution, Group } from "./model.ts"

@@ -135,8 +135,7 @@ const workspacePackages = (root: string): ReadonlySet<string> =>
 
 const reachableProjects: Readonly<Record<string, ReadonlyArray<string>>> = {
   provisioner: ["provisioner"],
-  "workflow-ui": ["workflow-ui"],
-  tether: ["tether", "provisioner", "workflow-ui"]
+  tether: ["tether", "provisioner"]
 }
 
 const projectOfPackage = (root: string, name: string): string | undefined => {

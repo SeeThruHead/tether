@@ -27,7 +27,7 @@ import {
   Table,
   Tabs,
   Transcript
-} from "@tether/ui"
+} from "@effect-workflow/ui"
 import type { Story } from "../stories/mount.ts"
 import { gallery, press } from "../stories/mount.ts"
 import { layout } from "../inspector/layout.ts"
@@ -173,6 +173,7 @@ export const ShellFrame: Story = {
   render: () =>
     gallery((h) =>
       Shell(h, {
+        brand: "tether",
         links: [
           { label: "Runs", href: "#/", current: true },
           { label: "Fake world", href: "#", external: true },

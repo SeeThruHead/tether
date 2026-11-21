@@ -1,4 +1,4 @@
-import { Shell } from "@tether/ui"
+import { Shell } from "@effect-workflow/ui"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { RunPage } from "../pages/RunPage.ts"
 import { RunsPage } from "../pages/RunsPage.ts"
@@ -7,6 +7,7 @@ import type { Model } from "./model.ts"
 
 export const view = (model: Model, h: HtmlBuilder<Message>): Html =>
   Shell(h, {
+    brand: "tether",
     links: [
       { label: "Runs", href: "#/", current: model.route._tag === "Runs" },
       { label: "Fake world", href: "http://localhost:7800", external: true },

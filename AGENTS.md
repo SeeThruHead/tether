@@ -67,19 +67,22 @@ the coverage of what it names when you touch that code. A failing test still fai
 
 ## Layout
 
-Three projects, each with its own `apps/` and `packages/` so it can leave as its own repo, plus the monorepo's tooling:
+Two projects, each with its own `apps/` and `packages/` so it can leave as its own repo, plus the monorepo's tooling:
 
 - `provisioner/`: boxes on any infrastructure and the ward in front of them. It knows nothing about agents and imports
   nothing from the other projects; tether, developer boxes and agents on a laptop all use it.
 - `tether/`: the durable agent framework (Effect workflows, Pi Durable, the provisioner), plus what is built on it in
   this repo for now: the workflows, adapters, chat front door, console and the fake world.
-- `workflow-ui/`: the workflow design system and its site, meant to become a viewer for any Effect workflow. It
-  imports nothing from the other projects.
 - `tooling/`: the lint plugin and the git hooks. Development tooling for the monorepo, never a dependency: a package
   only points its lint script at `tooling/lint/oxlintrc.json`.
 
 There is no shared package. Projects share types by installing each other's packages, and only `tether/` installs from
-`provisioner/` and `workflow-ui/`; lint enforces it. Package names all use the `@tether/` scope for now.
+`provisioner/`; lint enforces it. Package names all use the `@tether/` scope for now.
+
+The workflow design system lives in its own repo, `sth/effect-workflow-ui`, and the console installs it as
+`@effect-workflow/ui` from Gitea's npm registry (the scope is in `bunfig.toml`), pinned to an exact version. It ships its
+source with StyleX intact, which the console's own StyleX plugin compiles; `effect`, `foldkit` and `@stylexjs/stylex`
+are its exact peer dependencies, so the console keeps them on the same versions.
 
 - `provisioner/packages/devbox`: `Devbox`, a provider-neutral service (create, get, list, stop, resume, fork, exec,
   authorizeSsh), and `BoatDevbox`, its boat.dev implementation over `BoatApi`, an HTTP client checked against boat's
@@ -249,22 +252,10 @@ There is no shared package. Projects share types by installing each other's pack
   responses dropped and a cache per key; never hand-rolled loading flags in the Model.
   Its tests are `foldkit/story` stories (`src/app/update.test.ts`) and the pages' are `foldkit/scene` scenes
   (`src/pages/*.test.ts`) that find elements by role and name; both start from the named sample pages in
-  `src/sample/pages.ts`, which the Storybook stories share. Vitest swaps StyleX for `src/testing/stylex.ts`.
+  `src/sample/pages.ts`, which the Storybook stories share. Vitest swaps StyleX for the kit's
+  `@effect-workflow/ui/testing/stylex`.
 - `tether/apps/design`: the console's design system as a Docusaurus site (`bun run --cwd tether/apps/design start`, port 3210). Its
   live examples are the console's Storybook stories, built by `bun run --cwd tether/apps/console design:examples`.
-- `workflow-ui/packages/ui` (`@tether/ui`): Foldkit components and StyleX tokens. `src/workflow/` is the workflow design
-  system, for any Effect workflow: its model (`Execution`, `Group`, `Attempt`, `Failure`, `WfEvent`), status badges for
-  ten statuses, payloads with copy, failure panels with cause chains, attempt lists, the pending-retry card, the
-  timeline, the run header, the numbered history, banners, actions, related runs, and the Pi Durable agent summary and
-  transcript. Every component has Storybook stories (`bun run --cwd workflow-ui/packages/ui storybook`, port 6008) on a harness
-  that applies the scheme global with the explicit `light` and `dark` themes in `src/theme/themes.ts`. Tokens are in
-  `src/theme/tokens.stylex.ts`, light and dark by `prefers-color-scheme`; pages never use StyleX directly. Vitest
-  swaps StyleX for `src/testing/stylex.ts`.
-- `workflow-ui/apps/workflow-design`: that design system as a Docusaurus site, tether's own look (not sth-ui's or sth-life's).
-  `bun run --cwd workflow-ui/apps/workflow-design start` (port 3220; `HOST` and `PORT` override) builds the kit's Storybook into
-  `static/storybook` and the Props blocks from `workflow-ui/packages/ui/src/workflow`, and each MDX page embeds stories with
-  `<Example story=…/>` (an iframe with light/dark and desktop/phone switches). No React components: the only React is
-  Docusaurus and that embed.
 - `provisioner/apps/demo`: the ward demo. `src/boxes.ts` and `src/policies.ts` show composing specs and policies;
   `tools/demo.ts` wires the real ward and Docker.
 - `tether/apps/cli`: `tether box ...` and `tether run ...`. `src/app/Cli.ts` is the command tree; `src/features/ssh` pins

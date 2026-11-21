@@ -1,5 +1,5 @@
 import type { RunDetail, RunSummary, StepView } from "@tether/client"
-import { json } from "@tether/ui"
+import { json } from "@effect-workflow/ui"
 import { Array, DateTime, Predicate, String } from "effect"
 
 export type State = "running" | "waiting" | "done" | "failed"

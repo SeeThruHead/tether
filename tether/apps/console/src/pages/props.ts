@@ -1,4 +1,4 @@
-import { type RowTint, duration } from "@tether/ui"
+import { type RowTint, duration } from "@effect-workflow/ui"
 import type { RunDetail, RunSummary, StepView } from "@tether/client"
 import type { Filter, Since } from "../app/model.ts"
 import { runEnd, stateOf } from "../lib/view.ts"

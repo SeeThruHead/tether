@@ -1,3 +1,6 @@
 [install]
 linker = "isolated"
 exact = true
+
+[install.scopes]
+"@effect-workflow" = "https://gitea.sthloc.vip/api/packages/sth/npm/"

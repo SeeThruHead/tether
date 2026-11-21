@@ -4,8 +4,6 @@ projects:
   - provisioner/packages/*
   - tether/apps/*
   - tether/packages/*
-  - workflow-ui/apps/*
-  - workflow-ui/packages/*
   - tooling/*
 vcs:
   defaultBranch: main

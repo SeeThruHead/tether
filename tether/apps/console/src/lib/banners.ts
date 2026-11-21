@@ -1,4 +1,4 @@
-import { type BannerTone, duration } from "@tether/ui"
+import { type BannerTone, duration } from "@effect-workflow/ui"
 import type { AttemptView, RunDetail } from "@tether/client"
 import { String } from "effect"
 
