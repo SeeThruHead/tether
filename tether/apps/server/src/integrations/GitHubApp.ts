@@ -1,5 +1,18 @@
 import { GitHubLogin } from "../Forge.ts"
-import { Array, Clock, Context, Duration, Effect, Layer, Option, Redacted, Ref, Schema, String } from "effect"
+import {
+  Array,
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Redacted,
+  Ref,
+  Schema,
+  String
+} from "effect"
 import { Base64, Base64Url } from "effect/encoding"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { IntegrationsError } from "./Integration.ts"
@@ -32,12 +45,14 @@ const lifetime = Duration.minutes(50)
 const failed = (action: string) => (cause: { readonly message: string }) =>
   new IntegrationsError({ action, detail: cause.message, cause })
 
-const problem = (fallback: string) => (cause: unknown) => ({
-  message: cause instanceof Error ? cause.message : fallback
+const problem = (fallback: string) => (thrown: Option.Option<Error>) => ({
+  message: Option.match(thrown, { onNone: () => fallback, onSome: (error) => error.message })
 })
 
-const jsonPart = (value: unknown) =>
-  Effect.map(Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(value), (text) => Base64Url.encode(text))
+const thrownError = Option.liftPredicate(Predicate.isError)
+
+const jsonPart = (value: Schema.Json) =>
+  Effect.map(Schema.encodeEffect(Schema.fromJsonString(Schema.Json))(value), (text) => Base64Url.encode(text))
 
 const lengthOf = (size: number): ReadonlyArray<number> => {
   if (size < 128) return [size]
@@ -65,7 +80,7 @@ const privateKey = Effect.fnUntraced(function* (app: AppKey) {
     : Uint8Array.from(bytes)
   return yield* Effect.tryPromise({
     try: () => crypto.subtle.importKey("pkcs8", pkcs8, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]),
-    catch: problem("the key could not be loaded")
+    catch: (cause) => problem("the key could not be loaded")(thrownError(cause))
   })
 })
 
@@ -79,7 +94,7 @@ const signed = Effect.fnUntraced(
     const key = yield* privateKey(app)
     const signature = yield* Effect.tryPromise({
       try: () => crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(body)),
-      catch: problem("the key could not sign")
+      catch: (cause) => problem("the key could not sign")(thrownError(cause))
     })
     return `${body}.${Base64Url.encode(new Uint8Array(signature))}`
   },

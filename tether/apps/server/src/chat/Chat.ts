@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Option, Redacted, Schema, String } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 export class ChatError extends Schema.TaggedError<ChatError, { readonly brand: unique symbol }>()("ChatError", {
   action: Schema.String,
@@ -62,14 +62,16 @@ export class Chat extends Context.Service<
           action: string,
           url: string,
           authorization: Option.Option<string>,
-          body: Record<string, unknown>
+          body: Schema.JsonObject
         ) {
           const header = yield* Effect.mapError(Effect.fromOption(authorization), () => missing(action, action))
           return yield* HttpClientRequest.post(url).pipe(
             HttpClientRequest.setHeader("Authorization", header),
             HttpClientRequest.bodyJsonUnsafe(body),
             http.execute,
-            Effect.flatMap((response) => (response.status === 204 ? Effect.succeed({}) : response.json)),
+            Effect.flatMap((response) =>
+              response.status === 204 ? Effect.succeed({}) : HttpClientResponse.schemaBodyJson(Schema.Json)(response)
+            ),
             Effect.mapError(failed(action))
           )
         })
@@ -77,7 +79,7 @@ export class Chat extends Context.Service<
         const slack = Effect.fnUntraced(function* (
           method: string,
           token: Option.Option<Redacted.Redacted>,
-          body: Record<string, unknown>
+          body: Schema.JsonObject
         ) {
           const response = yield* send(method, `${config.slack.api}/${method}`, bearer(token, "Bearer"), body)
           const ok = yield* Schema.decodeUnknownEffect(SlackOk)(response).pipe(Effect.mapError(failed(method)))
@@ -86,7 +88,7 @@ export class Chat extends Context.Service<
           return response
         })
 
-        const discord = (path: string, body: Record<string, unknown>) =>
+        const discord = (path: string, body: Schema.JsonObject) =>
           Effect.asVoid(send(path, `${config.discord.api}${path}`, bearer(config.discord.token, "Bot"), body))
 
         const post = Effect.fn("Chat.post")(function* (place: Place, text: string) {

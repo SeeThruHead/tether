@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Redacted, String } from "effect"
+import { Context, Effect, Layer, Option, Predicate, Redacted, String } from "effect"
 import { Base64 } from "effect/encoding"
 import { IntegrationsError } from "./Integration.ts"
 
@@ -10,8 +10,18 @@ const encoder = new TextEncoder()
 
 const decoder = new TextDecoder()
 
-const failed = (action: string) => (cause: unknown) =>
-  new IntegrationsError({ action, detail: cause instanceof Error ? cause.message : "the cipher failed", cause })
+const failed = (action: string) => (cause: Error) => new IntegrationsError({ action, detail: cause.message, cause })
+
+const cipherFailed = (action: string) => (thrown: Option.Option<Error>) =>
+  new IntegrationsError({
+    action,
+    ...Option.match(thrown, {
+      onNone: () => ({ detail: "the cipher failed" }),
+      onSome: (error) => ({ detail: error.message, cause: error })
+    })
+  })
+
+const thrownError = Option.liftPredicate(Predicate.isError)
 
 const keyFrom = Effect.fnUntraced(function* (secret: Redacted.Redacted) {
   const raw = yield* Effect.mapError(
@@ -25,7 +35,7 @@ const keyFrom = Effect.fnUntraced(function* (secret: Redacted.Redacted) {
     })
   return yield* Effect.tryPromise({
     try: () => crypto.subtle.importKey("raw", Uint8Array.from(raw), "AES-GCM", false, ["encrypt", "decrypt"]),
-    catch: failed("load TETHER_SECRET_KEY")
+    catch: (cause) => cipherFailed("load TETHER_SECRET_KEY")(thrownError(cause))
   })
 })
 
@@ -52,7 +62,7 @@ export class SecretKey extends Context.Service<
           const iv = crypto.getRandomValues(new Uint8Array(ivBytes))
           const cipher = yield* Effect.tryPromise({
             try: () => crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(Redacted.value(value))),
-            catch: failed("seal a credential")
+            catch: (cause) => cipherFailed("seal a credential")(thrownError(cause))
           })
           return `${prefix}${Base64.encode(Uint8Array.from([...iv, ...new Uint8Array(cipher)]))}`
         })
@@ -71,7 +81,7 @@ export class SecretKey extends Context.Service<
                 key,
                 Uint8Array.from(bytes.subarray(ivBytes))
               ),
-            catch: failed("open a credential (wrong TETHER_SECRET_KEY?)")
+            catch: (cause) => cipherFailed("open a credential (wrong TETHER_SECRET_KEY?)")(thrownError(cause))
           })
           return Redacted.make(decoder.decode(plain))
         })

@@ -17,7 +17,7 @@ import {
 } from "effect"
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
-import { HttpClient, HttpClientResponse, HttpRouter } from "effect/http"
+import { HttpBody, HttpClient, HttpClientResponse, HttpRouter } from "effect/http"
 import { WorkflowEngine } from "effect/workflow"
 import { Boxes, type Level } from "./Boxes.ts"
 import { Chat } from "./chat/Chat.ts"
@@ -240,7 +240,7 @@ const forward = (target: Effect.Effect<Option.Option<Target>>, host: string) =>
     Effect.fnUntraced(function* (request) {
       const found = yield* target
       if (Option.isNone(found)) return yield* Effect.die(`nothing is listening on ${host}`)
-      const body = request.body._tag === "Uint8Array" ? request.body.body : undefined
+      const body = request.body instanceof HttpBody.Uint8Array ? request.body.body : undefined
       const response = yield* Effect.promise(() =>
         found.value(
           new Request(String.replace(/^https?:\/\/[^/]+/, host)(request.url), {

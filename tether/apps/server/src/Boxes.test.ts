@@ -224,7 +224,7 @@ describe("Boxes", () => {
     const main = Policy.decide(runPolicy, pushTo(Git.branch("main")), { branch: "tether/run" })
 
     expect(own._tag).toBe("Allow")
-    expect(main._tag === "Deny" ? main.message.instead : "").toContain("git push origin HEAD:tether/run")
+    expect(Policy.Verdict.$is("Deny")(main) ? main.message.instead : "").toContain("git push origin HEAD:tether/run")
   })
 
   it.live("reattaches a box that already exists instead of taking one from the pool", () =>

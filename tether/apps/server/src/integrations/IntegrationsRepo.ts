@@ -1,6 +1,6 @@
 import type { IntegrationName } from "./Integration.ts"
-import type { CredentialReference } from "./Integration.ts"
-import { Context, Effect, Layer, Schema } from "effect"
+import { CredentialReference } from "./Integration.ts"
+import { Context, Effect, flow, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import {
   Credential,
@@ -9,7 +9,7 @@ import {
   type IntegrationId,
   type IntegrationKind,
   IntegrationsError,
-  type Source
+  Source
 } from "./Integration.ts"
 
 const IntegrationRow = Schema.Struct({
@@ -41,26 +41,34 @@ const integrationOf = (row: typeof IntegrationRow.Type) =>
     createdAt: row.created_at
   })
 
-const sourceOf = (row: typeof CredentialRow.Type) =>
-  row.sealed === null ? { _tag: "Reference", reference: row.reference ?? "" } : { _tag: "Value", sealed: row.sealed }
+const sourceOf = (row: typeof CredentialRow.Type): Effect.Effect<Source, Schema.SchemaError> =>
+  row.sealed === null
+    ? Effect.map(Schema.decodeEffect(CredentialReference)(row.reference ?? ""), (reference) =>
+        Source.cases.Reference.make({ reference })
+      )
+    : Effect.succeed(Source.cases.Value.make({ sealed: row.sealed }))
 
 const credentialOf = (row: typeof CredentialRow.Type) =>
-  Schema.decodeUnknownEffect(Credential)({
-    id: row.id,
-    integration: row.integration_id,
-    label: row.label,
-    source: sourceOf(row),
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-    lastUsedAt: row.last_used_at,
-    lastUsedBy: row.last_used_by
-  })
+  Effect.flatMap(sourceOf(row), (source) =>
+    Schema.decodeEffect(Credential)({
+      id: row.id,
+      integration: row.integration_id,
+      label: row.label,
+      source,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      lastUsedAt: row.last_used_at,
+      lastUsedBy: row.last_used_by
+    })
+  )
 
-const decodeIntegrations = (rows: unknown) =>
-  Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(IntegrationRow))(rows), Effect.forEach(integrationOf))
+const decodeIntegrationRows = Schema.decodeUnknownEffect(Schema.Array(IntegrationRow))
 
-const decodeCredentials = (rows: unknown) =>
-  Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(CredentialRow))(rows), Effect.forEach(credentialOf))
+const decodeIntegrations = flow(decodeIntegrationRows, Effect.flatMap(Effect.forEach(integrationOf)))
+
+const decodeCredentialRows = Schema.decodeUnknownEffect(Schema.Array(CredentialRow))
+
+const decodeCredentials = flow(decodeCredentialRows, Effect.flatMap(Effect.forEach(credentialOf)))
 
 const failure = (action: string) => (error: { readonly message: string }) =>
   new IntegrationsError({ action, detail: error.message, cause: error })
@@ -139,8 +147,8 @@ export class IntegrationsRepo extends Context.Service<
         addCredential: (credential) =>
           sql`insert into tether_credentials (id, integration_id, label, sealed, reference, expires_at)
               values (${credential.id}, ${credential.integration}, ${credential.label},
-                      ${credential.source._tag === "Value" ? credential.source.sealed : null},
-                      ${credential.source._tag === "Reference" ? credential.source.reference : null},
+                      ${Source.guards.Value(credential.source) ? credential.source.sealed : null},
+                      ${Source.guards.Reference(credential.source) ? credential.source.reference : null},
                       ${credential.expiresAt})`.pipe(Effect.asVoid, Effect.mapError(failure("add a credential"))),
         credentials: (integration) =>
           sql

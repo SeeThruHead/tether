@@ -1,9 +1,10 @@
 import type { IntegrationName } from "./Integration.ts"
 import type { CredentialReference } from "./Integration.ts"
-import { Array, Context, DateTime, Effect, Layer, type Redacted, type Schema } from "effect"
+import { Array, Context, Data, DateTime, Effect, Layer, type Redacted, type Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import {
   type Credential,
+  Source,
   CredentialId,
   type Integration,
   IntegrationId,
@@ -15,11 +16,16 @@ import { IntegrationsRepo } from "./IntegrationsRepo.ts"
 import { SecretKey } from "./SecretKey.ts"
 import { Sources } from "./Sources.ts"
 
+export type NewSecret = Data.TaggedEnum<{
+  Value: { readonly value: Redacted.Redacted }
+  Reference: { readonly reference: CredentialReference }
+}>
+
+export const NewSecret = Data.taggedEnum<NewSecret>()
+
 export type NewCredential = {
   readonly label: string
-  readonly secret:
-    | { readonly _tag: "Value"; readonly value: Redacted.Redacted }
-    | { readonly _tag: "Reference"; readonly reference: CredentialReference }
+  readonly secret: NewSecret
   readonly expiresAt: Date | null
 }
 
@@ -62,14 +68,16 @@ export class Integrations extends Context.Service<
       const newId = Effect.orDie(random.uuidV7())
 
       const valueOf = (credential: Credential) =>
-        credential.source._tag === "Value"
-          ? key.open(credential.source.sealed)
-          : sources.resolve(credential.source.reference)
+        Source.match(credential.source, {
+          Value: ({ sealed }) => key.open(sealed),
+          Reference: ({ reference }) => sources.resolve(reference)
+        })
 
-      const sourceOf = (secret: NewCredential["secret"]) =>
-        secret._tag === "Value"
-          ? Effect.map(key.seal(secret.value), (sealed) => ({ _tag: "Value" as const, sealed }))
-          : Effect.succeed({ _tag: "Reference" as const, reference: secret.reference })
+      const sourceOf = (secret: NewSecret): Effect.Effect<Source, IntegrationsError> =>
+        NewSecret.$match(secret, {
+          Value: ({ value }) => Effect.map(key.seal(value), (sealed) => Source.cases.Value.make({ sealed })),
+          Reference: ({ reference }) => Effect.succeed(Source.cases.Reference.make({ reference }))
+        })
 
       const list = Effect.flatMap(repo.list, (integrations) =>
         Effect.forEach(integrations, (integration) =>

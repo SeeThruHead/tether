@@ -1,5 +1,5 @@
 import { IntegrationName } from "./Integration.ts"
-import { CredentialReference } from "./Integration.ts"
+import { CredentialReference, Source } from "./Integration.ts"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { describe, expect, it } from "@effect/vitest"
 import { ConfigProvider, DateTime, Effect, Layer, Option, Redacted, Schema, String } from "effect"
@@ -124,7 +124,12 @@ describe("Integrations", () => {
       const everything = yield* encodeJson(listed)
 
       expect(mine?.integration.settings).toEqual({ channel: "C1" })
-      expect(credential?.source._tag === "Value" ? credential.source.sealed : "").toMatch(/^v1:/)
+      expect(
+        Option.fromNullishOr(credential?.source).pipe(
+          Option.filter(Source.guards.Value),
+          Option.match({ onNone: () => "", onSome: (source) => source.sealed })
+        )
+      ).toMatch(/^v1:/)
       expect(everything).not.toContain("discord-secret")
       expect(credential?.lastUsedBy).toBe("run-42")
     }).pipe(Effect.provide(layerWith(keyOf(2))))

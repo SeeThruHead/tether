@@ -15,7 +15,7 @@ const frames = (socket: Socket.Socket) =>
     )
   )
 
-const encodeJson = (value: unknown) => Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(value)
+const encodeJson = (value: Schema.Json) => Schema.encodeEffect(Schema.fromJsonString(Schema.Json))(value)
 
 const repoIn = (message: string): Option.Option<string> =>
   Option.fromNullishOr(/https:\/\/(gitea\.sthloc\.vip|github\.com)\/[\w.-]+\/[\w.-]+/.exec(message)?.[0])
@@ -111,7 +111,7 @@ const DiscordFrame = Schema.fromJsonString(
     op: Schema.Finite,
     s: Schema.NullOr(Schema.Finite),
     t: Schema.NullOr(Schema.String),
-    d: Schema.Unknown
+    d: Schema.Json
   })
 )
 
@@ -142,9 +142,9 @@ const discordSession = Effect.fnUntraced(function* (gateway: string, token: Reda
   const write = yield* socket.writer
   const sequence = yield* Ref.make<number | null>(null)
   const me = yield* Ref.make("")
-  const send = (payload: unknown) => Effect.flatMap(encodeJson(payload), write.write)
+  const send = (payload: Schema.Json) => Effect.flatMap(encodeJson(payload), write.write)
 
-  const hello = Effect.fnUntraced(function* (data: unknown) {
+  const hello = Effect.fnUntraced(function* (data: Schema.Json) {
     const greeting = yield* Schema.decodeUnknownEffect(Hello)(data)
     yield* Ref.get(sequence).pipe(
       Effect.flatMap((last) => send({ op: 1, d: last })),
@@ -157,13 +157,13 @@ const discordSession = Effect.fnUntraced(function* (gateway: string, token: Reda
     })
   })
 
-  const ready = Effect.fnUntraced(function* (data: unknown) {
+  const ready = Effect.fnUntraced(function* (data: Schema.Json) {
     const greeting = yield* Schema.decodeUnknownEffect(Ready)(data)
     yield* Ref.set(me, greeting.user.id)
     yield* Effect.logInfo("connected to Discord")
   })
 
-  const created = Effect.fnUntraced(function* (data: unknown) {
+  const created = Effect.fnUntraced(function* (data: Schema.Json) {
     const message = yield* Schema.decodeUnknownEffect(Message)(data)
     const self = yield* Ref.get(me)
     if (!addressedTo(message, self)) return

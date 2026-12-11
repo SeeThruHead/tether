@@ -21,17 +21,17 @@ export class ForgeError extends Schema.TaggedError<ForgeError, { readonly brand:
 
 export const ForgeKind = Schema.Literals(["gitea", "github"])
 
-const reasonOf = (cause: unknown) => (HttpClientError.isHttpClientError(cause) ? cause.reason : undefined)
+const reasonOf = (cause: object) => (HttpClientError.isHttpClientError(cause) ? cause.reason : undefined)
 
-const statusOf = (cause: unknown): number | null => {
+const statusOf = (cause: object): number | null => {
   const reason = reasonOf(cause)
-  return reason?._tag === "StatusCodeError" ? reason.response.status : null
+  return Predicate.isTagged(reason, "StatusCodeError") ? reason.response.status : null
 }
 
-export const retryableCause = (cause: unknown): boolean => {
+export const retryableCause = (cause: object): boolean => {
   const status = statusOf(cause)
   if (status !== null) return status >= 500 || status === 429
-  return reasonOf(cause)?._tag === "TransportError"
+  return Predicate.isTagged(reasonOf(cause), "TransportError")
 }
 export type ForgeKind = typeof ForgeKind.Type
 
@@ -186,7 +186,7 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
     })
   const get = <S extends Schema.Top>(action: string, path: string, schema: S) =>
     client.get(path).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)), Effect.mapError(failure(action)))
-  const post = (action: string, path: string, body: unknown) =>
+  const post = (action: string, path: string, body: Schema.Json) =>
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.bodyJsonUnsafe(body),
       client.execute,

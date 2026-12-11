@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { Effect, Layer, Option, Queue, Redacted, Ref, Schedule, Schema, String } from "effect"
-import { HttpClient, HttpClientResponse } from "effect/http"
+import { HttpBody, HttpClient, HttpClientResponse } from "effect/http"
 import { Socket } from "effect/socket"
 import { WorkflowEngine } from "effect/workflow"
 import { fakeAgent, fakeBoxes, Recorded, runsRepo } from "../testing.fixtures.ts"
@@ -53,7 +53,7 @@ const chatApi = (socketUrl: string, posts: Ref.Ref<ReadonlyArray<string>>) =>
     HttpClient.HttpClient,
     HttpClient.make(
       Effect.fnUntraced(function* (request) {
-        const body = request.body._tag === "Uint8Array" ? decoder.decode(request.body.body) : ""
+        const body = request.body instanceof HttpBody.Uint8Array ? decoder.decode(request.body.body) : ""
         yield* Ref.update(posts, (all) => [...all, `${request.url} ${body}`])
         const answer = String.endsWith("apps.connections.open")(request.url)
           ? { ok: true, url: socketUrl }

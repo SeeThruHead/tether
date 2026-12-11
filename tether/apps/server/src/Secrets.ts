@@ -12,13 +12,13 @@ export class SecretsError extends Schema.TaggedError<SecretsError, { readonly br
 
 const Settings = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String))
 
-const messageOf = (cause: unknown): string =>
-  Predicate.isError(cause) ? cause.message : "it failed without saying why"
+const messageOf = (thrown: Option.Option<Error>): string =>
+  Option.match(thrown, { onNone: () => "it failed without saying why", onSome: (error) => error.message })
 
 export const providerFrom = Effect.fnUntraced(function* (client: SecretsManagerClient, secret: string) {
   const found = yield* Effect.tryPromise({
     try: (signal) => client.send(new GetSecretValueCommand({ SecretId: secret }), { abortSignal: signal }),
-    catch: (cause) => new SecretsError({ secret, detail: messageOf(cause) })
+    catch: (cause) => new SecretsError({ secret, detail: messageOf(Option.liftPredicate(cause, Predicate.isError)) })
   })
   const settings = yield* Schema.decodeEffect(Settings)(found.SecretString ?? "").pipe(
     Effect.mapError(() => new SecretsError({ secret, detail: "it is not a JSON object of strings" }))
