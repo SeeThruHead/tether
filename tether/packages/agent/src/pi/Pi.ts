@@ -24,19 +24,15 @@ import {
 import { openNodeJsonlStorage } from "@earendil-works/pi-durable/storage/jsonl/node"
 import { CodingTools } from "@earendil-works/pi-durable/tools"
 import { Connection, packagedDaemon, RemoteExecutionEnv } from "@earendil-works/pi-env"
-import { Option } from "effect"
+import { Option, Schema } from "effect"
 import { type Answer, clip, type Turn } from "../Answer.ts"
+import type { Decision } from "../Decision.ts"
 import { mostHops, nextHop, permitted, type Reading, readable, refusal } from "../Web.ts"
 
 export type Box = {
   readonly id: string
   readonly cwd: string
   readonly command: ReadonlyArray<string>
-}
-
-export type Decision = {
-  readonly description: string
-  readonly schema: Record<string, unknown>
 }
 
 export type Knowledge = { readonly baseUrl: string; readonly fetch: typeof globalThis.fetch }
@@ -222,9 +218,9 @@ const failedCalls = (entries: ReadonlyArray<EntryRecord>): ReadonlySet<string> =
       .flatMap((message) => (message.role === "toolResult" && message.isError ? [message.toolCallId] : []))
   )
 
-const getJson = async (knowledge: Knowledge, path: string): Promise<unknown> => {
+const getJson = async (knowledge: Knowledge, path: string): Promise<Schema.Json> => {
   const response = await knowledge.fetch(`${knowledge.baseUrl}${path}`)
-  return response.json()
+  return Schema.decodeUnknownPromise(Schema.Json)(await response.json())
 }
 
 const knowledgeTools = (knowledge: Knowledge) => [

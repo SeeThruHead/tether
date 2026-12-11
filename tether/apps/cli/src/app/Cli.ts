@@ -1,5 +1,5 @@
-import { type Box, BoxId, BoxName, type BoxStatus, Devbox, type Labels } from "@tether/devbox"
-import { Cause, Console, Duration, Effect, Layer, Option, Predicate, Schema } from "effect"
+import { type Box, BoxId, BoxName, BoxStatus, Devbox, type Labels } from "@tether/devbox"
+import { Cause, Console, Duration, Effect, Layer, Option, Schema } from "effect"
 import { Argument, CliError, Command, Flag } from "effect/cli"
 import { runCommand } from "../features/runs/Runs.ts"
 import { Ssh } from "../features/ssh/Ssh.ts"
@@ -20,16 +20,13 @@ export class Failed extends Schema.TaggedError<Failed, { readonly brand: unique 
 
 const failed = (error: { readonly message: string }): Failed => new Failed({ detail: error.message })
 
-const statusWords: { readonly [Tag in BoxStatus["_tag"]]: string } = {
-  Starting: "starting",
-  Ready: "ready",
-  Stopping: "stopping",
-  Stopped: "stopped",
-  Failed: "failed"
-}
-
-const statusText = (status: BoxStatus): string =>
-  status._tag === "Failed" ? `failed: ${status.reason}` : statusWords[status._tag]
+const statusText: (status: BoxStatus) => string = BoxStatus.match({
+  Starting: () => "starting",
+  Ready: () => "ready",
+  Stopping: () => "stopping",
+  Stopped: () => "stopped",
+  Failed: (status) => `failed: ${status.reason}`
+})
 
 const labelText = (labels: Labels): string =>
   Object.entries(labels)
@@ -171,16 +168,15 @@ const ssh = Command.make(
   }, Effect.mapError(failed))
 ).pipe(Command.withDescription("Open a shell in a box, pinning the host key boat reports"))
 
-const readableMessage = (error: unknown): Option.Option<string> => {
-  if (!Predicate.hasProperty(error, "message")) return Option.none()
-  if (!Predicate.isString(error.message)) return Option.none()
-  if (error.message.length === 0) return Option.none()
+const Readable = Schema.Struct({ message: Schema.NonEmptyString })
 
-  return Option.some(error.message)
-}
+const readableMessage = Schema.decodeUnknownOption(Readable)
 
-export const causeMessage = (cause: Cause.Cause<unknown>): string =>
-  Option.getOrElse(readableMessage(Cause.squash(cause)), () => Cause.pretty(cause))
+export const causeMessage = <E>(cause: Cause.Cause<E>): string =>
+  Option.match(readableMessage(Cause.squash(cause)), {
+    onNone: () => Cause.pretty(cause),
+    onSome: (readable) => readable.message
+  })
 
 export const makeTether = <E, R>(provided: Layer.Layer<Devbox | Ssh, E, R>) => {
   const services = provided.pipe(

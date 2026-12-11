@@ -24,14 +24,17 @@ export type S3Config = {
   readonly credentials: Option.Option<{ readonly accessKeyId: string; readonly secretAccessKey: Redacted.Redacted }>
 }
 
-const messageOf = (cause: unknown): string =>
-  Predicate.isError(cause) ? cause.message : "it failed without saying why"
+const messageOf = (thrown: Option.Option<Error>): string =>
+  Option.match(thrown, { onNone: () => "it failed without saying why", onSome: (error) => error.message })
 
 const call = <A>(action: string, run: (signal: AbortSignal) => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: (cause) => new MirrorError({ action, detail: messageOf(cause) }) })
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) => new MirrorError({ action, detail: messageOf(Option.liftPredicate(cause, Predicate.isError)) })
+  })
 
-const local = <A, E>(action: string, effect: Effect.Effect<A, E>) =>
-  Effect.mapError(effect, (cause) => new MirrorError({ action, detail: messageOf(cause) }))
+const local = <A, E extends Error>(action: string, effect: Effect.Effect<A, E>) =>
+  Effect.mapError(effect, (cause) => new MirrorError({ action, detail: cause.message }))
 
 export const nameIn = (prefix: string) => (key: string) => String.slice(prefix.length)(key)
 

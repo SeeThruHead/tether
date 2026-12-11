@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
 import { Array, Effect, FileSystem, Option } from "effect"
 import { eventsOf } from "./Claude.ts"
-import { type Action, finish, initial, type Open, SpanKey, step } from "./Trace.ts"
+import { Action, finish, initial, type Open, SpanKey, step } from "./Trace.ts"
 
 const empty: { readonly open: Open; readonly actions: ReadonlyArray<Action> } = { open: initial, actions: [] }
 
@@ -13,7 +13,7 @@ const fold = (events: ReturnType<typeof eventsOf>) =>
   })
 
 const describeAction = (action: Action) =>
-  action._tag === "start"
+  Action.$is("start")(action)
     ? `start ${action.name}${Option.match(action.parent, { onNone: () => "", onSome: (parent) => ` under ${parent}` })}`
     : `end ${action.key}${action.attributes["tool.failed"] === true ? " failed" : ""}`
 

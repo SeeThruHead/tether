@@ -1,16 +1,15 @@
 import { Array, Context, Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import type { Answer } from "./Answer.ts"
+import type { Decision } from "./Decision.ts"
 import { ClaudeCode, type ClaudeAsk } from "./claude/ClaudeCode.ts"
 import { AgentError, OutOfTokens, outOfTokens } from "./Errors.ts"
 import { Mirror } from "./Mirror.ts"
 import * as Pi from "./pi/Pi.ts"
 import type { Reading } from "./Web.ts"
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-const fail = (error: unknown): AgentError | OutOfTokens =>
-  Option.getOrElse(outOfTokens(messageOf(error)), () => new AgentError({ detail: messageOf(error) }))
+const failure = (message: string): AgentError | OutOfTokens =>
+  Option.getOrElse(outOfTokens(message), () => new AgentError({ detail: message }))
 
 export { AgentError, OutOfTokens, outOfTokens } from "./Errors.ts"
 
@@ -21,7 +20,7 @@ const toClaude = (
     readonly model: string
     readonly instructions: string
     readonly prompt: string
-    readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
+    readonly decision?: Decision
   },
   to: ClaudeAsk,
   conversation: string
@@ -54,7 +53,7 @@ export class Agent extends Context.Service<
       readonly model: string
       readonly instructions: string
       readonly prompt: string
-      readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
+      readonly decision?: Decision
       readonly claude?: ClaudeAsk
     }): Effect.Effect<Answer, AgentError | OutOfTokens>
   }
@@ -97,7 +96,7 @@ export class Agent extends Context.Service<
                     },
                     signal
                   ),
-                catch: fail
+                catch: (thrown) => failure(thrown instanceof Error ? thrown.message : String(thrown))
               }).pipe(
                 Effect.ensuring(
                   mirror.save(directory, conversation).pipe(Effect.catch((error) => Effect.logWarning(error.message)))

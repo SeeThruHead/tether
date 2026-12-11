@@ -2,12 +2,14 @@ import {
   Array,
   Clock,
   Context,
+  Data,
   Effect,
   Exit,
   FileSystem,
   HashMap,
   Layer,
   Option,
+  Predicate,
   RcMap,
   Ref,
   Result,
@@ -21,6 +23,7 @@ import { Digest } from "effect/crypto"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { AgentError, type OutOfTokens, outOfTokens } from "../Errors.ts"
 import { Answer } from "../Answer.ts"
+import type { Decision } from "../Decision.ts"
 import { Mirror } from "../Mirror.ts"
 import { answerOf, argv, type ClaudeSession, type Event, eventOf, sessionOf, sessionPath } from "./Claude.ts"
 import * as Trace from "./Trace.ts"
@@ -47,7 +50,7 @@ export type Ask = {
   readonly model: string
   readonly instructions: string
   readonly prompt: string
-  readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
+  readonly decision?: Decision
 }
 
 export const staging = "/home/box/.tether-session"
@@ -75,7 +78,7 @@ type Spans = { readonly open: Trace.Open; readonly live: HashMap.HashMap<Trace.S
 const traced = Effect.gen(function* () {
   const state = yield* Ref.make<Spans>({ open: Trace.initial, live: HashMap.empty() })
 
-  const start = Effect.fnUntraced(function* (action: Extract<Trace.Action, { readonly _tag: "start" }>) {
+  const start = Effect.fnUntraced(function* (action: Data.TaggedEnum.Value<Trace.Action, "start">) {
     const { live } = yield* Ref.get(state)
     const parent = Option.flatMap(action.parent, (key) => HashMap.get(live, key))
     const span = yield* Effect.makeSpan(action.name, {
@@ -85,7 +88,7 @@ const traced = Effect.gen(function* () {
     yield* Ref.update(state, (current) => ({ ...current, live: HashMap.set(current.live, action.key, span) }))
   })
 
-  const end = Effect.fnUntraced(function* (action: Extract<Trace.Action, { readonly _tag: "end" }>) {
+  const end = Effect.fnUntraced(function* (action: Data.TaggedEnum.Value<Trace.Action, "end">) {
     const { live } = yield* Ref.get(state)
     const span = HashMap.get(live, action.key)
     if (Option.isNone(span)) return
@@ -96,7 +99,7 @@ const traced = Effect.gen(function* () {
   })
 
   const apply = (actions: ReadonlyArray<Trace.Action>) =>
-    Effect.forEach(actions, (action) => (action._tag === "start" ? start(action) : end(action)), { discard: true })
+    Effect.forEach(actions, Trace.Action.$match({ start, end }), { discard: true })
 
   const observe = Effect.fnUntraced(function* (event: Event) {
     const { open } = yield* Ref.get(state)
@@ -206,7 +209,7 @@ export class ClaudeCode extends Context.Service<
           const answer = yield* Result.match(answerOf(input.prompt, output.events, startedAt), {
             onFailure: (error) =>
               Effect.fail(
-                error._tag === "Unfinished"
+                Predicate.isTagged(error, "Unfinished")
                   ? new AgentError({ detail: withStderr(error.message, output.stderr) })
                   : failed(error.detail)
               ),

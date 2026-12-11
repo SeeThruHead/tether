@@ -1,4 +1,4 @@
-import { Agent, AgentError, Answer, type BoxAccess, type OutOfTokens, type Reading } from "@tether/agent"
+import { Agent, AgentError, Answer, type BoxAccess, type Decision, type OutOfTokens, type Reading } from "@tether/agent"
 import { RunFailed, Step, type Usage } from "@tether/client"
 import {
   Array,
@@ -374,7 +374,7 @@ type Think = {
   readonly model: string
   readonly instructions: string
   readonly prompt: string
-  readonly decision?: { readonly description: string; readonly schema: Record<string, unknown> }
+  readonly decision?: Decision
   readonly reading?: Reading
   readonly harness?: Harness
 }

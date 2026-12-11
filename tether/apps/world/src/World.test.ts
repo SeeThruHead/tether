@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer, Ref, Schema, String } from "effect"
-import { HttpClient, HttpClientError, HttpClientResponse, HttpRouter } from "effect/http"
+import { HttpBody, HttpClient, HttpClientError, HttpClientResponse, HttpRouter } from "effect/http"
 import { Apis } from "./Apis.ts"
 import { HelpCenter } from "./HelpCenter.ts"
 import { Page } from "./Page.ts"
@@ -27,7 +27,7 @@ const harnessAt = Effect.fnUntraced(function* (tetherUrl: string, world: Layer.L
             reason: new HttpClientError.TransportError({ request, description: "connection refused" })
           })
         }
-        const body = request.body._tag === "Uint8Array" ? decoder.decode(request.body.body) : ""
+        const body = request.body instanceof HttpBody.Uint8Array ? decoder.decode(request.body.body) : ""
         yield* Ref.update(deliveries, (all) => [...all, { url: request.url, headers: request.headers, body }])
         return HttpClientResponse.fromWeb(
           request,

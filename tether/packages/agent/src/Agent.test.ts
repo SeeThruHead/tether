@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Option, Ref } from "effect"
+import { Effect, Layer, Option, Predicate, Ref } from "effect"
 import { Agent, outOfTokens } from "./Agent.ts"
 import { ClaudeCode, type BoxAccess } from "./claude/ClaudeCode.ts"
 import { Mirror, MirrorError } from "./Mirror.ts"
@@ -122,7 +122,7 @@ describe("Agent", () => {
       const error = yield* Effect.flip(agent.ask(input))
 
       expect(error._tag).toBe("OutOfTokens")
-      expect(error._tag === "OutOfTokens" ? error.retryInMs : 0).toBe(42 * 60_000)
+      expect(Predicate.isTagged(error, "OutOfTokens") ? error.retryInMs : 0).toBe(42 * 60_000)
       expect(error.message).toContain("out of tokens")
     })
   )

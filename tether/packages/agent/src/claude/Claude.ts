@@ -1,6 +1,7 @@
 import { Array, DateTime, Effect, Option, Predicate, Result, Schema, String } from "effect"
 import { Digest } from "effect/crypto"
 import { type Answer, clip, type ToolCall, type Turn } from "../Answer.ts"
+import type { Decision } from "../Decision.ts"
 
 export const ClaudeSession = Schema.String.pipe(Schema.brand("ClaudeSession"))
 export type ClaudeSession = typeof ClaudeSession.Type
@@ -10,7 +11,7 @@ export type Run = {
   readonly resume: boolean
   readonly model: string
   readonly instructions: string
-  readonly decision: { readonly description: string; readonly schema: Record<string, unknown> } | undefined
+  readonly decision: Decision | undefined
 }
 
 const Text = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
@@ -111,14 +112,20 @@ export const partsOf = (event: Event): ReadonlyArray<Part> => {
   return Predicate.isString(content) ? [{ type: "text", text: content }] : keep(content, (item) => partOf(item))
 }
 
-const textOf = (content: unknown): string => {
-  if (Predicate.isString(content)) return content
-  if (!Array.isArray(content)) return ""
-  return Array.join(
-    keep(content, (item) => Option.map(textOfPart(item), (text) => text.text)),
-    ""
-  )
-}
+const ResultContent = Schema.Union([Schema.String, Schema.Array(Schema.Unknown)])
+
+const resultContentOf = Schema.decodeUnknownOption(ResultContent)
+
+const textOfContent = (content: typeof ResultContent.Type): string =>
+  Predicate.isString(content)
+    ? content
+    : Array.join(
+        keep(content, (item) => Option.map(textOfPart(item), (text) => text.text)),
+        ""
+      )
+
+const textOf = (content: (typeof ToolResult.Type)["content"]): string =>
+  Option.match(resultContentOf(content), { onNone: () => "", onSome: textOfContent })
 
 const millisOf = (event: Event, previous: number): number => {
   if (event.type === "result" || event.timestamp === undefined) return previous

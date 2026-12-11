@@ -1,4 +1,4 @@
-import { Array, Option, Schema, String } from "effect"
+import { Array, Data, Option, Schema, String } from "effect"
 import { type Event, partsOf } from "./Claude.ts"
 
 export const SpanKey = Schema.String.pipe(Schema.brand("SpanKey"))
@@ -6,15 +6,19 @@ export type SpanKey = typeof SpanKey.Type
 
 export type Open = { readonly turn: Option.Option<SpanKey>; readonly tools: ReadonlyArray<SpanKey> }
 
-export type Action =
-  | {
-      readonly _tag: "start"
-      readonly key: SpanKey
-      readonly name: string
-      readonly parent: Option.Option<SpanKey>
-      readonly attributes: Readonly<Record<string, unknown>>
-    }
-  | { readonly _tag: "end"; readonly key: SpanKey; readonly attributes: Readonly<Record<string, unknown>> }
+export type Attributes = Readonly<Record<string, string | boolean>>
+
+export type Action = Data.TaggedEnum<{
+  start: {
+    readonly key: SpanKey
+    readonly name: string
+    readonly parent: Option.Option<SpanKey>
+    readonly attributes: Attributes
+  }
+  end: { readonly key: SpanKey; readonly attributes: Attributes }
+}>
+
+export const Action = Data.taggedEnum<Action>()
 
 export type Stepped = { readonly open: Open; readonly actions: ReadonlyArray<Action> }
 
@@ -24,11 +28,7 @@ const turnKey = (message: string) => SpanKey.make(`turn:${message}`)
 
 const toolKey = (use: string) => SpanKey.make(`tool:${use}`)
 
-const end = (key: SpanKey, attributes: Readonly<Record<string, unknown>> = {}): Action => ({
-  _tag: "end",
-  key,
-  attributes
-})
+const end = (key: SpanKey, attributes: Attributes = {}): Action => Action.end({ key, attributes })
 
 const endTurn = (open: Open): ReadonlyArray<Action> =>
   Option.match(open.turn, { onNone: () => [], onSome: (key) => [end(key)] })
@@ -40,22 +40,22 @@ const assistant = (open: Open, event: Extract<Event, { readonly type: "assistant
     ? []
     : [
         ...endTurn(open),
-        {
-          _tag: "start",
+        Action.start({
           key,
           name: "claude.turn",
           parent: Option.none(),
           attributes: { "claude.message": event.message.id }
-        }
+        })
       ]
   const uses = Array.flatMap(partsOf(event), (part) => (part.type === "tool_use" ? [part] : []))
-  const tools: ReadonlyArray<Action> = Array.map(uses, (use) => ({
-    _tag: "start",
-    key: toolKey(use.id),
-    name: `claude.tool ${use.name}`,
-    parent: Option.some(key),
-    attributes: { "tool.name": use.name, "tool.arguments": String.substring(0, 300)(JSON.stringify(use.input)) }
-  }))
+  const tools: ReadonlyArray<Action> = Array.map(uses, (use) =>
+    Action.start({
+      key: toolKey(use.id),
+      name: `claude.tool ${use.name}`,
+      parent: Option.some(key),
+      attributes: { "tool.name": use.name, "tool.arguments": String.substring(0, 300)(JSON.stringify(use.input)) }
+    })
+  )
   return {
     open: { turn: Option.some(key), tools: [...open.tools, ...Array.map(uses, (use) => toolKey(use.id))] },
     actions: [...turn, ...tools]

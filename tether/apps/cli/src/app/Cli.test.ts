@@ -7,7 +7,7 @@ import {
   ConfigProvider,
   Duration,
   Effect,
-  type Exit,
+  Exit,
   Fiber,
   FileSystem,
   Layer,
@@ -17,7 +17,7 @@ import {
 } from "effect"
 import { Command } from "effect/cli"
 import { SecureRandom } from "effect/crypto"
-import { ChildProcessSpawner, type CommandLine } from "effect/process"
+import { ChildProcess, ChildProcessSpawner, type CommandLine } from "effect/process"
 import { TestClock, TestConsole } from "effect/testing"
 import { Ssh } from "../features/ssh/Ssh.ts"
 import { causeMessage, describeBox, Failed, makeTether, version } from "./Cli.ts"
@@ -37,7 +37,7 @@ const run = Effect.fnUntraced(function* (
   const spawner = Layer.mock(ChildProcessSpawner.ChildProcessSpawner)({
     exitCode: (command) =>
       Ref.update(spawned, (all) =>
-        command._tag === "StandardCommand" ? [...all, { command: command.command, args: command.args }] : all
+        ChildProcess.isStandardCommand(command) ? [...all, { command: command.command, args: command.args }] : all
       ).pipe(Effect.as(ChildProcessSpawner.ExitCode(options.sshExit ?? 0)))
   })
   const env = { XDG_STATE_HOME: state, HOME: path.join(state, "home"), ...options.env }
@@ -66,7 +66,7 @@ const simState = Effect.flatMap(Effect.service(BoatSim), Ref.get)
 
 const sandboxIds = Effect.map(simState, (state) => state.sandboxes.map((sandbox) => sandbox.id))
 
-const failureOf = (exit: Exit.Exit<void, unknown>): string => (exit._tag === "Failure" ? causeMessage(exit.cause) : "")
+const failureOf = (exit: Exit.Exit<void, unknown>): string => (Exit.isFailure(exit) ? causeMessage(exit.cause) : "")
 
 const TestEnv = Layer.mergeAll(BunServices.layer, simulatedBoat)
 

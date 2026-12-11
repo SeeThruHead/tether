@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer, Option, Predicate, Ref, Sink, Stream } from "effect"
 import { Digest } from "effect/crypto"
-import { ChildProcessSpawner } from "effect/process"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Mirror, S3Sdk } from "../Mirror.ts"
 import { fakeS3 } from "../Mirror.fixtures.ts"
 import { sessionOf, sessionPath } from "./Claude.ts"
@@ -49,7 +49,7 @@ const boxOf = (world: World): BoxAccess => ({
 const spawner = (world: World, stdout: string, stderr: string, conversation: string) =>
   ChildProcessSpawner.make((command) =>
     Effect.gen(function* () {
-      const standard = command._tag === "StandardCommand" ? command : undefined
+      const standard = ChildProcess.isStandardCommand(command) ? command : undefined
       const args = (standard?.args ?? []).map((word) => (Predicate.isString(word) ? word : "(redacted)"))
       yield* Ref.update(world.runs, (all) => [...all, [standard?.command ?? "", ...args]])
       const session = yield* sessionOf(conversation)

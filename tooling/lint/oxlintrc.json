@@ -42,7 +42,10 @@
     "house/theme-values-only": "error",
     "sth/no-tag-compare": "error",
     "sth/no-tag-literal": "error",
-    "sth/unknown-at-edge": ["error", { "edges": ["**/lint/house-rules.ts", "**/lint/coverage.ts"] }],
+    "sth/unknown-at-edge": [
+      "error",
+      { "edges": ["**/lint/house-rules.ts", "**/lint/coverage.ts", "**/world/tools/e2e.ts"] }
+    ],
     "effecttsgo/effect-try-without-catch": "error",
     "effecttsgo/map-map-error-to-map-both": "error",
     "effecttsgo/provide-merge-all-to-array": "error",
@@ -68,7 +71,7 @@
   },
   "overrides": [
     {
-      "files": ["**/tether/apps/**", "**/tether/packages/**"],
+      "files": ["**/tether/apps/console/**", "**/tether/apps/server/**"],
       "rules": {
         "sth/no-tag-compare": "off",
         "sth/no-tag-literal": "off",

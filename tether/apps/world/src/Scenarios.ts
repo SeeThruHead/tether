@@ -46,14 +46,14 @@ const hmac = Effect.fnUntraced(function* (secret: string, body: string) {
   return Hex.encode(new Uint8Array(signature))
 })
 
-const Json = Schema.fromJsonString(Schema.Unknown)
+const Json = Schema.fromJsonString(Schema.Json)
 
 export type Target = { readonly tether: string; readonly secret: string }
 
 const deliver = Effect.fnUntraced(function* (
   target: Target,
   service: "github" | "slack" | "discord" | "jira" | "intercom",
-  payload: unknown,
+  payload: Schema.Json,
   headers: Record<string, string>
 ) {
   const world = yield* World
@@ -202,7 +202,14 @@ const chatMessage = Effect.fnUntraced(function* (target: Target, service: "slack
           type: "event_callback",
           event_id: `Ev${message.id}`,
           event: reply
-            ? { type: "message", text, channel, ts: message.id, thread_ts: thread, user: author }
+            ? {
+                type: "message",
+                text,
+                channel,
+                ts: message.id,
+                ...(thread === undefined ? {} : { thread_ts: thread }),
+                user: author
+              }
             : { type: "app_mention", text: `<@U0TETHER> ${text}`, channel, ts: message.id, user: author }
         }
       : {
