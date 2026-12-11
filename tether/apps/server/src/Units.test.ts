@@ -59,6 +59,7 @@ const brokenLog = Layer.succeed(
     attemptEnd: () => Effect.fail(down),
     event: () => Effect.fail(down),
     eventOnce: () => Effect.fail(down),
+    cancelling: () => Effect.fail(down),
     deliver: () => Effect.fail(down),
     listening: () => Effect.fail(down),
     take: () => Effect.fail(down),

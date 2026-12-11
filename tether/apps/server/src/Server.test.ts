@@ -315,6 +315,46 @@ describe("tether against the fake world", () => {
       }).pipe(Effect.scoped)
   )
 
+  it.live("cancels a run while it is working, not waiting, so it does not finish its work", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+        channel: "C0ENG",
+        text: "<@U0TETHER> why is February wrong?"
+      })).json
+      const id = runIdIn(asked.tether)
+      yield* eventually(detail(harness, id), (found) => found?.events.some((event) => event.kind === "woke") === true)
+      const cancelled = yield* cancelRun({ runId: id, reason: "nobody needs it" }).pipe(Effect.provide(harness.context))
+      const run = yield* finished(harness, id)
+
+      expect(cancelled).toEqual({ runId: id, workflow: "Thread" })
+      expect(run.run.status).toBe("cancelled")
+      expect(run.events.map((event) => event.kind)).not.toContain("finished")
+    }).pipe(Effect.scoped)
+  )
+
+  it.live("takes two cancels of one waiting run at once, interrupting it once, and both see it cancelled", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+        channel: "C0ENG",
+        text: "<@U0TETHER> why is February wrong?"
+      })).json
+      const id = runIdIn(asked.tether)
+      yield* waiting(harness, id)
+      const cancel = cancelRun({ runId: id, reason: "nobody needs it" }).pipe(Effect.provide(harness.context))
+      const both = yield* Effect.all([cancel, cancel], { concurrency: 2 })
+      const run = yield* finished(harness, id)
+
+      expect(both).toEqual([
+        { runId: id, workflow: "Thread" },
+        { runId: id, workflow: "Thread" }
+      ])
+      expect(run.run.status).toBe("cancelled")
+      expect(run.events.filter((event) => event.kind === "cancelling")).toHaveLength(1)
+    }).pipe(Effect.scoped)
+  )
+
   it.live("refuses to cancel a run it does not know", () =>
     Effect.gen(function* () {
       const harness = yield* tether

@@ -10,7 +10,9 @@
     "test": "bun --bun vitest run --passWithNoTests",
     "server": "bun tools/server.ts",
     "aws-e2e": "bun tools/aws-e2e.ts",
-    "escape-e2e": "bun tools/escape.ts"
+    "escape-e2e": "bun tools/escape.ts",
+    "test:tear": "tear test tools/cancel.tear.ts --runs 25",
+    "test:tear:bugs": "tear test tools/cancel-while-busy.tear.ts --runs 1 && tear test tools/cancel-just-started.tear.ts --runs 3"
   },
   "dependencies": {
     "@aws-sdk/client-rds": "3.1164.0",
@@ -30,6 +32,7 @@
     "effect": "4.1.2"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.3.1",
     "@effect/tsgo": "0.67.7",
     "@effect/vitest": "4.1.2",
     "@tether/world": "workspace:*",

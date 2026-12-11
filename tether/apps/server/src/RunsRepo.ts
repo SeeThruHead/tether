@@ -137,6 +137,7 @@ export class RunsRepo extends Context.Service<
     attemptEnd(attempt: AttemptEnd): Effect.Effect<void, RunsRepoError>
     event(runId: string, kind: string, detail: string): Effect.Effect<void, RunsRepoError>
     eventOnce(runId: string, kind: string, detail: string): Effect.Effect<void, RunsRepoError>
+    cancelling(runId: string, reason: string): Effect.Effect<boolean, RunsRepoError>
     deliver(runId: string, message: string, source: string): Effect.Effect<boolean, RunsRepoError>
     listening(runId: string): Effect.Effect<Option.Option<string>, RunsRepoError>
     take(runId: string): Effect.Effect<ReadonlyArray<string>, RunsRepoError>
@@ -288,6 +289,19 @@ export class RunsRepo extends Context.Service<
         Effect.mapError(failure("start an attempt"))
       )
 
+      const cancelling = Effect.fn("RunsRepo.cancelling")(
+        function* (runId: string, reason: string) {
+          yield* sql`select pg_advisory_xact_lock(hashtext(${runId}))`
+          const written = yield* sql`insert into tether_events (run_id, kind, detail)
+              select ${runId}, 'cancelling', ${reason}
+              where not exists (select 1 from tether_events where run_id = ${runId} and kind = 'cancelling')
+              returning detail as message`.pipe(Effect.flatMap(decodeMessages))
+          return written.length > 0
+        },
+        sql.withTransaction,
+        Effect.mapError(failure("record a cancel"))
+      )
+
       const attemptEnd = Effect.fn("RunsRepo.attemptEnd")(
         function* (attempt: AttemptEnd) {
           yield* sql`update tether_attempts set status = ${attempt.status}, ended_at = to_timestamp(${attempt.endedAt / 1000}),
@@ -303,6 +317,7 @@ export class RunsRepo extends Context.Service<
         start,
         attemptStart,
         attemptEnd,
+        cancelling,
         finish: (id, outcome) =>
           sql`update tether_runs set status = ${outcome.status}, output = ${JSON.stringify(outcome.output ?? null)}::jsonb,
               error = ${outcome.error}, ended_at = now() where id = ${id} and ended_at is null`.pipe(

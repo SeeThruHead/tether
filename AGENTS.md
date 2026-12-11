@@ -65,7 +65,10 @@ the coverage of what it names when you touch that code. A failing test still fai
 - `bun run --cwd tether/apps/cli tether run label --pr <n>`: label a pull request on `sth/tether-playground`.
 - `--request <id>` on any run returns the same execution instead of starting another, also after a server restart.
 - `bun run --cwd tether/apps/cli tether run cancel --run <id> --reason "..."`: cancel a run that is still going
-  (`src/Cancel.ts`). Its workflow is interrupted through the engine, a workflow finalizer (which runs only when a run
+  (`src/Cancel.ts`). The first cancel of a run records it (`RunsRepo.cancelling`, one per run) and interrupts its
+  workflow with the engine's unsafe interrupt, which also cuts a run that is busy in a step rather than waiting; the
+  engine starts no further activity once the interrupt is stored. The call answers once the run has ended, and refuses
+  if it ended some other way first. A workflow finalizer (which runs only when a run
   ends for good, never on a restart) records it as `cancelled` and removes its box, and the console shows it as failed
   with "cancelled".
 
