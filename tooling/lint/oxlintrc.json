@@ -44,7 +44,7 @@
     "sth/no-tag-literal": "error",
     "sth/unknown-at-edge": [
       "error",
-      { "edges": ["**/lint/house-rules.ts", "**/lint/coverage.ts", "**/world/tools/e2e.ts"] }
+      { "edges": ["**/lint/house-rules.ts", "**/lint/coverage.ts", "**/world/tools/e2e.ts", "**/server/src/RunLog.ts"] }
     ],
     "effecttsgo/effect-try-without-catch": "error",
     "effecttsgo/map-map-error-to-map-both": "error",
@@ -71,7 +71,18 @@
   },
   "overrides": [
     {
-      "files": ["**/tether/apps/server/**"],
+      "files": [
+        "**/tether/apps/server/src/RunsRepo.ts",
+        "**/tether/apps/server/src/Failure.ts",
+        "**/tether/apps/server/src/ConsoleLive.ts",
+        "**/tether/apps/server/src/Forge.ts",
+        "**/tether/apps/server/src/Secrets.ts",
+        "**/tether/apps/server/src/Boxes.test.ts",
+        "**/tether/apps/server/src/testing.fixtures.ts",
+        "**/tether/apps/server/src/chat/**",
+        "**/tether/apps/server/src/integrations/**",
+        "**/tether/apps/server/tools/**"
+      ],
       "rules": {
         "sth/no-tag-compare": "off",
         "sth/no-tag-literal": "off",

@@ -1,7 +1,7 @@
 import { AskInput, AskResult, RunFailed } from "@tether/client"
 import { Effect, Option } from "effect"
 import { Workflow } from "effect/workflow"
-import { boxFor, closeBox, closeOnFailure, recorded, openBox, run, think, usageOf } from "../Steps.ts"
+import { boxFor, closeBox, closeOnFailure, inBox, recorded, openBox, run, think, usageOf } from "../Steps.ts"
 
 export const Ask = Workflow.make("Ask", {
   payload: AskInput,
@@ -24,7 +24,7 @@ export const AskLayer = Ask.toLayer(
       })
       const answered = yield* think({
         key: executionId,
-        access: { _tag: "box", box },
+        access: inBox(box),
         model: input.model,
         instructions: Option.isSome(cloned)
           ? `${instructions} The repository is checked out at /work/repo.`

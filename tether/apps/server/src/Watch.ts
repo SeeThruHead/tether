@@ -8,7 +8,9 @@ import { CodexReview } from "./workflows/CodexReview.ts"
 import { Label } from "./workflows/Label.ts"
 import { Review } from "./workflows/Review.ts"
 
-const workflowOf = (name: string | undefined) => (name === Review._tag ? Review : Change)
+const byName: Readonly<Record<string, typeof Review | typeof Change>> = { [Review._tag]: Review, [Change._tag]: Change }
+
+const workflowOf = (name: string | undefined) => (name === undefined ? Change : (byName[name] ?? Change))
 
 const tell = Effect.fnUntraced(function* (runId: string, message: { readonly text: string; readonly source: string }) {
   const found = yield* (yield* RunsRepo).find(runId)

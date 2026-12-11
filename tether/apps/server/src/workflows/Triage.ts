@@ -2,7 +2,7 @@ import { RunFailed, Step, Usage } from "@tether/client"
 import { Array, Effect, Option, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { Jira } from "../Jira.ts"
-import { boxFor, closeBox, closeOnFailure, openBox, recorded, run, step, think, usageOf } from "../Steps.ts"
+import { boxFor, closeBox, closeOnFailure, inBox, openBox, recorded, run, step, think, usageOf } from "../Steps.ts"
 
 export const Triage = Workflow.make("Triage", {
   payload: { requestId: Schema.String, key: Schema.String, model: Schema.String },
@@ -63,7 +63,7 @@ export const TriageLayer = Triage.toLayer(
       })
       const decided = yield* think({
         key: executionId,
-        access: { _tag: "box", box },
+        access: inBox(box),
         model: input.model,
         instructions,
         prompt: `${input.key}: ${issue.value.summary}\n\n${issue.value.description}`,

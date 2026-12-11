@@ -16,7 +16,8 @@ import {
 } from "effect"
 import { Activity, DurableClock, Workflow, WorkflowEngine } from "effect/workflow"
 import { attemptStatus, failureOf } from "./Failure.ts"
-import { type AttemptEnd, RunsRepo } from "./RunsRepo.ts"
+import { endAttempt, recordStep, startAttempt } from "./RunLog.ts"
+import { RunsRepo } from "./RunsRepo.ts"
 import { type Box, Boxes, daemonPath } from "./Boxes.ts"
 
 const Exec = Schema.Struct({ exitCode: Schema.Finite, stdout: Schema.String, stderr: Schema.String })
@@ -34,67 +35,27 @@ const outOfTokensWaits = Metric.counter("tether_out_of_tokens_waits", {
   description: "Times an agent step ran out of model tokens and waited for the limit to reset"
 })
 
-type StepStatus = "running" | "done" | "accepted" | "failed"
-
 type Finished = "done" | "accepted"
 
 type Retry = { readonly times: number; readonly base: Duration.Input }
 
 type StepOptions<A> = {
   readonly outcome?: (value: A) => Finished
-  readonly input?: unknown
+  readonly input?: Schema.Json
   readonly retry?: Retry
 }
 
 export const forgeReads: Retry = { times: 3, base: "1 second" }
 
-export const retryable = (error: unknown): boolean =>
+export const retryable = (error: object): boolean =>
   Predicate.hasProperty(error, "retryable") && error.retryable === true
 
 const retrying =
   (retry: Retry | undefined) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  <A, E extends object, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     retry === undefined
       ? effect
       : Effect.retry(effect, { schedule: Schedule.exponential(retry.base), times: retry.times, while: retryable })
-
-const recordStep = (step: {
-  readonly name: string
-  readonly status: StepStatus
-  readonly ms: number
-  readonly detail: string
-  readonly output: unknown
-  readonly startedAt: number
-}) =>
-  Effect.gen(function* () {
-    const repo = yield* RunsRepo
-    const instance = yield* WorkflowEngine.WorkflowInstance
-    const span = yield* Effect.orDie(Effect.currentSpan)
-    yield* repo.step({
-      ...step,
-      runId: instance.executionId,
-      traceId: span.traceId,
-      spanId: span.spanId
-    })
-  }).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
-
-const startAttempt = (step: string, input: unknown, startedAt: number) =>
-  Effect.gen(function* () {
-    const repo = yield* RunsRepo
-    const instance = yield* WorkflowEngine.WorkflowInstance
-    return yield* Effect.asSome(repo.attemptStart({ runId: instance.executionId, step, input, startedAt }))
-  }).pipe(Effect.catch((error) => Effect.as(Effect.logWarning(error.message), Option.none<number>())))
-
-const endAttempt = (step: string, attempt: Option.Option<number>, end: Omit<AttemptEnd, "runId" | "step" | "n">) =>
-  Option.match(attempt, {
-    onNone: () => Effect.void,
-    onSome: (n) =>
-      Effect.gen(function* () {
-        const repo = yield* RunsRepo
-        const instance = yield* WorkflowEngine.WorkflowInstance
-        yield* repo.attemptEnd({ ...end, runId: instance.executionId, step, n })
-      }).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
-  })
 
 const triggerOf = (requestId: string): string => {
   const [prefix] = String.split(":")(requestId)
@@ -203,7 +164,7 @@ const recordFailure = Effect.fnUntraced(function* (
   name: string,
   started: number,
   attempt: Option.Option<number>,
-  cause: Cause.Cause<unknown>
+  cause: Cause.Cause<{ readonly message: string }>
 ) {
   const ended = yield* Clock.currentTimeMillis
   const failure = failureOf(cause)
@@ -360,9 +321,18 @@ export const closeBox = (box: string, label = "") =>
     () => `removed ${box}`
   )
 
-export type Access =
-  | { readonly _tag: "box"; readonly box: string; readonly helpCenter?: string }
-  | { readonly _tag: "knowledge"; readonly baseUrl: string }
+export const Access = Schema.Union([
+  Schema.TaggedStruct("box", { box: Schema.String, helpCenter: Schema.optionalKey(Schema.String) }),
+  Schema.TaggedStruct("knowledge", { baseUrl: Schema.String })
+]).pipe(Schema.toTaggedUnion("_tag"))
+export type Access = typeof Access.Type
+
+export const inBox = (box: string): Access => Access.cases.box.make({ box })
+
+export const Woke = Schema.Union([
+  Schema.TaggedStruct("message", { text: Schema.String }),
+  Schema.TaggedStruct("wake", {})
+]).pipe(Schema.toTaggedUnion("_tag"))
 
 const nameOf = (input: { readonly name?: string }) => input.name ?? "agent"
 
@@ -382,7 +352,7 @@ type Think = {
 const Attempt = Schema.Union([
   Schema.TaggedStruct("answered", { answer: Answer }),
   Schema.TaggedStruct("outOfTokens", { detail: Schema.String, retryInMs: Schema.Finite })
-])
+]).pipe(Schema.toTaggedUnion("_tag"))
 
 const resumePrompt = [
   "You were paused because the model ran out of tokens, and the limit has now reset.",
@@ -404,21 +374,20 @@ const askOf = (input: Think, wait: number) => ({
 const askPi = Effect.fnUntraced(function* (input: Think, wait: number) {
   const agent = yield* Agent
   const access = input.access
-  const where =
-    access._tag === "box"
-      ? {
-          box: {
-            id: `box:${access.box}`,
-            cwd: "/work",
-            command: yield* (yield* (yield* Boxes).open(access.box)).attach([daemonPath])
-          },
-          ...(access.helpCenter === undefined ? {} : { knowledge: { baseUrl: access.helpCenter } })
-        }
-      : { knowledge: { baseUrl: access.baseUrl } }
+  const where = Access.guards.box(access)
+    ? {
+        box: {
+          id: `box:${access.box}`,
+          cwd: "/work",
+          command: yield* (yield* (yield* Boxes).open(access.box)).attach([daemonPath])
+        },
+        ...(access.helpCenter === undefined ? {} : { knowledge: { baseUrl: access.helpCenter } })
+      }
+    : { knowledge: { baseUrl: access.baseUrl } }
   if (wait === 0)
     yield* note(
       "agent",
-      access._tag === "box"
+      Access.guards.box(access)
         ? `${nameOf(input)} works in box ${access.box} with read, write, edit and bash${access.helpCenter === undefined ? "" : ", plus the help center"}`
         : `${nameOf(input)} has no box and no repository: help center tools only`
     )
@@ -448,7 +417,7 @@ const attempt = (input: Think, wait: number) =>
     Attempt,
     Effect.gen(function* () {
       const access = input.access
-      const answer = yield* (input.harness ?? harnessOf(input.model)) === "claude" && access._tag === "box"
+      const answer = yield* (input.harness ?? harnessOf(input.model)) === "claude" && Access.guards.box(access)
         ? askClaude(input, access.box, wait)
         : askPi(input, wait)
       yield* agentCost.pipe(Metric.withAttributes({ model: input.model }), Metric.update(answer.cost))
@@ -461,16 +430,16 @@ const attempt = (input: Think, wait: number) =>
         Metric.update(answer.tokens.output)
       )
 
-      return { _tag: "answered" as const, answer }
+      return Attempt.cases.answered.make({ answer })
     }).pipe(
       Effect.catchTag("OutOfTokens", (limit: OutOfTokens) =>
-        Effect.succeed({ _tag: "outOfTokens" as const, detail: limit.detail, retryInMs: limit.retryInMs })
+        Effect.succeed(Attempt.cases.outOfTokens.make({ detail: limit.detail, retryInMs: limit.retryInMs }))
       )
     ),
-    (result) =>
-      result._tag === "answered"
-        ? `${result.answer.turns} turns, ${result.answer.tools.length} tool calls, $${result.answer.cost.toFixed(4)}`
-        : `out of tokens, waiting ${Duration.format(Duration.millis(result.retryInMs))}`,
+    Attempt.match({
+      answered: ({ answer }) => `${answer.turns} turns, ${answer.tools.length} tool calls, $${answer.cost.toFixed(4)}`,
+      outOfTokens: ({ retryInMs }) => `out of tokens, waiting ${Duration.format(Duration.millis(retryInMs))}`
+    }),
     {
       input: {
         model: input.model,
@@ -512,7 +481,7 @@ export const think = (
   > =>
     Effect.flatMap(attempt(input, wait), (result) => {
       const value = result.value
-      if (value._tag === "answered") return Effect.succeed({ value: value.answer, step: result.step })
+      if (Attempt.guards.answered(value)) return Effect.succeed({ value: value.answer, step: result.step })
       if (wait >= mostWaits)
         return Effect.fail(
           new RunFailed({ step: attemptName(input, wait), detail: `still out of tokens after ${wait} waits` })
@@ -546,7 +515,7 @@ const removeBoxOnCancel = Effect.fnUntraced(function* (executionId: string) {
   )
 })
 
-export const closeOnFailure = <A, E, R>(effect: Effect.Effect<A, E, R>, _input: unknown, executionId: string) =>
+export const closeOnFailure = <A, E, R>(effect: Effect.Effect<A, E, R>, _input: object, executionId: string) =>
   Effect.andThen(
     removeBoxOnCancel(executionId),
     Effect.onError(effect, (cause) =>

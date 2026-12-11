@@ -3,7 +3,7 @@ import { Duration, Effect, Schema } from "effect"
 import { DurableClock, DurableDeferred, Workflow } from "effect/workflow"
 import { Chat, Place } from "../chat/Chat.ts"
 import { RunsRepo } from "../RunsRepo.ts"
-import { type Access, boxFor, closeBox, closeOnFailure, note, openBox, recorded, run, step, think } from "../Steps.ts"
+import { Access, boxFor, closeBox, closeOnFailure, note, openBox, recorded, run, step, think, Woke } from "../Steps.ts"
 
 export const Persona = Schema.Literals(["engineer", "support", "product", "customer"])
 export type Persona = typeof Persona.Type
@@ -36,16 +36,14 @@ const voices: Record<Persona, string> = {
     "You are Wendy, Acme's support assistant, talking to a customer. You can only use the help center; you have no access to code or internal systems, so never guess at internals. Answer from the articles, quote the policy that applies, work through their numbers if they give any, and offer to pass them to a person if the articles do not cover it."
 }
 
-const accessFor = (persona: Persona, box: string, helpCenter: string): Access =>
-  persona === "customer"
-    ? { _tag: "knowledge", baseUrl: helpCenter }
-    : persona === "engineer"
-      ? { _tag: "box", box }
-      : { _tag: "box", box, helpCenter }
+const accessFor = (persona: Persona, box: string, helpCenter: string): Access => {
+  if (persona === "customer") return Access.cases.knowledge.make({ baseUrl: helpCenter })
+  if (persona === "engineer") return Access.cases.box.make({ box })
+
+  return Access.cases.box.make({ box, helpCenter })
+}
 
 export const messageDeferred = (turn: number) => DurableDeferred.make(`message ${turn}`, { success: Schema.String })
-
-const Woke = Schema.Union([Schema.TaggedStruct("message", { text: Schema.String }), Schema.TaggedStruct("wake", {})])
 
 export const ThreadLayer = Thread.toLayer(
   Effect.fn("Thread")(
@@ -54,7 +52,7 @@ export const ThreadLayer = Thread.toLayer(
       const access = accessFor(input.persona, box, input.helpCenter)
 
       const answer = Effect.fnUntraced(function* (turn: number, message: string) {
-        if (access._tag === "box") {
+        if (Access.guards.box(access)) {
           yield* openBox(box, ` ${turn}`)
           yield* run(box, `clone ${turn}`, `rm -rf repo && git clone -q ${input.repo} repo && echo cloned`)
         }
@@ -80,7 +78,7 @@ export const ThreadLayer = Thread.toLayer(
           }),
           () => `replied in ${input.place.platform}`
         )
-        if (access._tag === "box") yield* closeBox(box, ` ${turn}`)
+        if (Access.guards.box(access)) yield* closeBox(box, ` ${turn}`)
       })
 
       const waitFor = Effect.fnUntraced(function* (turn: number) {
@@ -92,7 +90,7 @@ export const ThreadLayer = Thread.toLayer(
           }),
           (messages) => `${messages.length} waiting`
         )
-        if (pending.value.length > 0) return { _tag: "message" as const, text: pending.value.join("\n\n") }
+        if (pending.value.length > 0) return Woke.cases.message.make({ text: pending.value.join("\n\n") })
 
         yield* note("listening", `message ${turn}`, true)
         yield* note(
@@ -105,18 +103,18 @@ export const ThreadLayer = Thread.toLayer(
           success: Woke,
           error: Schema.Never,
           effects: [
-            Effect.map(DurableDeferred.await(messageDeferred(turn)), (text) => ({ _tag: "message" as const, text })),
+            Effect.map(DurableDeferred.await(messageDeferred(turn)), (text) => Woke.cases.message.make({ text })),
             Effect.as(
               DurableClock.sleep({
                 name: `check-in ${turn}`,
                 duration: Duration.seconds(input.checkInSeconds),
                 inMemoryThreshold: 0
               }),
-              { _tag: "wake" as const }
+              Woke.cases.wake.make({})
             )
           ]
         })
-        if (woke._tag === "wake") return woke
+        if (Woke.guards.wake(woke)) return woke
 
         const queued = yield* step(
           `read message ${turn}`,
@@ -126,7 +124,7 @@ export const ThreadLayer = Thread.toLayer(
           }),
           (messages) => `${messages.length} new`
         )
-        return { _tag: "message" as const, text: queued.value.join("\n\n") }
+        return Woke.cases.message.make({ text: queued.value.join("\n\n") })
       })
 
       const converse: (
@@ -140,7 +138,7 @@ export const ThreadLayer = Thread.toLayer(
       > = Effect.fnUntraced(function* (turn, message, checkIns) {
         yield* answer(turn, message)
         const next = yield* waitFor(turn)
-        if (next._tag === "message") return yield* converse(turn + 1, next.text, checkIns)
+        if (Woke.guards.message(next)) return yield* converse(turn + 1, next.text, checkIns)
         yield* note(
           "woke",
           `turn ${turn}: check-in timer after ${Duration.format(Duration.seconds(input.checkInSeconds))}`,

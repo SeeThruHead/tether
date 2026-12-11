@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import * as BunCrypto from "@effect/platform-bun/BunCrypto"
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Duration, Effect, Layer, Random, Ref } from "effect"
+import { DateTime, Duration, Effect, Layer, Option, Predicate, Random, Ref } from "effect"
 import { type AnnounceOptions, announceFailures } from "./Announce.ts"
 import { RoomAgent, type RoomMessage, RoomChannel, Rooms, RoomsError } from "./Rooms.ts"
 import { RunsRepo } from "./RunsRepo.ts"
@@ -63,7 +63,7 @@ describe("announceFailures", () => {
         yield* announceFailures(options, from).pipe(Effect.provide(recording(posts)))
         const mine = (yield* Ref.get(posts)).filter((post) => post.key === `tether:failed:${id}`)
         const found = yield* (yield* RunsRepo).find(id)
-        const events = found._tag === "Some" ? found.value.events : []
+        const events = Option.match(found, { onNone: () => [], onSome: (run) => run.events })
 
         expect(mine.map((post) => post.text)).toEqual([
           `@chief-of-staff tether run failed: Change sth/tether#12, step agent: change: tests failed: AssertionError: expected 2 to be 3 https://tether.example/console/runs/${id}`
@@ -84,7 +84,7 @@ describe("announceFailures", () => {
       yield* announceFailures(options, from).pipe(Effect.provide(recording(posts)))
       const mine = (yield* Ref.get(posts)).filter((post) => post.key === `tether:failed:${id}`)
 
-      expect(failed._tag === "RoomsError" && failed.retryable).toBe(true)
+      expect(Predicate.isTagged(failed, "RoomsError") && failed.retryable).toBe(true)
       expect(mine).toHaveLength(1)
     }).pipe(Effect.provide(database))
   )
@@ -102,7 +102,7 @@ describe("announceFailures", () => {
       yield* announceFailures(options, from).pipe(Effect.provide(recording(posts)))
       const mine = (yield* Ref.get(posts)).filter((post) => post.key === `tether:failed:${id}`)
       const found = yield* (yield* RunsRepo).find(id)
-      const events = found._tag === "Some" ? found.value.events : []
+      const events = Option.match(found, { onNone: () => [], onSome: (run) => run.events })
 
       expect(mine).toEqual([])
       expect(events.filter((event) => event.kind === "announce refused").map((event) => event.detail)).toEqual([

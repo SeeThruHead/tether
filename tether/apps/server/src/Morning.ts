@@ -1,5 +1,5 @@
 import { onCron, type TimeZone } from "./Cron.ts"
-import { Array, DateTime, Duration, Effect, Layer, Option, Order, Record, Schema, String } from "effect"
+import { Array, DateTime, Duration, Effect, Layer, Option, Order, Record, Result, Schema, String } from "effect"
 import { Chat, type Place } from "./chat/Chat.ts"
 import { type RoomChannel, RoomMessageKey, Rooms } from "./Rooms.ts"
 import { type RunRow, RunsRepo } from "./RunsRepo.ts"
@@ -143,12 +143,12 @@ const sendEverywhere = Effect.fnUntraced(function* (options: SummaryOptions, kin
     onSome: (channel) => rooms.post({ channel, text: forRooms(text), key: keyFor(kind, now) })
   })
   const [chatPost, roomsPost] = yield* Effect.all([Effect.result(toChat), Effect.result(toRooms)])
-  if (chatPost._tag === "Failure")
+  if (Result.isFailure(chatPost))
     yield* Effect.logWarning(`the ${kind} did not reach chat: ${chatPost.failure.message}`)
-  if (roomsPost._tag === "Failure")
+  if (Result.isFailure(roomsPost))
     yield* Effect.logWarning(`the ${kind} did not reach the rooms: ${roomsPost.failure.message}`)
-  if (chatPost._tag === "Failure") return yield* chatPost.failure
-  if (roomsPost._tag === "Failure") return yield* roomsPost.failure
+  if (Result.isFailure(chatPost)) return yield* chatPost.failure
+  if (Result.isFailure(roomsPost)) return yield* roomsPost.failure
 })
 
 export const sendSummary = Effect.fn("Morning.sendSummary")(function* (options: SummaryOptions) {

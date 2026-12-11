@@ -2,7 +2,19 @@ import { LabelInput, LabelResult, RunFailed } from "@tether/client"
 import { Array, Effect, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { Forges } from "../Forge.ts"
-import { boxFor, closeBox, closeOnFailure, forgeReads, recorded, openBox, run, step, think, usageOf } from "../Steps.ts"
+import {
+  boxFor,
+  closeBox,
+  closeOnFailure,
+  inBox,
+  forgeReads,
+  recorded,
+  openBox,
+  run,
+  step,
+  think,
+  usageOf
+} from "../Steps.ts"
 
 export const Label = Workflow.make("Label", {
   payload: LabelInput,
@@ -78,7 +90,7 @@ export const LabelLayer = Label.toLayer(
       )
       const decided = yield* think({
         key: executionId,
-        access: { _tag: "box", box },
+        access: inBox(box),
         model: input.model,
         instructions,
         prompt: [

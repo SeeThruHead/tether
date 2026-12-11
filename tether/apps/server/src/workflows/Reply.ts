@@ -2,7 +2,7 @@ import { RunFailed, Step } from "@tether/client"
 import { Effect, Option, Schema } from "effect"
 import { Workflow } from "effect/workflow"
 import { Chat, Place } from "../chat/Chat.ts"
-import { boxFor, closeBox, closeOnFailure, recorded, openBox, run, step, think } from "../Steps.ts"
+import { boxFor, closeBox, closeOnFailure, inBox, recorded, openBox, run, step, think } from "../Steps.ts"
 
 export const Reply = Workflow.make("Reply", {
   payload: {
@@ -33,7 +33,7 @@ export const ReplyLayer = Reply.toLayer(
       })
       const answered = yield* think({
         key: executionId,
-        access: { _tag: "box", box },
+        access: inBox(box),
         model: input.model,
         instructions: `${instructions}${Option.isSome(cloned) ? " The repository is checked out at /work/repo." : ""}`,
         prompt: input.prompt

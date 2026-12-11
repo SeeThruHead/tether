@@ -10,6 +10,7 @@ import {
   harnessOf,
   closeBox,
   closeOnFailure,
+  inBox,
   openBox,
   recorded,
   run,
@@ -110,7 +111,7 @@ export const IssueTriageLayer = IssueTriage.toLayer(
       yield* sealBox(box, "", harnessOf(input.model))
       const judged = yield* think({
         key: executionId,
-        access: { _tag: "box", box },
+        access: inBox(box),
         model: input.model,
         instructions,
         prompt: [

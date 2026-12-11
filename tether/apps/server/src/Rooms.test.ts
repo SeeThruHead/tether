@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Redacted, Ref } from "effect"
-import { HttpClient, HttpClientError, type HttpClientRequest, HttpClientResponse } from "effect/http"
+import { HttpBody, HttpClient, HttpClientError, type HttpClientRequest, HttpClientResponse } from "effect/http"
 import { RoomChannel, RoomMessageKey, Rooms, roomsTokenOf } from "./Rooms.ts"
 
 type Seen = {
@@ -11,7 +11,7 @@ type Seen = {
 }
 
 const bodyOf = (request: HttpClientRequest.HttpClientRequest): unknown =>
-  request.body._tag === "Uint8Array" ? JSON.parse(new TextDecoder().decode(request.body.body)) : null
+  request.body instanceof HttpBody.Uint8Array ? JSON.parse(new TextDecoder().decode(request.body.body)) : null
 
 const fold = (seen: Ref.Ref<ReadonlyArray<Seen>>, answer: string, status = 200) =>
   HttpClient.make((request) =>

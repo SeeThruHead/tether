@@ -11,6 +11,7 @@ import {
   boxFor,
   closeBox,
   closeOnFailure,
+  inBox,
   note,
   openBox,
   recorded,
@@ -19,7 +20,8 @@ import {
   sealBox,
   step,
   think,
-  unsealBox
+  unsealBox,
+  Woke
 } from "../Steps.ts"
 
 export const Change = Workflow.make("Change", {
@@ -60,8 +62,6 @@ const decision = {
     additionalProperties: false
   }
 }
-
-const Woke = Schema.Union([Schema.TaggedStruct("message", { text: Schema.String }), Schema.TaggedStruct("wake", {})])
 
 const inbox = (name: string, executionId: string) =>
   step(
@@ -122,7 +122,7 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
       key: `${executionId}/${round}`,
       name: `agent ${round}`,
       conversation: executionId,
-      access: { _tag: "box", box },
+      access: inBox(box),
       model: input.model,
       instructions: plan.instructions,
       prompt: prompt(prepared),
@@ -170,7 +170,7 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
 
   const waitFor = Effect.fnUntraced(function* (round: number) {
     const pending = yield* inbox(`check reviews ${round}`, executionId)
-    if (pending.value.length > 0) return { _tag: "message" as const, text: pending.value.join("\n\n") }
+    if (pending.value.length > 0) return Woke.cases.message.make({ text: pending.value.join("\n\n") })
 
     yield* note("listening", `review ${round}`, true)
     yield* note(
@@ -183,12 +183,8 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
       success: Woke,
       error: Schema.Never,
       effects: [
-        Effect.map(
-          DurableDeferred.await(DurableDeferred.make(`review ${round}`, { success: Schema.String })),
-          (text) => ({
-            _tag: "message" as const,
-            text
-          })
+        Effect.map(DurableDeferred.await(DurableDeferred.make(`review ${round}`, { success: Schema.String })), (text) =>
+          Woke.cases.message.make({ text })
         ),
         Effect.as(
           DurableClock.sleep({
@@ -196,14 +192,14 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
             duration: Duration.seconds(input.checkInSeconds),
             inMemoryThreshold: 0
           }),
-          { _tag: "wake" as const }
+          Woke.cases.wake.make({})
         )
       ]
     })
-    if (woke._tag === "wake") return woke
+    if (Woke.guards.wake(woke)) return woke
 
     const queued = yield* inbox(`read reviews ${round}`, executionId)
-    return { _tag: "message" as const, text: queued.value.join("\n\n") }
+    return Woke.cases.message.make({ text: queued.value.join("\n\n") })
   })
 
   const comment = (name: string, body: string) =>
@@ -220,7 +216,7 @@ export const pullLoop = Effect.fnUntraced(function* (input: PullInput, execution
   const review: (round: number, reminders: number) => Effect.Effect<PullEnded, RunFailed, Needs> = Effect.fnUntraced(
     function* (round, reminders) {
       const next = yield* waitFor(round)
-      if (next._tag === "wake") {
+      if (Woke.guards.wake(next)) {
         yield* note("woke", `round ${round}: reminder timer`, true)
         return reminders >= input.checkIns
           ? { pull: opened.value.number, rounds: round, ended: "nobody reviewed it" }

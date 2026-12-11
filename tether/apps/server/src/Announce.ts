@@ -1,4 +1,4 @@
-import { Array, DateTime, Duration, Effect, Layer, Option, Schedule } from "effect"
+import { Array, DateTime, Duration, Effect, Layer, Option, Predicate, Result, Schedule } from "effect"
 import { firstLine, targetOf } from "./Morning.ts"
 import { type RoomAgent, type RoomChannel, RoomMessageKey, Rooms, type RoomsError } from "./Rooms.ts"
 import { AnnouncedTo, type FailedRun, RunsRepo } from "./RunsRepo.ts"
@@ -32,7 +32,7 @@ const announceOne = Effect.fnUntraced(function* (options: AnnounceOptions, run: 
       key: RoomMessageKey.make(`tether:failed:${run.id}`)
     })
   )
-  if (posted._tag === "Success") {
+  if (Result.isSuccess(posted)) {
     yield* repo.eventOnce(run.id, "announced", mark)
     return Option.none<RoomsError>()
   }
@@ -61,7 +61,7 @@ export const FailedRunAnnouncer = (options: AnnounceOptions) =>
         announceFailures(options, from).pipe(
           Effect.retry({
             schedule: backoff(options.every),
-            while: (error) => error._tag === "RoomsError"
+            while: (error) => Predicate.isTagged(error, "RoomsError")
           }),
           Effect.catch((error) => Effect.logWarning(`could not announce failed runs: ${error.message}`)),
           Effect.repeat(Schedule.spaced(options.every))

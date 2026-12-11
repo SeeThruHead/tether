@@ -1,5 +1,5 @@
 import { Context, Duration, Effect, Layer, Option, Redacted, Schema } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 export const RoomChannel = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[a-z0-9-]+$/)),
@@ -45,7 +45,7 @@ const retryableStatus = (status: number) => status >= 500 || setupProblems.inclu
 const unreachable = (cause: { readonly message: string }) =>
   new RoomsError({ detail: cause.message, status: null, retryable: true, cause })
 
-const refused = (status: number, body: unknown) =>
+const refused = (status: number, body: Schema.Json) =>
   new RoomsError({
     detail: Option.match(Schema.decodeUnknownOption(Refusal)(body), {
       onNone: () => `answered ${status}`,
@@ -76,7 +76,7 @@ export class Rooms extends Context.Service<Rooms, { post(message: RoomMessage): 
             http.execute,
             Effect.flatMap((response) =>
               Effect.map(
-                Effect.orElseSucceed(response.json, () => null),
+                Effect.orElseSucceed(HttpClientResponse.schemaBodyJson(Schema.Json)(response), () => null),
                 (body) => ({ status: response.status, body })
               )
             ),

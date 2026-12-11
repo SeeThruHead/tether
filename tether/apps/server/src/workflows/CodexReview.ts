@@ -7,6 +7,7 @@ import {
   harnessOf,
   closeBox,
   closeOnFailure,
+  inBox,
   openBox,
   recorded,
   run,
@@ -183,7 +184,7 @@ export const CodexReviewLayer = CodexReview.toLayer(
       yield* sealBox(box, "", harnessOf(input.model))
       const decided = yield* think({
         key: executionId,
-        access: { _tag: "box", box },
+        access: inBox(box),
         model: input.model,
         instructions,
         prompt: [
