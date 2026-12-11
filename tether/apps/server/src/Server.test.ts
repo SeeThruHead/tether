@@ -7,6 +7,7 @@ import { RunsRepo } from "./RunsRepo.ts"
 import { NightlyReviews, startReviews } from "./Nightly.ts"
 import { sendSummary } from "./Morning.ts"
 import { mostWaits } from "./Steps.ts"
+import { cancelRun } from "./Cancel.ts"
 import { GiteaWatch } from "./Watch.ts"
 import { IssueWatch } from "./Issues.ts"
 import { tether, tetherWith } from "./testing.fixtures.ts"
@@ -274,6 +275,55 @@ describe("tether against the fake world", () => {
       expect(run.events.map((event) => event.kind)).toEqual(
         expect.arrayContaining(["listening", "waiting", "message", "woke"])
       )
+    }).pipe(Effect.scoped)
+  )
+
+  it.live(
+    "cancels a waiting run: it ends as cancelled with the reason and its box removed, and runs on no further",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* tether
+        const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+          channel: "C0ENG",
+          text: "<@U0TETHER> why is February wrong?"
+        })).json
+        const id = runIdIn(asked.tether)
+        yield* waiting(harness, id)
+        const cancelled = yield* cancelRun({ runId: id, reason: "the question was answered elsewhere" }).pipe(
+          Effect.provide(harness.context)
+        )
+        const run = yield* finished(harness, id)
+        const promptsAtCancel = (yield* Ref.get(harness.recorded.prompts)).length
+        yield* Effect.sleep("1500 millis")
+        const promptsLater = (yield* Ref.get(harness.recorded.prompts)).length
+        const boxes = yield* Ref.get(harness.recorded.boxes)
+        const again = yield* Effect.flip(
+          cancelRun({ runId: id, reason: "twice" }).pipe(Effect.provide(harness.context))
+        )
+
+        expect(cancelled).toEqual({ runId: id, workflow: "Thread" })
+        expect(run.run.status).toBe("cancelled")
+        expect(run.events).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ kind: "cancelling", detail: "the question was answered elsewhere" }),
+            expect.objectContaining({ kind: "cancelled", detail: "the run was cancelled" })
+          ])
+        )
+        expect(boxes.some(has(`close tether-${String.substring(0, 12)(id)}`))).toBe(true)
+        expect(again.message).toBe(`cancel failed: run ${id} has already ended: cancelled`)
+        expect(promptsLater).toBe(promptsAtCancel)
+      }).pipe(Effect.scoped)
+  )
+
+  it.live("refuses to cancel a run it does not know", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const nobody = "00000000000000000000000000000000"
+      const unknown = yield* Effect.flip(
+        cancelRun({ runId: nobody, reason: "gone" }).pipe(Effect.provide(harness.context))
+      )
+
+      expect(unknown.message).toBe(`cancel failed: there is no run ${nobody}`)
     }).pipe(Effect.scoped)
   )
 

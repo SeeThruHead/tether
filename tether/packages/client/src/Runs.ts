@@ -127,6 +127,18 @@ export const Review = Endpoint.call("review", {
   error: Schema.Never
 })
 
-export class Runs extends Endpoint.group(Inspect, Ask, Label, Change, Review) {}
+export const CancelInput = Schema.Struct({ runId: Schema.NonEmptyString, reason: Schema.NonEmptyString })
 
-export const RunTools = Endpoint.toolkit(Inspect, Ask, Label, Change, Review)
+export const Cancelled = Schema.Struct({ runId: Schema.String, workflow: Schema.String })
+
+export const Cancel = Endpoint.call("cancel", {
+  description:
+    "Cancel a run that is still going: its workflow is interrupted, its box removed, and it ends as cancelled with the reason given.",
+  payload: CancelInput,
+  success: Cancelled,
+  error: RunFailed
+})
+
+export class Runs extends Endpoint.group(Inspect, Ask, Label, Change, Review, Cancel) {}
+
+export const RunTools = Endpoint.toolkit(Inspect, Ask, Label, Change, Review, Cancel)

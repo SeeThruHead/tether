@@ -1,4 +1,6 @@
 import {
+  type CancelInput,
+  type Cancelled,
   type AskInput,
   type ChangeInput,
   type AskResult,
@@ -28,6 +30,7 @@ export class RunsClient extends Context.Service<
     readonly label: Call<typeof LabelInput.Type, typeof LabelResult.Type>
     readonly change: Call<typeof ChangeInput.Type, { readonly runId: string }>
     readonly review: Call<typeof ReviewInput.Type, { readonly runId: string }>
+    readonly cancel: Call<typeof CancelInput.Type, typeof Cancelled.Type>
   }
 >()("tether/cli/RunsClient") {
   static readonly layer = (url: string) =>
@@ -39,7 +42,8 @@ export class RunsClient extends Context.Service<
           ask: (input) => client.ask(input),
           label: (input) => client.label(input),
           change: (input) => client.change(input),
-          review: (input) => client.review(input)
+          review: (input) => client.review(input),
+          cancel: (input) => client.cancel(input)
         })
       )
     ).pipe(
@@ -221,10 +225,23 @@ const review = Command.make(
   )
 )
 
+const cancel = Command.make(
+  "cancel",
+  {
+    run: Flag.String("run").pipe(Flag.withDescription("The run's id, as the console shows it")),
+    reason: Flag.String("reason").pipe(Flag.withDescription("Why, recorded on the run"))
+  },
+  Effect.fn("Cli.cancel")(function* (input) {
+    const client = yield* RunsClient
+    const cancelled = yield* client.cancel({ runId: input.run, reason: input.reason })
+    yield* Console.log(`cancelled ${cancelled.workflow} run ${cancelled.runId}`)
+  })
+).pipe(Command.withDescription("Cancel a run that is still going; its box is removed and it ends as cancelled"))
+
 export const runCommandWith = <E, R>(client: Layer.Layer<RunsClient, E, R>) =>
   Command.make("run").pipe(
     Command.withDescription("Start a workflow on the tether server and wait for it"),
-    Command.withSubcommands([inspect, ask, label, change, review]),
+    Command.withSubcommands([inspect, ask, label, change, review, cancel]),
     Command.provide(client)
   )
 

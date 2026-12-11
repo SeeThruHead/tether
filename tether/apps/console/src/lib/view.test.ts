@@ -21,6 +21,7 @@ describe("view helpers", () => {
   it("reads a run's state from its status and what it is doing", () => {
     expect(stateOf({ ...base, status: "done" })).toBe("done")
     expect(stateOf({ ...base, status: "failed" })).toBe("failed")
+    expect(stateOf({ ...base, status: "cancelled" })).toBe("failed")
     expect(stateOf({ ...base, status: "running", latest: "waiting: for a reply" })).toBe("waiting")
     expect(stateOf({ ...base, status: "running", latest: null })).toBe("running")
   })

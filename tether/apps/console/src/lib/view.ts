@@ -7,6 +7,7 @@ export type State = "running" | "waiting" | "done" | "failed"
 export const stateOf = (run: RunSummary): State => {
   if (run.status === "done") return "done"
   if (run.status === "failed") return "failed"
+  if (run.status === "cancelled") return "failed"
   if (String.startsWith("waiting")(run.latest ?? "")) return "waiting"
 
   return "running"

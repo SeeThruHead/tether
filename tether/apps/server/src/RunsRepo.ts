@@ -111,7 +111,11 @@ export class RunsRepo extends Context.Service<
     }): Effect.Effect<"new" | "resumed" | "same", RunsRepoError>
     finish(
       id: string,
-      outcome: { readonly status: "done" | "failed"; readonly output: unknown; readonly error: string | null }
+      outcome: {
+        readonly status: "done" | "failed" | "cancelled"
+        readonly output: unknown
+        readonly error: string | null
+      }
     ): Effect.Effect<void, RunsRepoError>
     step(step: {
       readonly runId: string

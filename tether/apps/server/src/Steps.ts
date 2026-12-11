@@ -1,7 +1,20 @@
 import { Agent, AgentError, Answer, type BoxAccess, type OutOfTokens, type Reading } from "@tether/agent"
 import { RunFailed, Step, type Usage } from "@tether/client"
-import { Array, Cause, Clock, Duration, Effect, Metric, Option, Predicate, Schedule, Schema, String } from "effect"
-import { Activity, DurableClock, WorkflowEngine } from "effect/workflow"
+import {
+  Array,
+  Cause,
+  Clock,
+  Duration,
+  Effect,
+  Exit,
+  Metric,
+  Option,
+  Predicate,
+  Schedule,
+  Schema,
+  String
+} from "effect"
+import { Activity, DurableClock, Workflow, WorkflowEngine } from "effect/workflow"
 import { attemptStatus, failureOf } from "./Failure.ts"
 import { type AttemptEnd, RunsRepo } from "./RunsRepo.ts"
 import { type Box, Boxes, daemonPath } from "./Boxes.ts"
@@ -126,6 +139,19 @@ export const recorded = (workflow: string) =>
         )
       )
     }
+
+    yield* Workflow.addFinalizer((exit) =>
+      Exit.hasInterrupts(exit)
+        ? Effect.asVoid(
+            log((found) =>
+              Effect.andThen(
+                found.finish(executionId, { status: "cancelled", output: null, error: "cancelled" }),
+                found.event(executionId, "cancelled", "the run was cancelled")
+              )
+            )
+          )
+        : Effect.void
+    )
 
     return yield* effect.pipe(
       Effect.tap((output) =>
@@ -492,7 +518,21 @@ export const usageOf = (model: string, answer: Answer): Usage => ({
 export const boxFor = (executionId: string): string =>
   `tether-${String.toLowerCase(String.substring(0, 12)(executionId))}`
 
+const removeBoxOnCancel = Effect.fnUntraced(function* (executionId: string) {
+  const boxes = yield* Boxes
+  yield* Workflow.addFinalizer((exit) =>
+    Exit.hasInterrupts(exit)
+      ? Effect.catch(boxes.close(boxFor(executionId)), (error) =>
+          Effect.logWarning(`could not remove the box of cancelled run ${executionId}: ${error.message}`)
+        )
+      : Effect.void
+  )
+})
+
 export const closeOnFailure = <A, E, R>(effect: Effect.Effect<A, E, R>, _input: unknown, executionId: string) =>
-  Effect.onError(effect, (cause) =>
-    Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.ignore(closeBox(boxFor(executionId)))
+  Effect.andThen(
+    removeBoxOnCancel(executionId),
+    Effect.onError(effect, (cause) =>
+      Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.ignore(closeBox(boxFor(executionId)))
+    )
   )

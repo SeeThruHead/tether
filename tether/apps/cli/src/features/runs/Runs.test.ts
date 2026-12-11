@@ -50,7 +50,8 @@ const run = Effect.fnUntraced(
           usage
         }),
       change: (input) => record(input, { runId: "run-9" }),
-      review: (input) => record(input, { runId: "run-10" })
+      review: (input) => record(input, { runId: "run-10" }),
+      cancel: (input) => record(input, { runId: input.runId, workflow: "Label" })
     })
     yield* Command.runWith(Command.make("tether").pipe(Command.withSubcommands([runCommandWith(client)])), {
       version: "0"
@@ -103,6 +104,15 @@ describe("tether run", () => {
     })
   )
 
+  it.effect("cancels a run with its reason and says which workflow it was", () =>
+    Effect.gen(function* () {
+      const result = yield* run(["run", "cancel", "--run", "abc123", "--reason", "the PR is merged"])
+
+      expect(result.requests).toEqual([{ runId: "abc123", reason: "the PR is merged" }])
+      expect(result.output).toContain("cancelled Label run abc123")
+    })
+  )
+
   it.effect("says when the tests failed", () =>
     Effect.gen(function* () {
       const result = yield* run(["run", "inspect", "--repo", "https://example/broken.git", "--request-id", "r4"])
@@ -121,7 +131,8 @@ describe("tether run", () => {
               ask: (input) => Effect.succeed({ box: "b", steps: [], answer: `echo ${input.prompt}`, usage }),
               label: () => Effect.fail(new RunFailed({ step: "agent", detail: "no decision" })),
               change: () => Effect.succeed({ runId: "run-1" }),
-              review: () => Effect.succeed({ runId: "run-2" })
+              review: () => Effect.succeed({ runId: "run-2" }),
+              cancel: (input) => Effect.succeed({ runId: input.runId, workflow: "Review" })
             })
           )
         ),

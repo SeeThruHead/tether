@@ -1,5 +1,6 @@
 import { Runs } from "@tether/client"
 import { Effect } from "effect"
+import { cancelRun } from "./Cancel.ts"
 import { Ask } from "./workflows/Ask.ts"
 import { Change } from "./workflows/Change.ts"
 import { Inspect } from "./workflows/Inspect.ts"
@@ -17,6 +18,7 @@ export const RunsHandlers = Runs.toLayer(
         (runId) => ({ runId })
       ),
     review: (input) =>
-      Effect.map(Review.execute({ ...input, forge: "gitea", checkIns: 3 }, { discard: true }), (runId) => ({ runId }))
+      Effect.map(Review.execute({ ...input, forge: "gitea", checkIns: 3 }, { discard: true }), (runId) => ({ runId })),
+    cancel: cancelRun
   })
 )
