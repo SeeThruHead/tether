@@ -2,6 +2,7 @@ import { Array, type Duration, Effect, HashMap, Layer, Option, Ref, Schedule, St
 import { RunsRepo } from "./RunsRepo.ts"
 import { type Feedback, Forges, type Repo } from "./Forge.ts"
 import { signal } from "./Signal.ts"
+import { startRun } from "./Steps.ts"
 import { Change, closed, merged } from "./workflows/Change.ts"
 import { CodexReview } from "./workflows/CodexReview.ts"
 import { Label } from "./workflows/Label.ts"
@@ -44,20 +45,17 @@ const asked = Effect.fn("Watch.asked")(function* (repo: Repo, number: number, op
   yield* Effect.forEach(
     Array.filter(feedback, isRequest),
     (item) =>
-      Change.execute(
-        {
-          requestId: `${repo.owner}/${repo.repo}#${number}/${item.source}`,
-          forge: "gitea",
-          owner: repo.owner,
-          repo: repo.repo,
-          request: `${String.replace(mention, "")(String.trim(item.text))}\n\n(asked on pull request #${number})`,
-          requestedBy: item.author,
-          model: options.model,
-          checkInSeconds: options.reviewSeconds,
-          checkIns: 3
-        },
-        { discard: true }
-      ),
+      startRun(Change, {
+        requestId: `${repo.owner}/${repo.repo}#${number}/${item.source}`,
+        forge: "gitea",
+        owner: repo.owner,
+        repo: repo.repo,
+        request: `${String.replace(mention, "")(String.trim(item.text))}\n\n(asked on pull request #${number})`,
+        requestedBy: item.author,
+        model: options.model,
+        checkInSeconds: options.reviewSeconds,
+        checkIns: 3
+      }),
     { discard: true }
   )
 })
@@ -67,17 +65,14 @@ const label = Effect.fn("Watch.label")(function* (
   pull: { readonly number: number; readonly sha: string },
   model: string
 ) {
-  yield* Label.execute(
-    {
-      requestId: `${repo.owner}/${repo.repo}#${pull.number}@${pull.sha}`,
-      owner: repo.owner,
-      repo: repo.repo,
-      number: pull.number,
-      forge: "gitea",
-      model
-    },
-    { discard: true }
-  )
+  yield* startRun(Label, {
+    requestId: `${repo.owner}/${repo.repo}#${pull.number}@${pull.sha}`,
+    owner: repo.owner,
+    repo: repo.repo,
+    number: pull.number,
+    forge: "gitea",
+    model
+  })
 })
 
 const feed = Effect.fn("Watch.feed")(function* (repo: Repo, number: number, runId: string) {
@@ -101,19 +96,16 @@ const reviewPushes = Effect.fn("Watch.reviewPushes")(function* (
       const reviewed = yield* Ref.get(seen)
       const previous = HashMap.get(reviewed, keyOf(repo))
       if (Option.contains(previous, head)) return
-      yield* CodexReview.execute(
-        {
-          requestId: `codex:${keyOf(repo)}@${head}`,
-          owner: repo.owner,
-          repo: repo.repo,
-          sha: head,
-          base: Option.getOrNull(previous),
-          codex: codex.source,
-          model: codex.model,
-          console: codex.console
-        },
-        { discard: true }
-      )
+      yield* startRun(CodexReview, {
+        requestId: `codex:${keyOf(repo)}@${head}`,
+        owner: repo.owner,
+        repo: repo.repo,
+        sha: head,
+        base: Option.getOrNull(previous),
+        codex: codex.source,
+        model: codex.model,
+        console: codex.console
+      })
       yield* Ref.update(seen, HashMap.set(keyOf(repo), head))
     }),
     { discard: true }

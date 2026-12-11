@@ -5,7 +5,19 @@ import { Array, Effect, Schema, String } from "effect"
 import { Workflow } from "effect/workflow"
 import { fenced } from "../Fenced.ts"
 import { Forges, type Repo } from "../Forge.ts"
-import { boxFor, harnessOf, closeBox, closeOnFailure, openBox, recorded, run, sealBox, step, think } from "../Steps.ts"
+import {
+  boxFor,
+  harnessOf,
+  closeBox,
+  closeOnFailure,
+  openBox,
+  recorded,
+  run,
+  sealBox,
+  startRun,
+  step,
+  think
+} from "../Steps.ts"
 import { Change } from "./Change.ts"
 
 export const IssueTriage = Workflow.make("IssueTriage", {
@@ -137,20 +149,17 @@ export const IssueTriageLayer = IssueTriage.toLayer(
         "start the fix",
         Schema.Void,
         Effect.gen(function* () {
-          yield* Change.execute(
-            {
-              requestId: `fix:${input.requestId}`,
-              forge: "github",
-              owner: input.owner,
-              repo: input.repo,
-              request: `${input.title}\n\n${input.body}\n\nFixes #${input.number}`,
-              requestedBy: input.author,
-              model: input.changeModel,
-              checkInSeconds: input.checkInSeconds,
-              checkIns: input.checkIns
-            },
-            { discard: true }
-          )
+          yield* startRun(Change, {
+            requestId: `fix:${input.requestId}`,
+            forge: "github",
+            owner: input.owner,
+            repo: input.repo,
+            request: `${input.title}\n\n${input.body}\n\nFixes #${input.number}`,
+            requestedBy: input.author,
+            model: input.changeModel,
+            checkInSeconds: input.checkInSeconds,
+            checkIns: input.checkIns
+          })
           yield* (yield* Forges)
             .get("github")
             .comment(

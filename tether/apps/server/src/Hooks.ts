@@ -4,6 +4,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import type { Place } from "./chat/Chat.ts"
 import { Chat } from "./chat/Chat.ts"
 import { signal } from "./Signal.ts"
+import { startRun } from "./Steps.ts"
 import { Change } from "./workflows/Change.ts"
 import { Label } from "./workflows/Label.ts"
 import { type Persona, Thread } from "./workflows/Thread.ts"
@@ -95,17 +96,14 @@ const startLabel = Effect.fnUntraced(function* (
   model: string
 ) {
   if (!labelling.has(event.action)) return accepted(`ignored: ${event.action}`)
-  const executionId = yield* Label.execute(
-    {
-      requestId: `${forge}:${event.repository.owner.login}/${event.repository.name}#${event.number}@${event.pull_request.head.sha}`,
-      forge,
-      owner: event.repository.owner.login,
-      repo: event.repository.name,
-      number: event.number,
-      model
-    },
-    { discard: true }
-  )
+  const executionId = yield* startRun(Label, {
+    requestId: `${forge}:${event.repository.owner.login}/${event.repository.name}#${event.number}@${event.pull_request.head.sha}`,
+    forge,
+    owner: event.repository.owner.login,
+    repo: event.repository.name,
+    number: event.number,
+    model
+  })
   return accepted(`labelling started: ${executionId}`)
 })
 
@@ -142,20 +140,17 @@ const startThread = Effect.fn("startThread")(function* (
   }
 ) {
   yield* Effect.ignore((yield* Chat).acknowledge(thread.place, thread.ack))
-  return yield* Thread.execute(
-    {
-      requestId: thread.requestId,
-      place: thread.place,
-      persona: thread.persona,
-      prompt: thread.prompt,
-      repo: `${options.productRepo}.git`,
-      helpCenter: options.helpCenter,
-      model: thread.persona === "product" || thread.persona === "support" ? options.model : options.chatModel,
-      checkInSeconds: options.checkInSeconds,
-      checkIns: options.checkIns
-    },
-    { discard: true }
-  )
+  return yield* startRun(Thread, {
+    requestId: thread.requestId,
+    place: thread.place,
+    persona: thread.persona,
+    prompt: thread.prompt,
+    repo: `${options.productRepo}.git`,
+    helpCenter: options.helpCenter,
+    model: thread.persona === "product" || thread.persona === "support" ? options.model : options.chatModel,
+    checkInSeconds: options.checkInSeconds,
+    checkIns: options.checkIns
+  })
 })
 
 const prRequest = /^make a pr:\s*/i
@@ -167,20 +162,17 @@ const startChange = Effect.fn("startChange")(function* (
   requestedBy: string
 ) {
   const [owner = "", repo = ""] = String.split("/")(new URL(options.productRepo).pathname).filter((part) => part !== "")
-  return yield* Change.execute(
-    {
-      requestId,
-      forge: "gitea",
-      owner,
-      repo,
-      request,
-      requestedBy,
-      model: options.model,
-      checkInSeconds: options.reviewReminderSeconds,
-      checkIns: options.checkIns
-    },
-    { discard: true }
-  )
+  return yield* startRun(Change, {
+    requestId,
+    forge: "gitea",
+    owner,
+    repo,
+    request,
+    requestedBy,
+    model: options.model,
+    checkInSeconds: options.reviewReminderSeconds,
+    checkIns: options.checkIns
+  })
 })
 
 const threadRun = (requestId: string) =>
@@ -297,10 +289,11 @@ const jira = (options: HookOptions) =>
       yield* bearer(options)
       const body = yield* HttpServerRequest.schemaBodyJson(JiraEvent)
       if (body.webhookEvent !== "jira:issue_created") return accepted(`ignored: ${body.webhookEvent}`)
-      const executionId = yield* Triage.execute(
-        { requestId: `jira:${body.issue.key}`, key: body.issue.key, model: options.model },
-        { discard: true }
-      )
+      const executionId = yield* startRun(Triage, {
+        requestId: `jira:${body.issue.key}`,
+        key: body.issue.key,
+        model: options.model
+      })
       return accepted(`triage started: ${executionId}`)
     })
   )

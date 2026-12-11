@@ -109,6 +109,12 @@ export class RunsRepo extends Context.Service<
       readonly input: unknown
       readonly traceId: string
     }): Effect.Effect<"new" | "resumed" | "same", RunsRepoError>
+    announce(run: {
+      readonly id: string
+      readonly workflow: string
+      readonly trigger: string
+      readonly input: unknown
+    }): Effect.Effect<void, RunsRepoError>
     finish(
       id: string,
       outcome: {
@@ -255,11 +261,26 @@ export class RunsRepo extends Context.Service<
           const before = yield* sql`select boot from tether_runs where id = ${run.id}`.pipe(Effect.flatMap(decodeBoots))
           yield* sql`insert into tether_runs (id, workflow, trigger, status, input, trace_id, boot)
               values (${run.id}, ${run.workflow}, ${run.trigger}, 'running', ${yield* encodeJson(run.input)}::jsonb, ${run.traceId}, ${boot})
-              on conflict (id) do update set boot = ${boot}`
+              on conflict (id) do update set boot = ${boot}, trace_id = coalesce(tether_runs.trace_id, excluded.trace_id)`
           const previous = before[0]
           if (previous === undefined) return "new" as const
+          if (previous.boot === null) return "new" as const
 
           return previous.boot === boot ? ("same" as const) : ("resumed" as const)
+        },
+        Effect.mapError(failure("record a run"))
+      )
+
+      const announce = Effect.fn("RunsRepo.announce")(
+        function* (run: {
+          readonly id: string
+          readonly workflow: string
+          readonly trigger: string
+          readonly input: unknown
+        }) {
+          yield* sql`insert into tether_runs (id, workflow, trigger, status, input)
+              values (${run.id}, ${run.workflow}, ${run.trigger}, 'running', ${yield* encodeJson(run.input)}::jsonb)
+              on conflict (id) do nothing`
         },
         Effect.mapError(failure("record a run"))
       )
@@ -315,6 +336,7 @@ export class RunsRepo extends Context.Service<
       return RunsRepo.of({
         boot,
         start,
+        announce,
         attemptStart,
         attemptEnd,
         cancelling,

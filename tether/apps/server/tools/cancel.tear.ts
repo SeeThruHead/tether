@@ -1,4 +1,4 @@
-import { assert, choice, knownBug, test, type Choice } from "@anomaly/tear/mbt"
+import { assert, choice, test, type Choice } from "@anomaly/tear/mbt"
 import { type Act, ended, endingFor, lastEnding, type RunView, tetherHost } from "./tear-cancel-host.ts"
 
 const cancelIgnored = (run: RunView) => run.cancelAccepted && run.status !== "cancelled"
@@ -37,7 +37,11 @@ export default test<Act, undefined, { tether: typeof tetherHost }>({
     w.hosts.tether.send(action)
   },
   check(w) {
-    if (w.snapshots.tether.refusedAsUnknown > 0) knownBug("started-run-is-known", { issue: "tet-ffks" })
+    assert(
+      w.snapshots.tether.refusedAsUnknown === 0,
+      "started-run-is-known",
+      "tether refused to cancel a run it had just started, saying there is no such run"
+    )
     w.snapshots.tether.runs.filter(ended).forEach(cancelOutcomeHolds)
   }
 })

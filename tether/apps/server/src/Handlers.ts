@@ -1,6 +1,7 @@
 import { Runs } from "@tether/client"
 import { Effect } from "effect"
 import { cancelRun } from "./Cancel.ts"
+import { startRun } from "./Steps.ts"
 import { Ask } from "./workflows/Ask.ts"
 import { Change } from "./workflows/Change.ts"
 import { Inspect } from "./workflows/Inspect.ts"
@@ -14,11 +15,10 @@ export const RunsHandlers = Runs.toLayer(
     label: (input) => Label.execute(input),
     change: (input) =>
       Effect.map(
-        Change.execute({ ...input, forge: "gitea", requestedBy: "the tether CLI", checkIns: 3 }, { discard: true }),
+        startRun(Change, { ...input, forge: "gitea", requestedBy: "the tether CLI", checkIns: 3 }),
         (runId) => ({ runId })
       ),
-    review: (input) =>
-      Effect.map(Review.execute({ ...input, forge: "gitea", checkIns: 3 }, { discard: true }), (runId) => ({ runId })),
+    review: (input) => Effect.map(startRun(Review, { ...input, forge: "gitea", checkIns: 3 }), (runId) => ({ runId })),
     cancel: cancelRun
   })
 )

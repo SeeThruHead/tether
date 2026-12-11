@@ -401,7 +401,7 @@ const main = Layer.unwrap(
     ).pipe(Layer.provide(Layer.mergeAll(boxes, forges, chat, jira, runs)))
 
     const listeners = ChatListeners(config.chatModel).pipe(
-      Layer.provide(Layer.mergeAll(chat, Socket.layerWebSocketConstructorGlobal))
+      Layer.provide(Layer.mergeAll(chat, runs, Socket.layerWebSocketConstructorGlobal))
     )
 
     const rpc = RpcServer.layerHttp({ group: Runs, path: "/rpc", protocol: "http" }).pipe(

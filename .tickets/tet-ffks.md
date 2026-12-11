@@ -1,6 +1,6 @@
 ---
 id: tet-ffks
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-12-11T18:25:07Z

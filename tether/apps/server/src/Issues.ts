@@ -2,6 +2,7 @@ import { IssueNumber } from "./Forge.ts"
 import { GitHubLogin } from "./Forge.ts"
 import { type Duration, Effect, Layer, Schedule } from "effect"
 import { Forges, type Repo } from "./Forge.ts"
+import { startRun } from "./Steps.ts"
 import { IssueTriage } from "./workflows/Issue.ts"
 
 export type IssueWatchOptions = {
@@ -24,24 +25,21 @@ const triageAll = Effect.fn("Issues.triageAll")(function* (options: IssueWatchOp
       yield* Effect.forEach(
         issues,
         (issue) =>
-          IssueTriage.execute(
-            {
-              requestId: `issue:github:${repo.owner}/${repo.repo}#${issue.number}`,
-              owner: repo.owner,
-              repo: repo.repo,
-              number: IssueNumber.make(issue.number),
-              title: issue.title,
-              body: issue.body,
-              author: GitHubLogin.make(issue.author),
-              labels: issue.labels,
-              model: options.model,
-              changeModel: options.changeModel,
-              console: options.console,
-              checkInSeconds: options.checkInSeconds,
-              checkIns: options.checkIns
-            },
-            { discard: true }
-          ),
+          startRun(IssueTriage, {
+            requestId: `issue:github:${repo.owner}/${repo.repo}#${issue.number}`,
+            owner: repo.owner,
+            repo: repo.repo,
+            number: IssueNumber.make(issue.number),
+            title: issue.title,
+            body: issue.body,
+            author: GitHubLogin.make(issue.author),
+            labels: issue.labels,
+            model: options.model,
+            changeModel: options.changeModel,
+            console: options.console,
+            checkInSeconds: options.checkInSeconds,
+            checkIns: options.checkIns
+          }),
         { discard: true }
       )
     }),

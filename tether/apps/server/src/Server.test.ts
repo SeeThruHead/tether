@@ -355,6 +355,22 @@ describe("tether against the fake world", () => {
     }).pipe(Effect.scoped)
   )
 
+  it.live("cancels a run by the id tether just answered with, before the run has started working", () =>
+    Effect.gen(function* () {
+      const harness = yield* tether
+      const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
+        channel: "C0ENG",
+        text: "<@U0TETHER> why is February wrong?"
+      })).json
+      const id = runIdIn(asked.tether)
+      const cancelled = yield* cancelRun({ runId: id, reason: "sent by mistake" }).pipe(Effect.provide(harness.context))
+      const run = yield* finished(harness, id)
+
+      expect(cancelled).toEqual({ runId: id, workflow: "Thread" })
+      expect(run.run.status).toBe("cancelled")
+    }).pipe(Effect.scoped)
+  )
+
   it.live("refuses to cancel a run it does not know", () =>
     Effect.gen(function* () {
       const harness = yield* tether

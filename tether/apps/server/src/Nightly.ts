@@ -2,6 +2,7 @@ import { onCron, type TimeZone } from "./Cron.ts"
 import { Array, Clock, DateTime, Effect, Layer, Schema, String } from "effect"
 import { Forges, type Repo } from "./Forge.ts"
 import { RunsRepo } from "./RunsRepo.ts"
+import { startRun } from "./Steps.ts"
 import { isReviewOf, Review, reviewRequest } from "./workflows/Review.ts"
 
 export type NightlyOptions = {
@@ -64,18 +65,15 @@ export const startReviews = Effect.fn("Nightly.startReviews")(function* (options
           ),
         { discard: true }
       )
-      yield* Review.execute(
-        {
-          requestId: tonight,
-          forge: "gitea",
-          owner: repo.owner,
-          repo: repo.repo,
-          model: options.model,
-          checkInSeconds: options.checkInSeconds,
-          checkIns: options.checkIns
-        },
-        { discard: true }
-      )
+      yield* startRun(Review, {
+        requestId: tonight,
+        forge: "gitea",
+        owner: repo.owner,
+        repo: repo.repo,
+        model: options.model,
+        checkInSeconds: options.checkInSeconds,
+        checkIns: options.checkIns
+      })
     }),
     { discard: true }
   )

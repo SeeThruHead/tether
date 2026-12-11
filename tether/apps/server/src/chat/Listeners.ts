@@ -1,5 +1,6 @@
 import { Array, Effect, Layer, Option, Predicate, Redacted, Ref, Schedule, Schema, Stream, String } from "effect"
 import { Socket } from "effect/socket"
+import { startRun } from "../Steps.ts"
 import { Reply } from "../workflows/Reply.ts"
 import { Chat, type Place } from "./Chat.ts"
 
@@ -30,16 +31,13 @@ export const reply = Effect.fnUntraced(function* (options: {
 }) {
   const chat = yield* Chat
   yield* Effect.ignore(chat.acknowledge(options.place, options.ack))
-  const executionId = yield* Reply.execute(
-    {
-      requestId: options.requestId,
-      place: options.place,
-      prompt: options.message,
-      model: options.model,
-      ...Option.match(repoIn(options.message), { onNone: () => ({}), onSome: (repo) => ({ repo }) })
-    },
-    { discard: true }
-  )
+  const executionId = yield* startRun(Reply, {
+    requestId: options.requestId,
+    place: options.place,
+    prompt: options.message,
+    model: options.model,
+    ...Option.match(repoIn(options.message), { onNone: () => ({}), onSome: (repo) => ({ repo }) })
+  })
   yield* Effect.logInfo(`reply started for ${options.place.platform} ${options.requestId}`)
 
   return executionId

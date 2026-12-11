@@ -104,6 +104,23 @@ const triggerOf = (requestId: string): string => {
   return prefix
 }
 
+export const startRun = Effect.fnUntraced(function* <
+  Tag extends string,
+  Payload extends Workflow.AnyStructSchema,
+  Success extends Schema.Top,
+  Error extends Schema.Top
+>(
+  workflow: Workflow.Workflow<Tag, Payload, Success, Error>,
+  payload: Payload["~type.make.in"] & { readonly requestId: string }
+) {
+  const repo = yield* RunsRepo
+  const runId = yield* workflow.executionId(payload)
+  yield* repo
+    .announce({ id: runId, workflow: workflow._tag, trigger: triggerOf(payload.requestId), input: payload })
+    .pipe(Effect.catch((error) => Effect.logWarning(error.message)))
+  return yield* workflow.execute(payload, { discard: true })
+})
+
 export const recorded = (workflow: string) =>
   Effect.fnUntraced(function* <A, E extends { readonly message: string }, R>(
     effect: Effect.Effect<A, E, R>,

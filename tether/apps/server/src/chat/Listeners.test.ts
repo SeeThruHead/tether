@@ -84,7 +84,7 @@ const listening = (
   const reply = ReplyLayer.pipe(Layer.provide(Layer.mergeAll(chat, fakeBoxes, fakeAgent, runsRepo)))
 
   return ChatListeners("gpt-6-luna").pipe(
-    Layer.provideMerge(Layer.mergeAll(reply, chat, Socket.layerWebSocketConstructorGlobal)),
+    Layer.provideMerge(Layer.mergeAll(reply, chat, runsRepo, Socket.layerWebSocketConstructorGlobal)),
     Layer.provideMerge(WorkflowEngine.layerMemory),
     Layer.provideMerge(Recorded.layer),
     Layer.provide(Layer.mergeAll(BunServices.layer, BunCrypto.layer))

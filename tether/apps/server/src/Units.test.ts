@@ -53,6 +53,7 @@ const brokenLog = Layer.succeed(
   RunsRepo.of({
     boot: "b",
     start: () => Effect.fail(down),
+    announce: () => Effect.fail(down),
     finish: () => Effect.fail(down),
     step: () => Effect.fail(down),
     attemptStart: () => Effect.fail(down),
