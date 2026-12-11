@@ -1,7 +1,7 @@
 import { Sandbox, SandboxError, type SandboxName } from "@tether/sandbox"
-import type { Credential } from "@tether/ward"
+import type { Credential, Policy } from "@tether/ward"
 import { Array, type Context, Effect, Option, Pipeable } from "effect"
-import type { Box, Held } from "./Box.ts"
+import type { AnyBox, Box, Held } from "./Box.ts"
 import * as Egress from "./Egress.ts"
 import {
   Credentials,
@@ -15,18 +15,22 @@ import {
 } from "./Needs.ts"
 
 export type Environment<R, C> = Pipeable.Pipeable & {
-  readonly egress: Egress.Egress<unknown, C>
+  readonly egress: Egress.AnyEgress<C>
   readonly limit: Option.Option<Limit>
   readonly "~requires"?: (_: never) => R
 }
 
+export type AnyEnvironment<C> = Omit<Environment<never, C>, "~requires">
+
 export type Placed<R, C> = Pipeable.Pipeable & {
-  readonly box: Box<unknown>
-  readonly environment: Environment<unknown, C>
+  readonly box: AnyBox
+  readonly environment: AnyEnvironment<C>
   readonly "~requires"?: (_: never) => R
 }
 
-export const make: Environment<EgressProxy, unknown> = {
+type AnyPlaced<C> = Omit<Placed<never, C>, "~requires">
+
+export const make: Environment<EgressProxy, Policy.NoContext> = {
   ...Pipeable.Prototype,
   egress: Egress.proxy,
   limit: Option.none()
@@ -119,10 +123,7 @@ export type Provision<C> = {
   readonly fresh: boolean
 }
 
-const provisioned = Effect.fn("Environment.provision")(function* <C>(
-  placed: Placed<unknown, C>,
-  options: Provision<C>
-) {
+const provisioned = Effect.fn("Environment.provision")(function* <C>(placed: AnyPlaced<C>, options: Provision<C>) {
   const { box, environment } = placed
   yield* Effect.annotateCurrentSpan({ "box.name": options.name, "box.needs": needs(placed).join(",") })
   const credentials = yield* planInjections(options.name, environment.egress.injections)

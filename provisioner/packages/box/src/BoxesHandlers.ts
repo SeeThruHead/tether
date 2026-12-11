@@ -2,7 +2,7 @@ import { Limits, ReadOnlyPaths, SecretFiles } from "./Needs.ts"
 import { Boxes, type BoxName, type ClaimRequest, type Proxy, ProvisionerError } from "@tether/provisioner-client"
 import { quote, Runtime, SandboxName, Spec, warded } from "@tether/sandbox"
 import { Token } from "@tether/ward"
-import { Array, Effect, FileSystem, Option, Schema, String } from "effect"
+import { Array, Effect, FileSystem, Option, Predicate, Schema, String } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
 
@@ -100,7 +100,9 @@ export const BoxesHandlers = Boxes.toLayer(
       },
       Effect.scoped,
       Effect.mapError((error) =>
-        error._tag === "SandboxError" ? refused(error) : refused({ action: "stage the upload", detail: error.message })
+        Predicate.isTagged(error, "SandboxError")
+          ? refused(error)
+          : refused({ action: "stage the upload", detail: error.message })
       )
     )
 

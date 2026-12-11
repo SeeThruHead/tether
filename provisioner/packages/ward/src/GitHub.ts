@@ -1,5 +1,5 @@
 import { Array, Option, Schema, String } from "effect"
-import type { Call, Match } from "./Policy.ts"
+import type { Call, CallMatch } from "./Policy.ts"
 
 const GraphqlBody = Schema.fromJsonString(Schema.Struct({ query: Schema.String }))
 
@@ -14,11 +14,11 @@ const isMutation = (query: string): boolean => String.startsWith("mutation")(Str
 
 const names = (query: string, field: string): boolean => new RegExp(`\\b${field}\\b`).test(query)
 
-export const query: Match<unknown> = (call) =>
+export const query: CallMatch = (call) =>
   Option.match(queryOf(call), { onNone: () => false, onSome: (text) => !isMutation(text) })
 
 export const mutation =
-  (...fields: ReadonlyArray<string>): Match<unknown> =>
+  (...fields: ReadonlyArray<string>): CallMatch =>
   (call) =>
     Option.match(queryOf(call), {
       onNone: () => false,

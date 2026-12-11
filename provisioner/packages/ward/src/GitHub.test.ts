@@ -14,8 +14,8 @@ const asking = (query: string) => graphql(JSON.stringify({ query }))
 
 describe("GitHub GraphQL", () => {
   it("tells a query from a mutation", () => {
-    expect(GitHub.query(asking("query { viewer { login } }"), undefined)).toBe(true)
-    expect(GitHub.query(asking("  mutation { x }"), undefined)).toBe(false)
+    expect(GitHub.query(asking("query { viewer { login } }"))).toBe(true)
+    expect(GitHub.query(asking("  mutation { x }"))).toBe(false)
   })
 
   it("matches a mutation by the field it calls", () => {
@@ -23,17 +23,14 @@ describe("GitHub GraphQL", () => {
       "mutation PullRequestCreate($input: CreatePullRequestInput!) { createPullRequest(input: $input) { id } }"
     )
 
-    expect(GitHub.mutation("createPullRequest")(create, undefined)).toBe(true)
-    expect(GitHub.mutation("mergePullRequest")(create, undefined)).toBe(false)
+    expect(GitHub.mutation("createPullRequest")(create)).toBe(true)
+    expect(GitHub.mutation("mergePullRequest")(create)).toBe(false)
   })
 
   it("matches nothing that is not a GraphQL request", () => {
-    expect(GitHub.query(graphql("not json"), undefined)).toBe(false)
+    expect(GitHub.query(graphql("not json"))).toBe(false)
     expect(
-      GitHub.mutation("createPullRequest")(
-        graphql(JSON.stringify({ query: "mutation { createPullRequest }" }), "GET"),
-        undefined
-      )
+      GitHub.mutation("createPullRequest")(graphql(JSON.stringify({ query: "mutation { createPullRequest }" }), "GET"))
     ).toBe(false)
   })
 })

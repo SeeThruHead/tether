@@ -60,7 +60,7 @@ export class Pve extends Context.Service<
       method: Method,
       path: string,
       schema: Schema.Codec<A, I>,
-      body?: Readonly<Record<string, unknown>>
+      body?: Readonly<Record<string, Schema.Json>>
     ): Effect.Effect<A, SandboxError>
     vm(name: string): Effect.Effect<Option.Option<Vm>, SandboxError>
     task(upid: string | null): Effect.Effect<void, SandboxError>
@@ -99,7 +99,7 @@ export class Pve extends Context.Service<
           method: Method,
           path: string,
           schema: Schema.Codec<A, I>,
-          body?: Readonly<Record<string, unknown>>
+          body?: Readonly<Record<string, Schema.Json>>
         ): Effect.Effect<A, SandboxError> =>
           client
             .execute(

@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option, Ref, Schema, String } from "effect"
-import { HttpClient, HttpClientResponse } from "effect/http"
+import { HttpBody, HttpClient, HttpClientResponse } from "effect/http"
 import { fakeConfig } from "./Pve.fixtures.ts"
 import { Pve, type PveConfig, quote } from "./Pve.ts"
 
@@ -46,7 +46,7 @@ const fakeApi = Effect.gen(function* () {
 
   const client = HttpClient.make(
     Effect.fnUntraced(function* (request, url) {
-      const body = request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+      const body = request.body instanceof HttpBody.Uint8Array ? new TextDecoder().decode(request.body.body) : ""
       yield* Ref.update(seen, (all) => [
         ...all,
         `${request.method} ${url.pathname} ${request.headers["authorization"]}`

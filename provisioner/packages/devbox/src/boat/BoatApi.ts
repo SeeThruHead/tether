@@ -155,10 +155,10 @@ const requestTimeout = Duration.seconds(30)
 const labelParams = (labels: Readonly<Record<string, string>>): ReadonlyArray<readonly [string, string]> =>
   Object.entries(labels).map(([key, value]) => ["label", `${key}=${value}`] as const)
 
-const transportError = (cause: unknown): BoatApiError =>
+const transportError = (cause: Error): BoatApiError =>
   new BoatApiError({ status: null, code: "unreachable", detail: String(cause), cause })
 
-const statusError = (status: number, body: unknown): BoatApiError =>
+const statusError = (status: number, body: Schema.Json): BoatApiError =>
   Schema.decodeUnknownOption(ErrorEnvelope)(body).pipe(
     Option.match({
       onNone: () => new BoatApiError({ status, code: "unexpected", detail: `HTTP ${status}`, cause: body }),
@@ -175,12 +175,12 @@ const decodeOk =
             (cause) => new BoatApiError({ status: response.status, code: "decode", detail: String(cause), cause })
           )
         )
-      : response.json.pipe(
+      : HttpClientResponse.schemaBodyJson(Schema.Json)(response).pipe(
           Effect.orElseSucceed(() => null),
           Effect.flatMap((body) => Effect.fail(statusError(response.status, body)))
         )
 
-const send = <E, S extends Schema.Constraint>(
+const send = <E extends Error, S extends Schema.Constraint>(
   client: HttpClient.HttpClient.With<E>,
   request: HttpClientRequest.HttpClientRequest,
   schema: S

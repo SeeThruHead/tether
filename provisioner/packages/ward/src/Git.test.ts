@@ -61,8 +61,8 @@ describe("matches", () => {
   })
 
   it("treats upload-pack as a fetch", () => {
-    expect(Git.fetches({ ...sideband, path: "/o/r/git-upload-pack" }, undefined)).toBe(true)
-    expect(Git.fetches(sideband, undefined)).toBe(false)
+    expect(Git.fetches({ ...sideband, path: "/o/r/git-upload-pack" })).toBe(true)
+    expect(Git.fetches(sideband)).toBe(false)
   })
 })
 

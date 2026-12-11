@@ -108,24 +108,26 @@ export const instanceOf =
     tags: tagsOf(found)
   })
 
-const messageOf = (cause: unknown): string =>
-  Predicate.isError(cause) ? cause.message : "it failed without saying why"
+const thrownError = Option.liftPredicate(Predicate.isError)
 
-const nameOf = (cause: unknown): string =>
-  Predicate.hasProperty(cause, "name") && Predicate.isString(cause.name) ? cause.name : ""
+const messageOf = (thrown: Option.Option<Error>): string =>
+  Option.match(thrown, { onNone: () => "it failed without saying why", onSome: (error) => error.message })
+
+const nameOf = (thrown: Option.Option<Error>): string =>
+  Option.match(thrown, { onNone: () => "", onSome: (error) => error.name })
 
 type Refusal = { readonly code: string; readonly detail: string }
 
 const call = <A>(action: string, run: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({
     try: run,
-    catch: (cause) => new SandboxError({ action: `${action} on EC2`, detail: messageOf(cause) })
+    catch: (cause) => new SandboxError({ action: `${action} on EC2`, detail: messageOf(thrownError(cause)) })
   })
 
 const attempt = <A>(codes: ReadonlyArray<string>, action: string, run: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({
     try: run,
-    catch: (cause): Refusal => ({ code: nameOf(cause), detail: messageOf(cause) })
+    catch: (cause): Refusal => ({ code: nameOf(thrownError(cause)), detail: messageOf(thrownError(cause)) })
   }).pipe(
     Effect.asSome,
     Effect.catch((refusal) =>

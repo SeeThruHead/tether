@@ -26,7 +26,7 @@ import * as Connect from "./Connect.ts"
 import * as Exchange from "./Exchange.ts"
 import * as Http from "./Http.ts"
 import type { Token } from "./Token.ts"
-import { type Call, type Policy, type Route, type Verdict, decide, hostOf, refusal, render, route } from "./Policy.ts"
+import { type Call, type Policy, type Route, Verdict, decide, hostOf, refusal, render, route } from "./Policy.ts"
 
 export type Credential = {
   readonly hosts: ReadonlyArray<string>
@@ -108,7 +108,7 @@ export class Ward extends Context.Service<
           client
             .execute(
               HttpClientRequest.make(method)(`https://${call.host}${request.url}`, {
-                headers: Exchange.outbound(request.headers, gate.credential(call.host), Http.reads(call, undefined)),
+                headers: Exchange.outbound(request.headers, gate.credential(call.host), Http.reads(call)),
                 body:
                   call.body.length === 0
                     ? HttpBody.empty
@@ -138,7 +138,7 @@ export class Ward extends Context.Service<
           const verdict = gate.judge(call)
           const target = `${call.method} ${host}${path}`
 
-          if (verdict._tag === "Deny") {
+          if (Verdict.$is("Deny")(verdict)) {
             yield* record({
               box: gate.box,
               outcome: "denied",

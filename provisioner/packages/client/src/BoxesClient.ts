@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, Layer, Predicate, Schedule, String } from "effect"
+import { Context, Duration, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import {
@@ -14,14 +14,16 @@ import * as Bridge from "./Bridge.ts"
 
 type Call<A> = Effect.Effect<A, ProvisionerError>
 
-const causeOf = (cause: unknown): string => {
-  if (!Predicate.hasProperty(cause, "message")) return ""
-  if (!Predicate.isString(cause.message)) return ""
-  return String.isEmpty(cause.message) ? "" : `: ${cause.message}`
-}
+const CauseWithMessage = Schema.Struct({ message: Schema.NonEmptyString })
 
-const detailOf = (error: RpcClientError.RpcClientError): string =>
-  error.reason._tag === "HttpError" ? `HttpError ${error.reason.kind}${causeOf(error.reason.cause)}` : error.message
+const causeSuffix = (cause: Option.Option<typeof CauseWithMessage.Type>): string =>
+  Option.match(cause, { onNone: () => "", onSome: (found) => `: ${found.message}` })
+
+const detailOf = (error: RpcClientError.RpcClientError): string => {
+  if (!Predicate.isTagged(error.reason, "HttpError")) return error.message
+
+  return `HttpError ${error.reason.kind}${causeSuffix(Schema.decodeUnknownOption(CauseWithMessage)(error.reason.cause))}`
+}
 
 const unreachable = (error: RpcClientError.RpcClientError) =>
   new ProvisionerError({ action: "reach the provisioner", detail: detailOf(error) })
@@ -29,8 +31,12 @@ const unreachable = (error: RpcClientError.RpcClientError) =>
 const reached = <A>(effect: Effect.Effect<A, ProvisionerError | RpcClientError.RpcClientError>): Call<A> =>
   Effect.catchTag(effect, "RpcClientError", (error) => Effect.fail(unreachable(error)))
 
-const notAnswering = (error: ProvisionerError | RpcClientError.RpcClientError): boolean =>
-  error._tag === "RpcClientError" && error.reason._tag === "HttpError" && error.reason.kind === "TransportError"
+const notAnswering = (error: ProvisionerError | RpcClientError.RpcClientError): boolean => {
+  if (!Predicate.isTagged(error, "RpcClientError")) return false
+  if (!Predicate.isTagged(error.reason, "HttpError")) return false
+
+  return error.reason.kind === "TransportError"
+}
 
 const whileRestarting =
   (patience: Duration.Duration) =>

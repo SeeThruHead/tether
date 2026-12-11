@@ -14,7 +14,9 @@ export type Egress<R, C> = Pipeable.Pipeable & {
   readonly "~requires"?: (_: never) => R
 }
 
-export const proxy: Egress<EgressProxy, unknown> = {
+export type AnyEgress<C> = Omit<Egress<never, C>, "~requires">
+
+export const proxy: Egress<EgressProxy, Policy.NoContext> = {
   ...Pipeable.Prototype,
   policy: Policy.make({}),
   injections: []
@@ -30,7 +32,7 @@ export const rules =
 export const allow = <C>(hosts: ReadonlyArray<string>, match: Policy.Match<C>) =>
   rules(Policy.make<C>({ intercept: hosts, rules: [Policy.allow(match)] }))
 
-export const tunnel = (...hosts: ReadonlyArray<string>) => rules(Policy.make<unknown>({ tunnel: hosts }))
+export const tunnel = (...hosts: ReadonlyArray<string>) => rules(Policy.make<Policy.NoContext>({ tunnel: hosts }))
 
 export const inject =
   (hosts: ReadonlyArray<string>, secret: SecretName, header: CredentialHeader = "authorization") =>

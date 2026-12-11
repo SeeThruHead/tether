@@ -17,8 +17,8 @@ const connectLine = /^CONNECT (?<host>[^\s:]+):(?<port>\d+) HTTP\/1\.[01]$/
 
 const basicCredentials = /^proxy-authorization:\s*basic\s+(?<encoded>\S+)\s*$/im
 
-const groupsOf = (pattern: RegExp, text: string): Option.Option<unknown> =>
-  Option.map(String.match(pattern)(text), (found) => found.groups)
+const groupsOf = (pattern: RegExp, text: string): Option.Option<Readonly<Record<string, string>>> =>
+  Option.flatMap(String.match(pattern)(text), (found) => Option.fromNullishOr(found.groups))
 
 const userOf = (encoded: string): Option.Option<string> =>
   Option.flatMap(Result.getSuccess(Base64.decodeString(encoded)), (text) => Array.head(String.split(":")(text)))

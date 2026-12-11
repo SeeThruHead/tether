@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Option, Predicate, Redacted, Ref, String as Str } from "effect"
-import { HttpClient, HttpClientError, type HttpClientRequest, HttpClientResponse } from "effect/http"
+import { HttpBody, HttpClient, HttpClientError, type HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { BoatState } from "./BoatApi.ts"
 import { BoatConfig } from "./BoatApi.ts"
 
@@ -94,7 +94,7 @@ type Reply = { readonly status: number; readonly body: unknown; readonly raw?: s
 const json = (status: number, body: unknown): Reply => ({ status, body })
 
 const bodyOf = (request: HttpClientRequest.HttpClientRequest): unknown => {
-  if (request.body._tag !== "Uint8Array") return null
+  if (!(request.body instanceof HttpBody.Uint8Array)) return null
 
   return JSON.parse(new TextDecoder().decode(request.body.body))
 }

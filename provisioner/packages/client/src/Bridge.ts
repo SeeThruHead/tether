@@ -19,7 +19,7 @@ export const exited = (code: number) => new Socket.CloseEvent(1000, `${code}`)
 const ExitCode = Schema.NumberFromString.pipe(Schema.check(Schema.isInt()))
 
 const exitReason = (error: Socket.SocketError): Option.Option<string> => {
-  if (error.reason._tag !== "SocketCloseError") return Option.none()
+  if (!Predicate.isTagged(error.reason, "SocketCloseError")) return Option.none()
   if (error.reason.code !== 1000) return Option.none()
   return Option.fromNullishOr(error.reason.closeReason)
 }

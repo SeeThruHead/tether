@@ -217,7 +217,7 @@ const run = Effect.fnUntraced(function* (config: Settings) {
     name: box,
     spec: pipe(Spec.from("debian:13-slim"), Spec.install("curl")),
     policy: Policy.make({ tunnel: ["registry.npmjs.org"] }),
-    context: undefined,
+    context: Policy.noContext,
     credentials: [],
     fresh: true
   })
@@ -259,7 +259,7 @@ const run = Effect.fnUntraced(function* (config: Settings) {
     name: box,
     spec: pipe(Spec.from("debian:13-slim"), Spec.install("curl")),
     policy: Policy.make({ tunnel: ["registry.npmjs.org"] }),
-    context: undefined,
+    context: Policy.noContext,
     credentials: [],
     fresh: false
   })

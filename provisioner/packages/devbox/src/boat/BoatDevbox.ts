@@ -5,7 +5,7 @@ import {
   BoxFailed,
   BoxNotFound,
   type BoxSpec,
-  type BoxStatus,
+  BoxStatus,
   Devbox,
   DevboxError,
   type ExecRequest,
@@ -19,18 +19,25 @@ import {
 import { BoxId, BoxName, Host, type SshPublicKey, SshUser } from "../Ids.ts"
 import { BoatApi, type BoatApiError, type BoatSandbox, type BoatSshKey, type BoatState } from "./BoatApi.ts"
 
+const starting = (): BoxStatus => BoxStatus.cases.Starting.make({})
+
+const ready = (): BoxStatus => BoxStatus.cases.Ready.make({})
+
+const failed = (sandbox: BoatSandbox, otherwise: string): BoxStatus =>
+  BoxStatus.cases.Failed.make({ reason: sandbox.error ?? otherwise })
+
 const statusByState: Readonly<Record<BoatState, (sandbox: BoatSandbox) => BoxStatus>> = {
-  init: () => ({ _tag: "Starting" }),
-  provisioning: () => ({ _tag: "Starting" }),
-  provisioned: () => ({ _tag: "Starting" }),
-  cloning: () => ({ _tag: "Starting" }),
-  ready: () => ({ _tag: "Ready" }),
-  idle: () => ({ _tag: "Ready" }),
-  running: () => ({ _tag: "Ready" }),
-  archiving: () => ({ _tag: "Stopping" }),
-  archived: () => ({ _tag: "Stopped" }),
-  error: (sandbox) => ({ _tag: "Failed", reason: sandbox.error ?? "the machine reported an error" }),
-  cancelled: (sandbox) => ({ _tag: "Failed", reason: sandbox.error ?? "no machine was available, so it was removed" })
+  init: starting,
+  provisioning: starting,
+  provisioned: starting,
+  cloning: starting,
+  ready,
+  idle: ready,
+  running: ready,
+  archiving: () => BoxStatus.cases.Stopping.make({}),
+  archived: () => BoxStatus.cases.Stopped.make({}),
+  error: (sandbox) => failed(sandbox, "the machine reported an error"),
+  cancelled: (sandbox) => failed(sandbox, "no machine was available, so it was removed")
 }
 
 export const boxOf = (sandbox: BoatSandbox): Box => ({
@@ -84,8 +91,7 @@ export const defaultTimings: BoatTimings = {
 
 const targetWords = { Ready: "ready", Stopped: "stopped" } as const
 
-const settled = (target: "Ready" | "Stopped") => (box: Box) =>
-  box.status._tag === target || box.status._tag === "Failed"
+const settled = (target: "Ready" | "Stopped") => (box: Box) => BoxStatus.isAnyOf([target, "Failed"])(box.status)
 
 export const makeBoatDevbox = (timings: BoatTimings) =>
   Layer.effect(
@@ -110,7 +116,7 @@ export const makeBoatDevbox = (timings: BoatTimings) =>
             orElse: () => Effect.fail(failure(new TimedOut({ id, waitingFor: targetWords[target] })))
           })
         )
-        if (box.status._tag === "Failed") return yield* failure(new BoxFailed({ id, detail: box.status.reason }))
+        if (BoxStatus.guards.Failed(box.status)) return yield* failure(new BoxFailed({ id, detail: box.status.reason }))
 
         return box
       })

@@ -17,7 +17,14 @@ import {
   String
 } from "effect"
 import { Base64 } from "effect/encoding"
-import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
+import {
+  FetchHttpClient,
+  HttpBody,
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse
+} from "effect/http"
 import { Socket } from "effect/socket"
 import * as Certificates from "./Certificates.ts"
 import * as Git from "./Git.ts"
@@ -349,7 +356,7 @@ describe("Ward", () => {
         expect(call?.headers["x-api-key"]).toBeUndefined()
         expect(call?.headers["x-request-id"]).toBe("kept")
         expect(call?.body._tag).toBe("Uint8Array")
-        expect(call?.body._tag === "Uint8Array" ? call.body.contentType : "").toBe("application/json")
+        expect(call?.body instanceof HttpBody.Uint8Array ? call.body.contentType : "").toBe("application/json")
       }).pipe(Effect.scoped, Effect.provide(testLayer))
   )
 

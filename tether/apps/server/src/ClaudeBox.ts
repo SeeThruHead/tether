@@ -26,15 +26,15 @@ export const claudeBox = (spec: Spec.Spec): Spec.Spec =>
     Spec.env("IS_SANDBOX", "1")
   )
 
-const callsModel: Policy.Match<unknown> = (call) =>
+const callsModel: Policy.CallMatch = (call) =>
   call.host === anthropicHost && call.method === "POST" && Array.contains(modelCalls, call.path)
 
-const readsAnthropic: Policy.Match<unknown> = (call, run) => call.host === anthropicHost && Http.reads(call, run)
+const readsAnthropic: Policy.CallMatch = (call) => call.host === anthropicHost && Http.reads(call)
 
-const beyondTheModel: Policy.Match<unknown> = (call, run) => {
+const beyondTheModel: Policy.CallMatch = (call) => {
   if (call.host !== anthropicHost) return false
-  if (callsModel(call, run)) return false
-  return !Http.reads(call, run)
+  if (callsModel(call)) return false
+  return !Http.reads(call)
 }
 
 export const modelPolicy = Policy.make<Run>({

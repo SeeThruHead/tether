@@ -1,4 +1,4 @@
-import { Array, Option, Predicate, String } from "effect"
+import { Array, Data, Option, Predicate, String } from "effect"
 
 export type Call = {
   readonly host: string
@@ -14,9 +14,20 @@ export type Message = {
   readonly notA?: string
 }
 
-export type Verdict = { readonly _tag: "Allow" } | { readonly _tag: "Deny"; readonly message: Message }
+export type Verdict = Data.TaggedEnum<{
+  Allow: {}
+  Deny: { readonly message: Message }
+}>
+
+export const Verdict = Data.taggedEnum<Verdict>()
 
 export type Match<C> = (call: Call, context: C) => boolean
+
+export type CallMatch = (call: Call) => boolean
+
+export type NoContext = {}
+
+export const noContext: NoContext = {}
 
 export type Rule<C> = (call: Call, context: C) => Option.Option<Verdict>
 
@@ -28,9 +39,9 @@ export type Policy<C> = {
   readonly rules: ReadonlyArray<Rule<C>>
 }
 
-export const allowed: Verdict = { _tag: "Allow" }
+export const allowed: Verdict = Verdict.Allow()
 
-export const denied = (message: Message): Verdict => ({ _tag: "Deny", message })
+export const denied = (message: Message): Verdict => Verdict.Deny({ message })
 
 export const allow =
   <C>(match: Match<C>): Rule<C> =>
@@ -57,7 +68,7 @@ export const combine = <C>(...policies: ReadonlyArray<Policy<C>>): Policy<C> => 
   rules: Array.flatMap(policies, (policy) => policy.rules)
 })
 
-const isDeny = (verdict: Verdict): boolean => verdict._tag === "Deny"
+const isDeny = Verdict.$is("Deny")
 
 const unlisted = (call: Call): Verdict =>
   denied({

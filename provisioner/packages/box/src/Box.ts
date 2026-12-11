@@ -11,6 +11,8 @@ export type Box<R> = Pipeable.Pipeable & {
   readonly "~requires"?: (_: never) => R
 }
 
+export type AnyBox = Omit<Box<never>, "~requires">
+
 export const image = (spec: Spec.Spec): Box<never> => ({ ...Pipeable.Prototype, spec, readOnly: [], held: [] })
 
 export const spec =

@@ -1,5 +1,5 @@
 import { Array, Option, String } from "effect"
-import { type Call, type Match, type Message, render } from "./Policy.ts"
+import { type Call, type CallMatch, type Match, type Message, render } from "./Policy.ts"
 
 export type Push = {
   readonly refs: ReadonlyArray<string>
@@ -44,7 +44,7 @@ export const pushOf = (call: Call): Option.Option<Push> => {
   return Option.some({ refs: Array.getSomes(Array.map(lines, refOf)), capabilities: capabilitiesOf(lines) })
 }
 
-export const fetches: Match<unknown> = (call) => isUploadPack(call)
+export const fetches: CallMatch = (call) => isUploadPack(call)
 
 export const pushes =
   <C>(holds: (push: Push, context: C) => boolean): Match<C> =>

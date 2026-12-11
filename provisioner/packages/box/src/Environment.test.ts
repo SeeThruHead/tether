@@ -33,7 +33,9 @@ const egress = Egress.proxy.pipe(
 
 const homelab = Environment.make.pipe(Environment.egress(egress), Environment.limits({ cpus: 2, memoryGiB: 4 }))
 
-const stranger = (placed: Environment.Placed<unknown, unknown>): Environment.Placed<never, unknown> => ({
+const stranger = (
+  placed: Environment.Placed<unknown, Policy.NoContext>
+): Environment.Placed<never, Policy.NoContext> => ({
   ...Pipeable.Prototype,
   box: placed.box,
   environment: placed.environment
@@ -200,7 +202,7 @@ describe("Environment", () => {
       const world = yield* fakes
       yield* Environment.provision(base.pipe(Environment.into(Environment.make)), {
         name,
-        context: undefined,
+        context: Policy.noContext,
         fresh: false
       }).pipe(Effect.scoped, Effect.provide(world.services))
 
@@ -215,8 +217,8 @@ describe("Environment", () => {
     Effect.gen(function* () {
       const world = yield* fakes
       const bare = Environment.make
-      const attempt = (placed: Environment.Placed<never, unknown>, layer: typeof world.bare) =>
-        Environment.provision(placed, { name, context: undefined, fresh: false }).pipe(
+      const attempt = (placed: Environment.Placed<never, Policy.NoContext>, layer: typeof world.bare) =>
+        Environment.provision(placed, { name, context: Policy.noContext, fresh: false }).pipe(
           Effect.scoped,
           Effect.provide(layer),
           Effect.flip

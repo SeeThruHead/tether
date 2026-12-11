@@ -68,7 +68,7 @@
   },
   "overrides": [
     {
-      "files": ["**/provisioner/packages/**", "**/tether/apps/**", "**/tether/packages/**"],
+      "files": ["**/tether/apps/**", "**/tether/packages/**"],
       "rules": {
         "sth/no-tag-compare": "off",
         "sth/no-tag-literal": "off",
