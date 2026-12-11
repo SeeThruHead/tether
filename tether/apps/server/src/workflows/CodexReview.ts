@@ -49,6 +49,7 @@ const Finding = Schema.Struct({
   problem: Schema.String,
   fix: Schema.String
 })
+
 type Finding = typeof Finding.Type
 
 const Decision = Schema.Struct({ summary: Schema.String, findings: Schema.Array(Finding) })
@@ -123,10 +124,12 @@ const section = (title: string, findings: ReadonlyArray<Finding>) =>
 
 const kept = (findings: ReadonlyArray<Finding>) => {
   const must = Array.filter(findings, (finding) => finding.level === "MUST")
+
   const should = Array.take(
     Array.filter(findings, (finding) => finding.level === "SHOULD"),
     mostNotes
   )
+
   return { must, should }
 }
 
@@ -158,6 +161,7 @@ export const CodexReviewLayer = CodexReview.toLayer(
       const cloneBase = (yield* Forges).get("gitea").cloneBase
       yield* openBox(box)
       const base = input.base ?? `${input.sha}~1`
+
       const checkedOut = yield* run(
         box,
         "check out the change and the Codex",
@@ -168,7 +172,9 @@ export const CodexReviewLayer = CodexReview.toLayer(
           `git -C repo rev-parse ${base}`
         ].join(" && ")
       )
+
       const from = String.trim(checkedOut.value.stdout)
+
       const written = yield* run(
         box,
         "write the change",
@@ -181,7 +187,9 @@ export const CodexReviewLayer = CodexReview.toLayer(
           "tail -1 ../review/stat.txt"
         ].join(" && ")
       )
+
       yield* sealBox(box, "", harnessOf(input.model))
+
       const decided = yield* think({
         key: executionId,
         access: inBox(box),
@@ -193,12 +201,15 @@ export const CodexReviewLayer = CodexReview.toLayer(
         ].join("\n\n"),
         decision
       })
+
       const reviewed = yield* Schema.decodeUnknownEffect(Decision)(decided.value.decision).pipe(
         Effect.mapError((error) => new RunFailed({ step: "agent", detail: `no usable decision: ${error.message}` }))
       )
+
       yield* closeBox(box)
       const { must, should } = kept(reviewed.findings)
       const usage = usageOf(input.model, decided.value)
+
       const reported = yield* step(
         "report",
         Schema.Struct({ issue: Schema.NullOr(Schema.String) }),
@@ -210,7 +221,9 @@ export const CodexReviewLayer = CodexReview.toLayer(
             description: describe(must.length, should.length),
             targetUrl: target
           })
+
           if (!Array.isReadonlyArrayNonEmpty([...must, ...should])) return { issue: null }
+
           const findings = [
             `**Codex review of ${range(from, input.sha)}**: ${describe(must.length, should.length)}`,
             "",
@@ -220,12 +233,16 @@ export const CodexReviewLayer = CodexReview.toLayer(
             "",
             `<sub>tether run ${executionId} · ${input.model} · ${usage.turns} turns · $${usage.costUsd.toFixed(4)}</sub>`
           ].join("\n")
+
           const open = yield* forge.openIssues(repo)
           const rolling = Array.findFirst(open, (issue) => String.startsWith(rollingTitle)(issue.title))
+
           if (Option.isSome(rolling)) {
             yield* forge.comment(repo, rolling.value.number, `> [!NOTE]\n> ${label}\n\n${findings}`)
+
             return { issue: `#${rolling.value.number}` }
           }
+
           const created = yield* forge.createIssue(repo, {
             title: rollingTitle,
             body: [
@@ -236,6 +253,7 @@ export const CodexReviewLayer = CodexReview.toLayer(
               findings
             ].join("\n")
           })
+
           return { issue: created.html_url }
         }),
         (found) => found.issue ?? "clean"

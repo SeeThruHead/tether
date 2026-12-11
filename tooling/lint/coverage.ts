@@ -24,7 +24,9 @@ const decodeSummary = Schema.decodeUnknownOption(Summary)
 
 const isCoverageMap = (value: unknown): value is CoverageMap => {
   if (!Predicate.hasProperty(value, "files")) return false
+
   if (!Predicate.hasProperty(value, "fileCoverageFor")) return false
+
   if (!Predicate.isFunction(value.files)) return false
 
   return Predicate.isFunction(value.fileCoverageFor)
@@ -73,6 +75,7 @@ export type Options = {
 export const coverageWarning = (bar: Bar, options: Options): Reporter => ({
   onCoverage: (coverage) => {
     const text = warningOf(shortfallsOf(coverage, bar, options.root), options.inCi)
+
     if (text === "") return
     const write = options.write ?? ((output: string) => process.stderr.write(output))
 

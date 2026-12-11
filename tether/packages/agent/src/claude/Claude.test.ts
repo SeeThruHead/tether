@@ -8,6 +8,7 @@ import { answerOf, argv, ClaudeSession, eventOf, eventsOf, sessionOf, sessionPat
 const fixture = (name: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
+
     return yield* fs.readFileString(`${import.meta.dirname}/fixtures/${name}.jsonl`)
   }).pipe(Effect.provide(BunServices.layer), Effect.orDie)
 
@@ -65,6 +66,7 @@ describe("Claude Code", () => {
 
   it("asks for a decision through a JSON schema and says what the decision is for", () => {
     const schema = { type: "object", properties: { empty: { type: "boolean" } } }
+
     const args = argv({
       session: ClaudeSession.make("s-1"),
       resume: false,
@@ -186,9 +188,11 @@ describe("Claude Code", () => {
         session_id: "s"
       }
     ]
+
     const answer = Result.getOrThrow(
       answerOf("p", eventsOf(lines.map((line) => JSON.stringify(line)).join("\n")), startedAt)
     )
+
     const failed = messageOf(
       answerOf("p", eventsOf(JSON.stringify({ ...lines[3], is_error: true, subtype: "error_max_turns" })), startedAt)
     )
@@ -207,6 +211,7 @@ describe("Claude Code", () => {
 
   it("clips long text in the transcript and times a tool call that never got its result as instant", () => {
     const long = String.repeat(4100)("x")
+
     const lines = [
       {
         type: "assistant",
@@ -228,6 +233,7 @@ describe("Claude Code", () => {
         session_id: "s"
       }
     ]
+
     const answer = Result.getOrThrow(
       answerOf("p", eventsOf(lines.map((line) => JSON.stringify(line)).join("\n")), startedAt)
     )
@@ -253,6 +259,7 @@ describe("Claude Code", () => {
         session_id: "s"
       }
     ]
+
     const answer = Result.getOrThrow(
       answerOf("p", eventsOf(lines.map((line) => JSON.stringify(line)).join("\n")), startedAt)
     )

@@ -2,9 +2,11 @@ import { Context, Effect, Layer, Predicate, Redacted, Schema, String } from "eff
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 export const GitHubLogin = Schema.NonEmptyString.pipe(Schema.brand("GitHubLogin"))
+
 export type GitHubLogin = typeof GitHubLogin.Type
 
 export const IssueNumber = Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)), Schema.brand("IssueNumber"))
+
 export type IssueNumber = typeof IssueNumber.Type
 
 export class ForgeError extends Schema.TaggedError<ForgeError, { readonly brand: unique symbol }>()("ForgeError", {
@@ -25,14 +27,18 @@ const reasonOf = (cause: object) => (HttpClientError.isHttpClientError(cause) ? 
 
 const statusOf = (cause: object): number | null => {
   const reason = reasonOf(cause)
+
   return Predicate.isTagged(reason, "StatusCodeError") ? reason.response.status : null
 }
 
 export const retryableCause = (cause: object): boolean => {
   const status = statusOf(cause)
+
   if (status !== null) return status >= 500 || status === 429
+
   return Predicate.isTagged(reasonOf(cause), "TransportError")
 }
+
 export type ForgeKind = typeof ForgeKind.Type
 
 const Pull = Schema.Struct({
@@ -176,6 +182,7 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
     HttpClient.mapRequest(HttpClientRequest.acceptJson),
     HttpClient.filterStatusOk
   )
+
   const failure = (action: string) => (cause: { readonly message: string }) =>
     new ForgeError({
       forge: kind,
@@ -184,8 +191,10 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
       status: statusOf(cause),
       retryable: retryableCause(cause)
     })
+
   const get = <S extends Schema.Top>(action: string, path: string, schema: S) =>
     client.get(path).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)), Effect.mapError(failure(action)))
+
   const post = (action: string, path: string, body: Schema.Json) =>
     HttpClientRequest.post(path).pipe(
       HttpClientRequest.bodyJsonUnsafe(body),
@@ -228,6 +237,7 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
       get("read the branch", `${base(repo)}/branches/${branch}`, Branch).pipe(
         Effect.flatMap((found) => {
           const sha = found.commit.id ?? found.commit.sha
+
           return sha === undefined
             ? Effect.fail(
                 new ForgeError({
@@ -272,7 +282,9 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
         `${base(repo)}/issues/${number}/comments`,
         Schema.Array(IssueComment)
       )
+
       const reviews = yield* get("read reviews", `${base(repo)}/pulls/${number}/reviews`, Schema.Array(Review))
+
       const inline = yield* Effect.forEach(reviews, (review) =>
         get(
           "read review comments",
@@ -280,6 +292,7 @@ const makeClient = (kind: ForgeKind, config: ForgeConfig, http: HttpClient.HttpC
           Schema.Array(ReviewComment)
         )
       )
+
       return [
         ...comments.map((comment) => ({
           source: `comment ${comment.id}`,

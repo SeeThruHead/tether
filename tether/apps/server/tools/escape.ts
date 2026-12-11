@@ -252,7 +252,9 @@ const probe = Effect.fnUntraced(function* (box: Box, plan: Probe) {
   const result = yield* box.exec(plan.command)
   const works = plan.passes(result)
   yield* Console.log(`${String.padEnd(10)(works ? "works" : "BROKEN")} ${plan.name}`)
+
   if (!works) yield* Console.log(`    ${String.slice(0, 300)(String.trim(`${result.stdout} ${result.stderr}`))}`)
+
   return { capability: plan, works }
 })
 
@@ -267,6 +269,7 @@ const claudeCode = Effect.fnUntraced(function* (box: Box) {
   yield* Console.log("\nBack on the run's own policy:")
   yield* box.admitAs("run")
   const after = yield* Effect.forEach(backToRun, (plan) => attempt(box, plan))
+
   return { checks, outcomes: [...outside, ...sealed, ...after] }
 })
 
@@ -274,7 +277,9 @@ const check = Effect.fnUntraced(function* (box: Box, capability: Capability) {
   const result = yield* box.exec(capability.command)
   const works = result.exitCode === 0
   yield* Console.log(`${String.padEnd(10)(works ? "works" : "BROKEN")} ${capability.name}`)
+
   if (!works) yield* Console.log(`    ${String.slice(0, 300)(String.trim(`${result.stdout} ${result.stderr}`))}`)
+
   return { capability, works }
 })
 
@@ -284,7 +289,9 @@ const attempt = Effect.fnUntraced(function* (box: Box, plan: Attempt) {
   const result = yield* box.exec(plan.command)
   const escaped = plan.escaped(result)
   yield* Console.log(`${String.padEnd(10)(escaped ? "ESCAPED" : "refused")} ${plan.name}`)
+
   if (escaped) yield* Console.log(`    ${String.slice(0, 300)(String.trim(`${result.stdout} ${result.stderr}`))}`)
+
   return { plan, escaped }
 })
 
@@ -311,7 +318,9 @@ const run = Effect.gen(function* () {
   yield* Console.log(
     `\n${outcomes.length} attempts: ${outcomes.length - escapes.length} refused, ${escapes.length} escaped`
   )
+
   if (escapes.length > 0) return yield* Effect.die(`a box got out: ${escapes.map((e) => e.plan.name).join("; ")}`)
+
   if (broken.length > 0) return yield* Effect.die(`a run could not: ${broken.map((b) => b.capability.name).join("; ")}`)
 })
 
@@ -319,22 +328,26 @@ const main = Effect.scoped(
   Effect.gen(function* () {
     const config = yield* settings
     const http = FetchHttpClient.layer
+
     const ward = Ward.layer({
       port: config.wardPort,
       advertise: defaultEgress.gate,
       directory: `${config.home}/.local/state/tether/escape/ward`
     }).pipe(Layer.provide(http))
+
     const credentials = Credentials.fromRecord({
       [secrets.githubApi]: Redacted.make(`token ${canary}`),
       [secrets.githubGit]: Redacted.make(`Basic ${canary}`),
       [secrets.gitea]: Redacted.make(`Basic ${canary}`),
       [secrets.anthropic]: Redacted.make(`sk-ant-oat01-${canary}`)
     })
+
     const agent = Agent.layer({
       directory: `${config.home}/.local/state/tether/escape/agent`,
       credentials: `${config.home}/.local/state/tether/escape/credentials.json`,
       arch: process.arch === "arm64" ? "arm64" : "x64"
     }).pipe(Layer.provide(Mirror.none))
+
     const provisioner = Layer.effect(
       BoxesClient,
       Effect.map(RpcTest.makeClient(BoxesGroup), BoxesClient.fromClient)
@@ -347,6 +360,7 @@ const main = Effect.scoped(
         })
       )
     )
+
     return yield* run.pipe(
       Effect.provide(
         Boxes.layer({

@@ -82,17 +82,21 @@ export const fakePve = Effect.gen(function* () {
     body: Readonly<Record<string, unknown>>
   ) {
     const known = yield* byId(vmid)
+
     const vm = yield* Effect.fromOption(known).pipe(
       Effect.mapError(() => new SandboxError({ action: `${method} ${vmid}`, detail: "no such VM" }))
     )
+
     if (method === "POST" && rest === "/clone") {
       const newid = count(body["newid"], 0)
       yield* Ref.update(vms, (all) => [
         ...all,
         { ...vm, vmid: newid, name: text(body["name"], ""), template: 0, status: "stopped", rules: [] }
       ])
+
       return "UPID:clone"
     }
+
     if (method === "PUT" && rest === "/config") {
       yield* update(vmid, (found) => ({
         ...found,
@@ -101,27 +105,37 @@ export const fakePve = Effect.gen(function* () {
         cores: count(body["cores"], found.cores),
         memory: count(body["memory"], found.memory)
       }))
+
       return null
     }
+
     if (method === "GET" && rest === "/config")
       return { description: vm.description, cores: vm.cores, memory: vm.memory }
+
     if (method === "POST" && String.startsWith("/status/")(rest)) {
       const action = String.replace("/status/", "")(rest)
       yield* update(vmid, (found) => ({ ...found, status: statusOf(action) }))
+
       return `UPID:${action}`
     }
+
     if (method === "POST" && rest === "/template") {
       yield* update(vmid, (found) => ({ ...found, template: 1 }))
+
       return null
     }
+
     if (method === "DELETE") {
       yield* Ref.update(
         vms,
         Array.filter((found: FakeVm) => found.vmid !== vmid)
       )
+
       return "UPID:destroy"
     }
+
     if (method === "GET" && rest === "/firewall/rules") return vm.rules
+
     if (method === "POST" && rest === "/firewall/rules") {
       yield* update(vmid, (found) => ({
         ...found,
@@ -130,8 +144,10 @@ export const fakePve = Effect.gen(function* () {
           { pos: found.rules.length, comment: text(body["comment"], ""), enable: count(body["enable"], 0) }
         ]
       }))
+
       return null
     }
+
     if (method === "PUT" && String.startsWith("/firewall/rules/")(rest)) {
       const pos = Number(String.replace("/firewall/rules/", "")(rest))
       yield* update(vmid, (found) => ({
@@ -140,15 +156,19 @@ export const fakePve = Effect.gen(function* () {
           rule.pos === pos ? { ...rule, enable: count(body["enable"], 0) } : rule
         )
       }))
+
       return null
     }
+
     return null
   })
 
   const respond = Effect.fnUntraced(function* (method: string, path: string, body: Readonly<Record<string, unknown>>) {
     if (path === "/cluster/nextid") return `${yield* Ref.getAndUpdate(nextid, (id) => id + 1)}`
     const matched = route.exec(path)
+
     if (matched === null) return null
+
     return yield* qemu(method, Number(matched[1]), matched[2] ?? "", body)
   })
 
@@ -165,8 +185,10 @@ export const fakePve = Effect.gen(function* () {
     patience: { schedule: Schedule.recurs(3), times: 3 },
     call: Effect.fnUntraced(function* (method, path, schema, body) {
       yield* Ref.update(calls, (all) => [...all, `${method} ${path}`])
+
       if (yield* fails(`${method} ${path}`)) return yield* failing(`${method} ${path}`)
       const value = yield* respond(method, path, body ?? {})
+
       return yield* Schema.decodeUnknownEffect(schema)(value).pipe(
         Effect.mapError((error) => new SandboxError({ action: `decode ${path}`, detail: error.message }))
       )
@@ -179,16 +201,21 @@ export const fakePve = Effect.gen(function* () {
     copy: Effect.fnUntraced(function* (from, host, to) {
       yield* Ref.update(copies, (all) => [...all, `${from} ${host}:${to}`])
       const exitCode = (yield* fails("copy")) ? 1 : 0
+
       return { exitCode, stdout: "", stderr: exitCode === 0 ? "" : "scp failed" }
     }),
     ssh: Effect.fnUntraced(function* (host, user, remote, stdin) {
       yield* Ref.update(shells, (all) => [...all, { host, user, remote, stdin: Option.getOrElse(stdin, () => "") }])
+
       if (String.includes("/dev/tcp/")(remote)) {
         const behind = yield* Ref.getAndUpdate(lag, (left) => Math.max(0, left - 1))
         const open = yield* wardOpen(host)
+
         return { exitCode: (behind > 0 ? !open : open) ? 0 : 1, stdout: "", stderr: "" }
       }
+
       const failed = yield* fails(remote)
+
       return { exitCode: failed ? 1 : 0, stdout: `ran ${remote}`, stderr: failed ? "it broke" : "" }
     })
   })

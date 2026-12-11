@@ -9,9 +9,11 @@ export const signal = Effect.fn("signal")(function* (
 ) {
   const repo = yield* RunsRepo
   const fresh = yield* repo.deliver(executionId, message.text, message.source)
+
   if (!fresh) return false
   yield* repo.event(executionId, "message", message.text)
   const waiting = yield* repo.listening(executionId)
+
   if (Option.isNone(waiting)) return true
 
   const deferred = DurableDeferred.make(waiting.value, { success: Schema.String })
@@ -19,5 +21,6 @@ export const signal = Effect.fn("signal")(function* (
     token: DurableDeferred.tokenFromExecutionId(deferred, { workflow, executionId }),
     value: message.text
   })
+
   return true
 })

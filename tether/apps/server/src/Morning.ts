@@ -43,6 +43,7 @@ export const firstLine = (text: string) => {
   const lines = Array.filter(Array.map(String.split("\n")(String.replaceAll(ansi, "")(text)), readable), meaningful)
   const headline = String.replace(/:$/, "")(Array.head(lines).pipe(Option.getOrElse(() => String.trim(text))))
   const reason = Array.findFirst(Array.drop(lines, 1), (line) => cause.test(line))
+
   return String.substring(
     0,
     240
@@ -53,7 +54,9 @@ const scheme = /^[a-z]+:\/\//
 
 const repoOf = (target: { readonly owner?: string; readonly repo?: string }): string => {
   if (target.owner !== undefined) return ` ${target.owner}/${target.repo ?? ""}`
+
   if (target.repo === undefined) return ""
+
   return ` ${String.replace(/\.git$/, "")(String.replace(scheme, "")(target.repo))}`
 }
 
@@ -64,6 +67,7 @@ export const targetOf = (run: RunRow): string =>
       const repo = repoOf(target)
       const pull = target.number === undefined ? "" : `#${target.number}`
       const commit = target.sha === undefined ? "" : `@${String.substring(0, 7)(target.sha)}`
+
       return `${repo}${pull}${commit}`
     }
   })
@@ -78,9 +82,11 @@ const goingLine = (console: string) => (run: RunRow) =>
 
 const codexLines = (runs: ReadonlyArray<RunRow>): ReadonlyArray<string> => {
   const reviews = Array.filter(runs, (run) => run.workflow === "CodexReview" && run.status === "done")
+
   if (!Array.isReadonlyArrayNonEmpty(reviews)) return []
   const findings = Array.getSomes(Array.map(reviews, (run) => Schema.decodeOption(Findings)(run.output ?? "")))
   const flagged = Array.filter(findings, (found) => found.issue !== null)
+
   return [
     "**Codex review**",
     `- ${reviews.length} commits reviewed, ${reviews.length - flagged.length} clean`,
@@ -90,11 +96,14 @@ const codexLines = (runs: ReadonlyArray<RunRow>): ReadonlyArray<string> => {
 
 const doneLine = (runs: ReadonlyArray<RunRow>): ReadonlyArray<string> => {
   const done = Array.filter(runs, (run) => run.status === "done")
+
   if (!Array.isReadonlyArrayNonEmpty(done)) return []
+
   const counts = Record.map(
     Array.groupBy(done, (run) => run.workflow),
     (group) => group.length
   )
+
   const listed = Array.map(
     Array.sort(
       Record.toEntries(counts),
@@ -102,6 +111,7 @@ const doneLine = (runs: ReadonlyArray<RunRow>): ReadonlyArray<string> => {
     ),
     ([name, count]) => `${name} ${count}`
   )
+
   return ["**Done**", `- ${Array.join(listed, ", ")}`]
 }
 
@@ -113,6 +123,7 @@ export const summarize = (runs: ReadonlyArray<RunRow>, console: string): string 
   const failed = Array.filter(runs, (run) => run.status === "failed")
   const going = Array.filter(runs, (run) => run.ended_at === null)
   const done = Array.filter(runs, (run) => run.status === "done")
+
   return Array.join(
     [
       "**tether, the last 24 hours**",
@@ -138,16 +149,22 @@ const sendEverywhere = Effect.fnUntraced(function* (options: SummaryOptions, kin
   const chat = yield* Chat
   const rooms = yield* Rooms
   const toChat = Option.match(options.place, { onNone: () => Effect.void, onSome: (place) => chat.post(place, text) })
+
   const toRooms = Option.match(options.rooms, {
     onNone: () => Effect.void,
     onSome: (channel) => rooms.post({ channel, text: forRooms(text), key: keyFor(kind, now) })
   })
+
   const [chatPost, roomsPost] = yield* Effect.all([Effect.result(toChat), Effect.result(toRooms)])
+
   if (Result.isFailure(chatPost))
     yield* Effect.logWarning(`the ${kind} did not reach chat: ${chatPost.failure.message}`)
+
   if (Result.isFailure(roomsPost))
     yield* Effect.logWarning(`the ${kind} did not reach the rooms: ${roomsPost.failure.message}`)
+
   if (Result.isFailure(chatPost)) return yield* chatPost.failure
+
   if (Result.isFailure(roomsPost)) return yield* roomsPost.failure
 })
 

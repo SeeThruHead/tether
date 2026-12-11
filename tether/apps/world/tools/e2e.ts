@@ -108,6 +108,7 @@ const checks: ReadonlyArray<Check> = [
 const json = Effect.fnUntraced(function* (request: HttpClientRequest.HttpClientRequest) {
   const client = yield* HttpClient.HttpClient
   const response = yield* client.execute(request)
+
   return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
 })
 
@@ -127,6 +128,7 @@ const waitFor = (check: Check, fired: unknown) =>
 const runId = (fired: unknown): string => {
   const answer = text(field(fired, "tether"))
   const match = /([0-9a-f]{32})/.exec(answer)
+
   return match?.[1] ?? ""
 }
 
@@ -137,7 +139,9 @@ const startedAt = (row: unknown): number =>
 
 const matches = (check: Check, byId: string, started: number) => (row: unknown) => {
   if (byId !== "") return field(row, "id") === byId
+
   if (field(row, "workflow") !== check.workflow) return false
+
   return startedAt(row) >= started - 2000
 }
 
@@ -151,19 +155,24 @@ const verifyRun = Effect.fnUntraced(function* (check: Check, fired: unknown, sta
   const listed = yield* json(HttpClientRequest.get(`${tether}/console/api/runs`))
   const runs = list(listed)
   const run = Array.findFirst(runs, matches(check, runId(fired), started))
+
   if (Option.isNone(run)) return missingRun
   const id = text(field(run.value, "id"))
   const detail = yield* json(HttpClientRequest.get(`${tether}/console/api/runs/${id}`))
+
   const agent = Array.findFirst(list(field(detail, "steps")), (step) =>
     String.startsWith("agent")(text(field(step, "name")))
   )
+
   const output = Option.getOrUndefined(
     Option.flatMap(agent, (step) =>
       Schema.decodeOption(Schema.fromJsonString(Schema.Unknown))(text(field(step, "output")))
     )
   )
+
   const tools = list(field(output, "transcript")).filter((turn) => field(turn, "role") === "tool call").length
   const traceId = text(field(run.value, "trace_id"))
+
   const trace =
     traceId === ""
       ? "missing"
@@ -174,12 +183,14 @@ const verifyRun = Effect.fnUntraced(function* (check: Check, fired: unknown, sta
 
   const status = text(field(run.value, "status"))
   const waiting = String.startsWith("waiting")(text(field(run.value, "latest")))
+
   const found: Found = {
     run: status === "running" && waiting ? "done (now waiting for a reply)" : status,
     tools,
     trace,
     id
   }
+
   return found
 })
 
@@ -188,11 +199,13 @@ const one = Effect.fnUntraced(function* (check: Check) {
   const fired = yield* fire(check)
   const delivered = yield* waitFor(check, fired)
   const ended = yield* Clock.currentTimeMillis
+
   const verified = yield* verifyRun(check, fired, started).pipe(
     Effect.filterOrFail(finished, (found) => found),
     Effect.retry({ schedule: Schedule.spaced("1 second"), times: 30 }),
     Effect.catchIf(isFound, Effect.succeed)
   )
+
   const passed = finished(verified) && verified.tools > 0
 
   return { check, delivered, seconds: (ended - started) / 1000, passed, ...verified }
@@ -202,6 +215,7 @@ const program = Effect.gen(function* () {
   yield* Console.log("firing every scenario at once, as e2e-check (the world is not reset)…\n")
   const results = yield* Effect.forEach(checks, one, { concurrency: "unbounded" })
   yield* Effect.sleep("8 seconds")
+
   const rechecked = yield* Effect.forEach(results, (result) =>
     result.trace === "found"
       ? Effect.succeed(result)
@@ -211,6 +225,7 @@ const program = Effect.gen(function* () {
           passed: finished(verified) && verified.tools > 0
         }))
   )
+
   yield* Effect.forEach(rechecked, (result) =>
     Console.log(
       `${result.passed ? "PASS" : "FAIL"}  ${String.padEnd(38)(result.check.name)} ${String.padStart(6)(result.seconds.toFixed(1))}s  run ${result.run}, ${result.tools} tool calls, trace ${result.trace}\n      ${String.substring(0, 160)(String.replaceAll("\n", " ")(result.delivered))}\n      ${tether}/console/runs/${result.id}\n`
@@ -218,6 +233,7 @@ const program = Effect.gen(function* () {
   )
   const failed = rechecked.filter((result) => !result.passed).length
   yield* Console.log(failed === 0 ? `all ${rechecked.length} passed` : `${failed} of ${rechecked.length} failed`)
+
   if (failed > 0) return yield* Effect.fail("end-to-end checks failed")
 })
 

@@ -18,5 +18,6 @@ export const names = (): ReadonlyArray<string> => [...examples.keys()]
 export const mount = (name: string, element: HTMLElement): (() => void) => {
   const render = examples.get(name)
   element.replaceChildren(render === undefined ? document.createTextNode(`No example called ${name}`) : render())
+
   return () => element.replaceChildren()
 }

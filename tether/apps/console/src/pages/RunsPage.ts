@@ -24,6 +24,7 @@ const row = (run: RunSummary, now: number) => ({
 
 export const RunsPage = (model: Model, h: HtmlBuilder<Message>): Html => {
   const runs = recent(model.runs ?? [], model.since, model.now)
+
   return RunList(h, {
     total: runs.length,
     counts: counts(runs),

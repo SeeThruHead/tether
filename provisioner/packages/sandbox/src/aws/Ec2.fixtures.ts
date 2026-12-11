@@ -56,11 +56,13 @@ const field = (input: unknown, name: string): unknown => (Predicate.hasProperty(
 
 const text = (input: unknown, name: string): string => {
   const value = field(input, name)
+
   return Predicate.isString(value) ? value : ""
 }
 
 const list = (input: unknown, name: string): ReadonlyArray<unknown> => {
   const value = field(input, name)
+
   return Array.isArray(value) ? value : []
 }
 
@@ -106,12 +108,15 @@ const next: Readonly<Record<string, string>> = {
 
 const visible = (ids: ReadonlyArray<string>, name: string) => (instance: ApiInstance) => {
   if (Array.isReadonlyArrayNonEmpty(ids)) return Array.contains(ids, instance.id)
+
   if (instance.state === "terminated") return false
+
   return instance.tags["Name"] === name
 }
 
 const ruleOf = (direction: string, input: unknown): string => {
   const rule = `${direction}:${JSON.stringify(field(input, "IpPermissions"))}`
+
   return String.includes("0.0.0.0/0")(rule) ? "out:anywhere" : rule
 }
 
@@ -145,14 +150,19 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
       now().instances,
       visible(strings(input, "InstanceIds"), filterValue(input, "tag:Name"))
     )
+
     Array.forEach(matching, advance)
+
     if (odd("no reservations")) return {}
+
     if (odd("empty reservations")) return { Reservations: [{}, { Instances: [{}, { Tags: [{}] }] }] }
+
     return { Reservations: [{ Instances: Array.map(matching, shown) }] }
   }
 
   const runInstances = (input: unknown): Answer => {
     if (odd("run nothing")) return {}
+
     const instance: ApiInstance = {
       id: `i-${now().instances.length + 1}`,
       state: "pending",
@@ -161,13 +171,16 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
       groups: strings(input, "SecurityGroupIds"),
       market: field(input, "InstanceMarketOptions") !== undefined
     }
+
     change((current) => ({ ...current, instances: [...current.instances, instance] }))
+
     return { Instances: [shown(instance)] }
   }
 
   const describeGroups = (input: unknown): Answer => {
     if (odd("no group list")) return {}
     const found = Array.filter(now().groups, (one) => one.name === filterValue(input, "group-name"))
+
     return { SecurityGroups: Array.map(found, (one) => ({ GroupId: one.id })) }
   }
 
@@ -175,6 +188,7 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
     const id = odd("nameless group") ? undefined : `sg-${text(input, "GroupName")}`
     const group = { id: id ?? "", name: text(input, "GroupName"), rules: ["out:anywhere"] }
     change((current) => ({ ...current, groups: [...current.groups, group] }))
+
     return { GroupId: id }
   }
 
@@ -183,16 +197,20 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
     (input: unknown): Answer => {
       const id = text(input, "GroupId")
       const rule = ruleOf(direction, input)
+
       if (hasRule(id, rule)) throw refused("InvalidPermission.Duplicate")
       editRules(id, (rules) => [...rules, rule])
+
       return {}
     }
 
   const revoke = (input: unknown): Answer => {
     const id = text(input, "GroupId")
     const rule = ruleOf("out", input)
+
     if (!hasRule(id, rule)) throw refused("InvalidPermission.NotFound")
     editRules(id, (rules) => Array.filter(rules, (existing) => existing !== rule))
+
     return {}
   }
 
@@ -202,8 +220,11 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
       ...current,
       images: Array.map(current.images, (one) => (one.state === "pending" ? { ...one, state: "available" } : one))
     }))
+
     if (odd("blank images")) return { Images: [{}] }
+
     if (odd("no image list")) return {}
+
     return { Images: Array.map(found, (one) => ({ ImageId: one.id, State: one.state })) }
   }
 
@@ -213,7 +234,9 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
       state: "pending",
       tag: tagsIn(input, "image")["tether-image"] ?? ""
     }
+
     if (!odd("lost images")) change((current) => ({ ...current, images: [...current.images, image] }))
+
     return { ImageId: image.id }
   }
 
@@ -222,6 +245,7 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
       ...current,
       images: Array.filter(current.images, (one) => one.id !== text(input, "ImageId"))
     }))
+
     return {}
   }
 
@@ -229,6 +253,7 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
     (state: string) =>
     (input: unknown): Answer => {
       editInstance(first(input, "InstanceIds"), (one) => ({ ...one, state }))
+
       return {}
     }
 
@@ -240,23 +265,28 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
       groups: Array.isReadonlyArrayNonEmpty(groups) ? groups : one.groups,
       type: type === "" ? one.type : type
     }))
+
     return {}
   }
 
   const createTags = (input: unknown): Answer => {
     const tags = tagsOf(list(input, "Tags"))
     editInstance(first(input, "Resources"), (one) => ({ ...one, tags: { ...one.tags, ...tags } }))
+
     return {}
   }
 
   const describeKeys = (input: unknown): Answer => {
     const name = first(input, "KeyNames")
+
     if (!Array.contains(now().keys, name)) throw refused("InvalidKeyPair.NotFound")
+
     return { KeyPairs: [{ KeyName: name }] }
   }
 
   const importKey = (input: unknown): Answer => {
     change((current) => ({ ...current, keys: [...current.keys, text(input, "KeyName")] }))
+
     return {}
   }
 
@@ -282,7 +312,9 @@ export const fakeEc2Api = (options: FakeApiOptions = {}) => {
 
   const answer = (command: string, input: unknown): Answer => {
     change((current) => ({ ...current, calls: [...current.calls, command] }))
+
     if (!Array.contains(options.broken ?? [], command)) return (handlers[command] ?? (() => ({})))(input)
+
     if (odd("strings")) throw "nope"
     throw refused("Broken")
   }
@@ -340,6 +372,7 @@ export const fakeEc2With = Effect.fnUntraced(function* (config: AwsConfig) {
   const withAddress = Effect.fnUntraced(function* (box: FakeBox) {
     const missing = yield* Ref.getAndUpdate(addressless, (left) => Math.max(0, left - 1))
     const reachable = missing === 0 && box.state === "running"
+
     return { ...box, address: reachable ? Option.some(`10.0.1.${box.id}`) : Option.none() }
   })
 
@@ -363,6 +396,7 @@ export const fakeEc2With = Effect.fnUntraced(function* (config: AwsConfig) {
     launch: Effect.fnUntraced(function* (options) {
       yield* note(`launch ${options.image} ${options.type} ${options.group}`)
       const all = yield* Ref.get(boxes)
+
       const box: FakeBox = {
         id: `${all.length + 1}`,
         state: "running",
@@ -372,20 +406,26 @@ export const fakeEc2With = Effect.fnUntraced(function* (config: AwsConfig) {
         group: options.group,
         image: options.image
       }
+
       yield* Ref.set(boxes, [...all, box])
+
       return box
     }),
     power: Effect.fnUntraced(function* (id, power) {
       yield* note(`${power} ${id}`)
+
       if (yield* fails(`${power} ${id}`)) return yield* refuse(`${power} ${id}`)
       yield* update(id, (box) => ({ ...box, state: powered[power] ?? box.state }))
     }),
     settle: Effect.fnUntraced(function* (id, state) {
       const before = yield* byId(id)
+
       if (before.state === "stopping") yield* update(id, (box) => ({ ...box, state: "stopped" }))
       const box = yield* byId(id)
+
       if (box.state !== state)
         return yield* new SandboxError({ action: `wait for ${id} to be ${state}`, detail: `it is ${box.state}` })
+
       return yield* withAddress(box)
     }),
     retag: (id, tags) => update(id, (box) => ({ ...box, tags: { ...box.tags, ...tags } })),
@@ -405,6 +445,7 @@ export const fakeEc2With = Effect.fnUntraced(function* (config: AwsConfig) {
       const all = yield* Ref.get(images)
       const image = { id: `ami-${all.length + 1}`, state: "available", tag }
       yield* Ref.set(images, [...all, image])
+
       return image.id
     }),
     discard: (image) =>
@@ -414,12 +455,16 @@ export const fakeEc2With = Effect.fnUntraced(function* (config: AwsConfig) {
       ),
     ssh: Effect.fnUntraced(function* (host, user, remote, stdin) {
       yield* Ref.update(shells, (all) => [...all, { host, user, remote, stdin: Option.getOrElse(stdin, () => "") }])
+
       if (String.includes("/dev/tcp/")(remote)) {
         const behind = yield* Ref.getAndUpdate(lag, (left) => Math.max(0, left - 1))
         const open = yield* wardOpen(host)
+
         return { exitCode: (behind > 0 ? !open : open) ? 0 : 1, stdout: "", stderr: "" }
       }
+
       const failed = yield* fails(remote)
+
       return { exitCode: failed ? 1 : 0, stdout: `ran ${remote}`, stderr: failed ? "it broke" : "" }
     }),
     ready: () => Effect.void,
@@ -427,6 +472,7 @@ export const fakeEc2With = Effect.fnUntraced(function* (config: AwsConfig) {
     copy: Effect.fnUntraced(function* (from, host, to) {
       yield* Ref.update(copies, (all) => [...all, `${from} ${host}:${to}`])
       const exitCode = (yield* fails("copy")) ? 1 : 0
+
       return { exitCode, stdout: "", stderr: exitCode === 0 ? "" : "scp failed" }
     })
   })

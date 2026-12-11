@@ -88,6 +88,7 @@ layer(BunServices.layer)("house rules", (it) => {
   it.effect("each rule reports exactly the fixture lines it should, and clean code reports nothing", () =>
     Effect.gen(function* () {
       const output = yield* lintFixtures
+
       const report = yield* Schema.decodeEffect(Report)(output).pipe(
         Effect.catchTag("SchemaError", () =>
           Effect.die(

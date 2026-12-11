@@ -38,10 +38,12 @@ describe("DockerRuntime", () => {
         yield* runtime.upload(name, "package.json", "/work/copied.json")
         yield* runtime.rename(name, moved)
         const copied = yield* runtime.exec(moved, "test -s /work/copied.json && echo copied")
+
         const confined = yield* runtime.exec(
           moved,
           "id -u; grep CapEff /proc/1/status | tr -d '\\t'; touch /etc/x 2>/dev/null || echo read-only; touch /work/w $HOME/h /tmp/t /run/secrets/s && echo writable"
         )
+
         yield* runtime.rename(moved, name)
         yield* runtime.remove(name)
 
@@ -64,16 +66,21 @@ describe("DockerRuntime", () => {
     () =>
       Effect.gen(function* () {
         const runtime = yield* Runtime
+
         const build = yield* Effect.flip(
           runtime.image(Spec.setup("exit 7")(Spec.from("debian:13-slim")), "tether-sandbox:broken")
         )
+
         const start = yield* Effect.flip(
           runtime.start({ name, image: "tether-sandbox:missing", token: token("t"), proxy: "p" })
         )
+
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
         const leftNetwork = yield* spawner.exitCode(
           ChildProcess.make("docker", ["network", "inspect", "tether-boxes-t"])
         )
+
         const resume = yield* Effect.flip(runtime.resume(SandboxName.make("tether-sandbox-nobody")))
         const seal = yield* Effect.flip(runtime.seal(SandboxName.make("tether-sandbox-nobody")))
         const unseal = yield* Effect.flip(runtime.unseal(SandboxName.make("tether-sandbox-nobody")))
@@ -118,8 +125,10 @@ describe("DockerRuntime", () => {
           token: token("e"),
           proxy: "http://e:ward@tether-gate-test:7799"
         })
+
         const probe = (target: string) =>
           runtime.exec(box, `timeout 5 bash -c 'exec 3<>/dev/tcp/${target}' && echo open || echo closed`)
+
         const subnet = yield* spawner.string(
           ChildProcess.make("docker", [
             "network",
@@ -129,6 +138,7 @@ describe("DockerRuntime", () => {
             "tether-boxes-test-e"
           ])
         )
+
         const internet = yield* probe("1.1.1.1/443")
         const named = yield* probe("example.com/443")
         const gate = yield* probe("tether-gate-test/7799")
@@ -165,6 +175,7 @@ describe("DockerRuntime", () => {
         yield* runtime.remove(stray)
         yield* runtime.remove(neighbour)
         yield* runtime.remove(box)
+
         const networks = yield* spawner.string(
           ChildProcess.make("docker", [
             "network",
@@ -175,6 +186,7 @@ describe("DockerRuntime", () => {
             "{{.Name}}"
           ])
         )
+
         yield* spawner.exitCode(ChildProcess.make("docker", ["rm", "-f", "tether-gate-test"]))
         yield* spawner.exitCode(ChildProcess.make("docker", ["network", "rm", "tether-boxes-test"]))
 

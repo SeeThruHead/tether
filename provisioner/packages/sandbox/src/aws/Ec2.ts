@@ -305,9 +305,11 @@ export class Ec2 extends Context.Service<
               { abortSignal: signal }
             )
           )
+
           const existing = Option.flatMap(Array.head(found.SecurityGroups ?? []), (one) =>
             Option.fromNullishOr(one.GroupId)
           )
+
           const id = yield* Option.match(existing, { onSome: Effect.succeed, onNone: () => createGroup(name) })
           yield* tolerating(["InvalidPermission.Duplicate"], `let ${name} in`, (signal) =>
             client.send(
@@ -324,6 +326,7 @@ export class Ec2 extends Context.Service<
           const found = yield* attempt(["InvalidKeyPair.NotFound"], "find the box key", (signal) =>
             client.send(new DescribeKeyPairsCommand({ KeyNames: [config.keyName] }), { abortSignal: signal })
           )
+
           if (Option.isSome(found)) return
           yield* call("import the box key", (signal) =>
             client.send(
@@ -337,6 +340,7 @@ export class Ec2 extends Context.Service<
         })
 
         yield* keyPair
+
         const groups = {
           box: yield* group("tether-box", Option.some([tcp(config.ward.port, `${config.ward.host}/32`)])),
           sealed: yield* group("tether-sealed", Option.some([])),

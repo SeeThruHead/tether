@@ -39,6 +39,7 @@ export const makeDockerSecretFiles = (binary: string) =>
                 ["exec", "-i", name, "sh", "-c", writeSecret, "sh", file.path],
                 Option.some(Redacted.value(file.value))
               )
+
               yield* succeed(`put a secret at ${file.path} in ${name}`, written)
             }),
             { discard: true }

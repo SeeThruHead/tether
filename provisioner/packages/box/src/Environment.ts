@@ -130,6 +130,7 @@ const provisioned = Effect.fn("Environment.provision")(function* <C>(placed: Any
   const applyLimit = yield* planLimit(options.name, environment.limit)
   const applyReadOnly = yield* planReadOnly(options.name, box.readOnly)
   const deliverSecrets = yield* planSecretFiles(options.name, box.held)
+
   const sandbox = yield* Sandbox.make({
     name: options.name,
     spec: box.spec,
@@ -138,6 +139,7 @@ const provisioned = Effect.fn("Environment.provision")(function* <C>(placed: Any
     credentials,
     fresh: options.fresh
   })
+
   yield* applyLimit
   yield* applyReadOnly
   yield* deliverSecrets

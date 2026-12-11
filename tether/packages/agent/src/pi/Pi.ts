@@ -71,6 +71,7 @@ export const fileCredentials = (file: string): CredentialStore => ({
     const all = readCredentials(file)
     const next = await change(all[provider])
     writeCredentials(file, { ...all, [provider]: next })
+
     return next
   },
   delete: async (provider: string) => {
@@ -84,6 +85,7 @@ export const daemonFor = (arch: "arm64" | "x64") => packagedDaemon({ platform: "
 const models = (credentials: string) => {
   const all = createModels({ credentials: fileCredentials(credentials) })
   all.setProvider(openaiProvider())
+
   return all
 }
 
@@ -140,11 +142,13 @@ const turnsOf = (messages: ReadonlyArray<Message>): ReadonlyArray<Turn> => {
       message.role === "toolResult" ? [[message.toolCallId, message.timestamp] as const] : []
     )
   )
+
   return messages.flatMap((message): ReadonlyArray<Turn> => {
     if (message.role === "user")
       return [
         { role: "user", text: clip(textOfMessage(message)), tool: "", failed: false, at: message.timestamp, ms: 0 }
       ]
+
     if (message.role === "toolResult") {
       return [
         {
@@ -157,8 +161,10 @@ const turnsOf = (messages: ReadonlyArray<Message>): ReadonlyArray<Turn> => {
         }
       ]
     }
+
     if (message.role !== "assistant") return []
     const answered = message.timestamp + (message.durationMs ?? 0)
+
     const turn: Turn = {
       role: "model turn",
       text: "",
@@ -185,6 +191,7 @@ const turnsOf = (messages: ReadonlyArray<Message>): ReadonlyArray<Turn> => {
                 }
               ]
         }
+
         if (part.type === "toolCall") {
           return [
             {
@@ -197,6 +204,7 @@ const turnsOf = (messages: ReadonlyArray<Message>): ReadonlyArray<Turn> => {
             }
           ]
         }
+
         return []
       })
     ]
@@ -220,6 +228,7 @@ const failedCalls = (entries: ReadonlyArray<EntryRecord>): ReadonlySet<string> =
 
 const getJson = async (knowledge: Knowledge, path: string): Promise<Schema.Json> => {
   const response = await knowledge.fetch(`${knowledge.baseUrl}${path}`)
+
   return Schema.decodeUnknownPromise(Schema.Json)(await response.json())
 }
 
@@ -256,16 +265,21 @@ const isRedirect = (status: number) => status >= 300 && status < 400
 
 const follow = (url: string, response: Response, reading: WebReading, hops: number): Promise<string> => {
   const next = nextHop(url, response.headers.get("location"), reading)
+
   if (Option.isNone(next) || hops >= mostHops)
     return Promise.resolve(`Not read: ${url} redirects somewhere that is not on the reading list.`)
+
   return readPage(next.value, reading, hops + 1)
 }
 
 const readPage = async (url: string, reading: WebReading, hops = 0): Promise<string> => {
   if (Option.isNone(permitted(url, reading))) return refusal(url, reading)
   const response = await reading.fetch(url, { redirect: "manual", headers: { accept: "text/html,text/plain" } })
+
   if (isRedirect(response.status)) return follow(url, response, reading, hops)
+
   if (!response.ok) return `Not read: ${url} answered ${response.status}.`
+
   return readable(await response.text(), reading.limit)
 }
 
@@ -282,16 +296,21 @@ export const ask = async (input: Ask, signal: AbortSignal): Promise<Answer> => {
   const context = withAbortSignal(signal, BACKGROUND_CONTEXT)
   const registry = createRegistry()
   const box = input.box
+
   if (box !== undefined) registry.install(CodingTools)
+
   if (input.knowledge !== undefined)
     registry.install(defineExtension({ name: "knowledge", tools: knowledgeTools(input.knowledge) }))
+
   if (input.reading !== undefined)
     registry.install(defineExtension({ name: "reading", tools: readingTools(input.reading) }))
   const decision = input.decision
+
   if (decision !== undefined) registry.install(defineExtension({ name: "tether", tools: [decideTool(decision)] }))
 
   const connection = box === undefined ? undefined : new Connection({ command: [...box.command] })
   const storage = await openNodeJsonlStorage(input.directory, context, { fsync: true })
+
   const harness = await Harness.open(
     storage,
     {
@@ -311,11 +330,13 @@ export const ask = async (input: Ask, signal: AbortSignal): Promise<Answer> => {
       instructions: input.instructions,
       ...(box === undefined ? {} : { cwd: box.cwd })
     }
+
     const root = await harness.root(context, { agent })
     await root.configure(agent, context)
     harness.resume()
     const submission = await root.submit({ type: "input", content: input.prompt, requestId: input.key }, context)
     const settled = await submission.wait(context)
+
     if (settled.status !== "done") throw new Error(`the agent did not answer: ${JSON.stringify(settled)}`)
 
     const page = await root.entries({ order: "ascending" }, 5000, undefined, context)
@@ -324,6 +345,7 @@ export const ask = async (input: Ask, signal: AbortSignal): Promise<Answer> => {
     const calls = toolCallsOf(entries)
     const failed = failedCalls(entries)
     const decided = calls.findLast((call) => call.name === "decide")
+
     const totals = entries
       .filter((entry) => entry.kind === AssistantEntry.kind)
       .flatMap((entry) => entry.model ?? [])

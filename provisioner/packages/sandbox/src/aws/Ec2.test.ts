@@ -10,9 +10,11 @@ const withEc2 = Effect.fnUntraced(function* <A, E>(
   config: AwsConfig = fakeAwsConfig
 ) {
   const api = fakeEc2Api(options)
+
   const layer = Ec2.layerWith(config).pipe(
     Layer.provide(Layer.mergeAll(Layer.succeed(Ec2Sdk, Ec2Sdk.of({ client: api.client })), BunServices.layer))
   )
+
   return yield* Effect.flatMap(Effect.service(Ec2), (ec2) => body(ec2, api)).pipe(Effect.provide(layer))
 })
 
@@ -36,9 +38,11 @@ describe("Ec2", () => {
       const { groups, cloud } = yield* withEc2((ec2, api) =>
         Effect.succeed({ groups: ec2.groups, cloud: MutableRef.get(api.cloud) })
       )
+
       const again = yield* withEc2((_ec2, api) => Effect.succeed(MutableRef.get(api.cloud)), {
         cloud: { groups: cloud.groups, keys: cloud.keys }
       })
+
       const rules = (name: string) =>
         Option.getOrElse(
           Option.map(
@@ -91,11 +95,13 @@ describe("Ec2", () => {
             yield* ec2.power(launched.id, "terminate")
             yield* ec2.settle(launched.id, "terminated")
             const gone = yield* ec2.instances("tether-renamed")
+
             return { launched, running, found, gone, cloud: MutableRef.get(api.cloud) }
           }),
           {},
           { ...fakeAwsConfig, spot: true }
         )
+
         const stored = result.cloud.instances[0]
 
         expect(result.launched.state).toBe("pending")
@@ -116,11 +122,13 @@ describe("Ec2", () => {
       const publicAddress = yield* withEc2(
         Effect.fnUntraced(function* (ec2) {
           const launched = yield* ec2.launch({ image: "ami-1", type: "t3.small", group: ec2.groups.box, tags })
+
           return (yield* ec2.settle(launched.id, "running")).address
         }),
         {},
         { ...fakeAwsConfig, address: "public" }
       )
+
       const blank = yield* withEc2((ec2) => ec2.instances("anything"), { odd: ["empty reservations"] })
       const none = yield* withEc2((ec2) => ec2.instances("anything"), { odd: ["no reservations"] })
 
@@ -142,6 +150,7 @@ describe("Ec2", () => {
           const found = yield* ec2.image("tether-box:abc")
           yield* ec2.discard(id)
           const gone = yield* ec2.image("tether-box:abc")
+
           return { id, found, gone }
         })
       )
@@ -159,9 +168,11 @@ describe("Ec2", () => {
         }),
         { odd: ["lost images"] }
       )
+
       const blank = yield* withEc2((ec2) => Effect.flip(ec2.capture("i-1", "tether-box:abc")), {
         odd: ["blank images"]
       })
+
       const unlisted = yield* withEc2((ec2) => ec2.image("tether-box:abc"), { odd: ["no image list"] })
 
       expect(lost.message).toBe("could not wait for the image tether-box:abc: it is gone")
@@ -178,27 +189,35 @@ describe("Ec2", () => {
           broken: ["RunInstancesCommand"]
         }
       )
+
       const empty = yield* withEc2(
         (ec2) => Effect.flip(ec2.launch({ image: "ami-1", type: "t3.small", group: "sg", tags })),
         {
           odd: ["run nothing"]
         }
       )
+
       const stuck = yield* withEc2(
         Effect.fnUntraced(function* (ec2) {
           const launched = yield* ec2.launch({ image: "ami-1", type: "t3.small", group: "sg", tags })
+
           return yield* Effect.flip(ec2.settle(launched.id, "stopped"))
         })
       )
+
       const missing = yield* withEc2((ec2) => Effect.flip(ec2.instance("i-404")))
+
       const silent = yield* withEc2((ec2) => Effect.flip(ec2.power("i-1", "stop")), {
         broken: ["StopInstancesCommand"],
         odd: ["strings"]
       })
+
       const keyless = yield* Effect.flip(withEc2(() => Effect.void, { broken: ["DescribeKeyPairsCommand"] }))
+
       const mute = yield* Effect.flip(
         withEc2(() => Effect.void, { broken: ["DescribeKeyPairsCommand"], odd: ["strings"] })
       )
+
       const nameless = yield* withEc2((ec2) => Effect.succeed(ec2.groups), { odd: ["nameless group"] })
 
       expect(refused.message).toBe("could not launch an instance on EC2: refused: Broken")
@@ -235,6 +254,7 @@ describe("Ec2", () => {
         {},
         shell("true")
       )
+
       const silent = yield* withEc2((ec2) => Effect.flip(ec2.ready("10.0.1.5", "root")), {}, shell("false"))
 
       expect(ready[0]).toBe("true")
@@ -246,6 +266,7 @@ describe("Ec2", () => {
   it.effect("builds an EC2 client for AWS or for a local endpoint", () =>
     Effect.gen(function* () {
       const aws = yield* Effect.provide(Ec2Sdk, Ec2Sdk.layer(fakeAwsConfig))
+
       const local = yield* Effect.provide(
         Ec2Sdk,
         Ec2Sdk.layer({
@@ -254,6 +275,7 @@ describe("Ec2", () => {
           credentials: Option.some({ accessKeyId: "test", secretAccessKey: Redacted.make("test") })
         })
       )
+
       const region = yield* Effect.promise(() => aws.client.config.region())
       const keys = yield* Effect.promise(() => local.client.config.credentials())
 

@@ -14,6 +14,7 @@ export const RunSummary = Schema.Struct({
   latest: Schema.NullOr(Schema.String),
   summary: Schema.String
 })
+
 export type RunSummary = typeof RunSummary.Type
 
 export const StepView = Schema.Struct({
@@ -27,6 +28,7 @@ export const StepView = Schema.Struct({
   traceId: Schema.NullOr(Schema.String),
   spanId: Schema.NullOr(Schema.String)
 })
+
 export type StepView = typeof StepView.Type
 
 export const FailureView = Schema.Struct({
@@ -36,6 +38,7 @@ export const FailureView = Schema.Struct({
   detail: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
   stack: Schema.NullOr(Schema.String)
 })
+
 export type FailureView = typeof FailureView.Type
 
 export const AttemptView = Schema.Struct({
@@ -50,9 +53,11 @@ export const AttemptView = Schema.Struct({
   output: Schema.NullOr(Schema.String),
   failure: Schema.NullOr(FailureView)
 })
+
 export type AttemptView = typeof AttemptView.Type
 
 export const EventView = Schema.Struct({ at: Schema.Finite, kind: Schema.String, detail: Schema.String })
+
 export type EventView = typeof EventView.Type
 
 export const RunDetail = Schema.Struct({
@@ -65,6 +70,7 @@ export const RunDetail = Schema.Struct({
   attempts: Schema.Array(AttemptView),
   events: Schema.Array(EventView)
 })
+
 export type RunDetail = typeof RunDetail.Type
 
 export const WatchRuns = Endpoint.stream("watchRuns", {

@@ -48,6 +48,7 @@ describe("view helpers", () => {
     const answered = step(
       '{"_tag":"answered","answer":{"cost":1.5411,"transcript":[{"role":"user","text":"review","tool":"","failed":false,"at":3,"ms":0}]}}'
     )
+
     expect(costOf(answered)).toBe(1.5411)
     expect(transcriptOf(answered).map((turn) => turn.text)).toEqual(["review"])
     expect(costOf(step('{"_tag":"outOfTokens","detail":"limit","retryInMs":10}'))).toBeNull()
@@ -55,6 +56,7 @@ describe("view helpers", () => {
 
   it("links a run to its pull requests, repository, chat thread and trace", () => {
     const links = relations(waiting)
+
     const placed: RunDetail = {
       ...crashed,
       input:

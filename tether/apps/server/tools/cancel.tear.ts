@@ -26,6 +26,7 @@ export default test<Act, undefined, { tether: typeof tetherHost }>({
   choices(w): Array<Choice<Act>> {
     const started = w.snapshots.tether?.runs.length ?? 0
     const cancels = Array.from({ length: started }, (_, run) => choice<Act>({ op: "cancel", run }, 3))
+
     return [
       choice<Act>({ op: "mention" }, started === 0 ? 4 : 1),
       choice<Act>({ op: "wait", ms: 300 }),

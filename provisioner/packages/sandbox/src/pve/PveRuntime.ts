@@ -50,6 +50,7 @@ export const PveRuntime = Layer.effect(
 
     const existing = Effect.fnUntraced(function* (name: string) {
       const found = yield* pve.vm(name)
+
       return yield* Effect.fromOption(found).pipe(
         Effect.mapError(() => new SandboxError({ action: `find ${name}`, detail: "no such box on Proxmox" }))
       )
@@ -63,6 +64,7 @@ export const PveRuntime = Layer.effect(
     const reachable = Effect.fnUntraced(function* (vm: Vm, user: string) {
       const host = yield* pve.address(vm.vmid)
       yield* pve.ready(host, user)
+
       return host
     })
 
@@ -82,6 +84,7 @@ export const PveRuntime = Layer.effect(
             tags: "tether",
             description
           })
+
           return { vmid, name, status: "stopped" }
         })
       )
@@ -111,14 +114,17 @@ export const PveRuntime = Layer.effect(
 
       return yield* Effect.gen(function* () {
         const found = yield* pve.vm(name)
+
         if (isTemplate(found)) return { built: false }
         yield* build(spec, name)
+
         return { built: true }
       }).pipe(Effect.withSpan("PveRuntime.build"), Semaphore.withPermits(buildLock, 1))
     })
 
     const find = Effect.fn("PveRuntime.find")(function* (name: SandboxName) {
       const found = yield* pve.vm(name)
+
       if (Option.isNone(found) || found.value.template === 1) return Option.none()
       const config = yield* pve.call("GET", vmPath(found.value.vmid, "/config"), Config)
       const labels = Option.flatMap(Option.fromNullishOr(config.description), Schema.decodeOption(Labels))
@@ -179,6 +185,7 @@ export const PveRuntime = Layer.effect(
 
     const exec = Effect.fn("PveRuntime.exec")(function* (name: SandboxName, command: string) {
       const host = yield* hostOf(name)
+
       return yield* pve.ssh(host, "root", "bash -s", Option.some(command))
     })
 
@@ -193,6 +200,7 @@ export const PveRuntime = Layer.effect(
 
     const attach = Effect.fn("PveRuntime.attach")(function* (name: SandboxName, command: ReadonlyArray<string>) {
       const host = yield* hostOf(name)
+
       return [...pve.sshArgs(host, "root"), ...command]
     })
 
@@ -203,9 +211,11 @@ export const PveRuntime = Layer.effect(
     const wardSwitch = Effect.fnUntraced(function* (name: SandboxName, enable: 0 | 1) {
       const { vmid } = yield* existing(name)
       const rules = yield* pve.call("GET", vmPath(vmid, "/firewall/rules"), Schema.Array(Rule))
+
       const rule = yield* Effect.fromOption(Array.findFirst(rules, (found) => found.comment === wardRule)).pipe(
         Effect.mapError(() => new SandboxError({ action: `find ${name}'s ward rule`, detail: "it has none" }))
       )
+
       yield* pve.call("PUT", vmPath(vmid, `/firewall/rules/${rule.pos}`), Upid, { enable })
       const host = yield* pve.address(vmid)
       yield* settled(name, host, enable === 1)

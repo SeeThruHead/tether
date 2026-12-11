@@ -35,9 +35,11 @@ const machine = Effect.fnUntraced(function* (options: {
   readonly noDaemon?: boolean
 }) {
   const calls = yield* Ref.make<ReadonlyArray<string>>([])
+
   const boxes = yield* Ref.make<ReadonlyMap<string, Stored>>(
     new Map(options.existing === undefined ? [] : [[options.existing, { image: "old", token, running: false }]])
   )
+
   const note = (call: string) => Ref.update(calls, (all) => [...all, call])
 
   const claim = (request: ClaimRequest) =>
@@ -50,6 +52,7 @@ const machine = Effect.fnUntraced(function* (options: {
             `size ${request.name} ${request.size?.cpus}/${request.size?.memoryGiB} ${request.proxy.authority}`
           )
           yield* Ref.update(boxes, (all) => new Map([...all, [request.name, { image: "img", token, running: true }]]))
+
           return { name: request.name, image: "img", token, reused: { image: true, box: found !== undefined } }
         })
 
@@ -58,6 +61,7 @@ const machine = Effect.fnUntraced(function* (options: {
       note(`rename ${from} ${to}`),
       Ref.update(boxes, (all) => {
         const box = all.get(from)
+
         return box === undefined ? all : new Map([...[...all].filter(([key]) => key !== from), [to, box]])
       })
     )
@@ -69,6 +73,7 @@ const machine = Effect.fnUntraced(function* (options: {
       find: (name) =>
         Effect.map(Ref.get(boxes), (all) => {
           const box = all.get(name)
+
           return box === undefined ? null : { name, ...box }
         }),
       exec: (name, command) => Effect.succeed({ exitCode: 0, stdout: `${name}: ${command}`, stderr: "" }),
@@ -87,6 +92,7 @@ const machine = Effect.fnUntraced(function* (options: {
       attach: (name, command) => Effect.succeed(["attach", name, ...command])
     })
   )
+
   const ward = Layer.succeed(
     Ward,
     Ward.of({
@@ -101,13 +107,16 @@ const machine = Effect.fnUntraced(function* (options: {
             )
     })
   )
+
   const agent = Layer.succeed(Agent, Agent.of({ daemon: "/daemon", ask: () => Effect.die("not in this test") }))
+
   const credentials = Credentials.fromRecord({
     [secrets.githubApi]: Redacted.make("token gh"),
     [secrets.githubGit]: Redacted.make("Basic gh"),
     [secrets.gitea]: Redacted.make("Basic gitea"),
     [secrets.anthropic]: Redacted.make("sk-ant-oat01-abc")
   })
+
   const files = FileSystem.layerNoop({
     readFile: () => (options.noDaemon === true ? Effect.fail(daemonMissing) : Effect.succeed(new Uint8Array(3)))
   })
@@ -127,6 +136,7 @@ describe("Boxes", () => {
   it.live("keeps a warm pool, hands a pooled box to a run by renaming it, and refills the pool", () =>
     Effect.gen(function* () {
       const { calls, layer } = yield* machine({ failing: "none" })
+
       const seen = yield* Effect.gen(function* () {
         const boxes = yield* Boxes
         yield* Effect.sleep("50 millis")
@@ -138,8 +148,10 @@ describe("Boxes", () => {
         yield* box.unseal
         yield* boxes.close("tether-run-1")
         yield* Effect.sleep("50 millis")
+
         return { name: box.name, same: again.name === box.name, output: output.stdout, argv }
       }).pipe(Effect.provide(layer(1)))
+
       const all = yield* Ref.get(calls)
 
       expect(seen).toEqual({
@@ -166,6 +178,7 @@ describe("Boxes", () => {
   it.live("admits a run's box with the model for a Claude Code step, with only the model when sealed, then back", () =>
     Effect.gen(function* () {
       const { calls, layer } = yield* machine({ failing: "tether-pool" })
+
       const seen = yield* Effect.gen(function* () {
         const box = yield* opening("tether-run-3")
         yield* box.admitAs("with model")
@@ -175,8 +188,10 @@ describe("Boxes", () => {
         const auth = yield* box.claudeAuth
         yield* box.upload("/home/box/.tether-session", new Uint8Array(2))
         const read = yield* box.download("/home/box/claude/s.jsonl")
+
         return { widened, level: yield* box.level, auth, read }
       }).pipe(Effect.provide(layer(0)))
+
       const admitted = (yield* Ref.get(calls)).filter((call) => String.startsWith("admit tether-run-3")(call))
 
       expect(seen).toEqual({ widened: "with model", level: "run", auth: "subscription", read: null })
@@ -194,14 +209,17 @@ describe("Boxes", () => {
     () =>
       Effect.gen(function* () {
         const { calls, layer } = yield* machine({ failing: "tether-pool" })
+
         const names = yield* Effect.gen(function* () {
           const boxes = yield* Boxes
           yield* Effect.sleep("50 millis")
           const first = yield* boxes.open("tether-run-2")
           yield* boxes.close("tether-run-2")
           const reopened = yield* boxes.open("tether-run-2")
+
           return [first.name, reopened.name]
         }).pipe(Effect.provide(layer(1)))
+
         const all = yield* Ref.get(calls)
 
         expect(names).toEqual(["tether-run-2", "tether-run-2"])

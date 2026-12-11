@@ -23,11 +23,13 @@ const usage = {
 const run = Effect.fnUntraced(
   function* (args: ReadonlyArray<string>) {
     const requests = yield* Ref.make<ReadonlyArray<unknown>>([])
+
     const record = <A>(request: unknown, result: A) =>
       Effect.as(
         Ref.update(requests, (all) => [...all, request]),
         result
       )
+
     const client = Layer.mock(RunsClient)({
       inspect: (input) =>
         record(input, {
@@ -53,6 +55,7 @@ const run = Effect.fnUntraced(
       review: (input) => record(input, { runId: "run-10" }),
       cancel: (input) => record(input, { runId: input.runId, workflow: "Label" })
     })
+
     yield* Command.runWith(Command.make("tether").pipe(Command.withSubcommands([runCommandWith(client)])), {
       version: "0"
     })(args)
@@ -138,14 +141,18 @@ describe("tether run", () => {
         ),
         Layer.provide(RpcSerialization.layerNdjson)
       )
+
       const { handler, dispose } = HttpRouter.toWebHandler(server, { disableLogger: true })
+
       const fetch: typeof globalThis.fetch = Object.assign(
         (input: Parameters<typeof globalThis.fetch>[0], init?: Parameters<typeof globalThis.fetch>[1]) =>
           handler(input instanceof Request ? input : new Request(input.toString(), init)),
         { preconnect: globalThis.fetch.preconnect }
       )
+
       const { answered, failed, refused, changing, reviewing } = yield* Effect.gen(function* () {
         const client = yield* RunsClient
+
         return {
           answered: yield* client.ask({ requestId: "r", prompt: "hi", model: "m" }),
           failed: yield* Effect.flip(client.inspect({ requestId: "r", repo: "x" })),
@@ -164,6 +171,7 @@ describe("tether run", () => {
         Effect.provide(RunsClient.layer("http://tether.test/rpc")),
         Effect.provideService(FetchHttpClient.Fetch, fetch)
       )
+
       yield* Effect.promise(dispose)
 
       expect(answered.answer).toBe("echo hi")

@@ -59,6 +59,7 @@ const fakes = Effect.gen(function* () {
     seal: () => Effect.void,
     unseal: () => Effect.void
   })
+
   const proxy = EgressProxy.of({
     authority: "CA",
     admit: (admission) =>
@@ -67,7 +68,9 @@ const fakes = Effect.gen(function* () {
         `http://${admission.token}:proxy@proxy:1`
       )
   })
+
   const bare = Layer.mergeAll(Layer.succeed(Runtime, runtime), Layer.succeed(EgressProxy, proxy), BunCrypto.layer)
+
   const services = Layer.mergeAll(
     bare,
     Credentials.fromRecord({ [gitea]: Redacted.make("Basic real"), [database]: Redacted.make("pg-password") }),
@@ -151,11 +154,13 @@ describe("Environment", () => {
   it.effect("leaves a need its provisioner does not meet unsatisfied, so the program does not compile", () =>
     Effect.gen(function* () {
       const world = yield* fakes
+
       const withoutReadOnly = Layer.mergeAll(
         world.bare,
         Credentials.fromRecord({}),
         Layer.succeed(Limits, Limits.of({ apply: () => Effect.void }))
       )
+
       const started = Environment.provision(base.pipe(Box.readOnly("/work/.gitea"), Environment.into(homelab)), {
         name,
         context: { branch: "b" },
@@ -171,15 +176,18 @@ describe("Environment", () => {
     () =>
       Effect.gen(function* () {
         const world = yield* fakes
+
         const placed = builder.pipe(
           Box.readOnly("/work/.gitea"),
           Box.secret(database, "/run/secrets/pg"),
           Environment.into(homelab)
         )
+
         const sandbox = yield* Environment.provision(placed, { name, context: { branch: "b" }, fresh: false }).pipe(
           Effect.scoped,
           Effect.provide(world.services)
         )
+
         const [credentials] = yield* Ref.get(world.admitted)
 
         const calls = yield* Ref.get(world.calls)
@@ -217,25 +225,31 @@ describe("Environment", () => {
     Effect.gen(function* () {
       const world = yield* fakes
       const bare = Environment.make
+
       const attempt = (placed: Environment.Placed<never, Policy.NoContext>, layer: typeof world.bare) =>
         Environment.provision(placed, { name, context: Policy.noContext, fresh: false }).pipe(
           Effect.scoped,
           Effect.provide(layer),
           Effect.flip
         )
+
       const limited = yield* attempt(
         stranger(base.pipe(Environment.into(Environment.limits({ cpus: 1, memoryGiB: 1 })(bare)))),
         world.bare
       )
+
       const injected = yield* attempt(
         stranger(base.pipe(Environment.into(Environment.egress(Egress.inject(["x"], gitea)(Egress.proxy))(bare)))),
         world.bare
       )
+
       const readOnly = yield* attempt(stranger(Box.readOnly("/etc")(base).pipe(Environment.into(bare))), world.bare)
+
       const holding = yield* attempt(
         stranger(Box.secret(database, "/p")(base).pipe(Environment.into(bare))),
         world.bare
       )
+
       const unknown = yield* attempt(
         stranger(
           base.pipe(

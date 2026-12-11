@@ -27,18 +27,23 @@ describe("DockerProvisioner", () => {
         yield* docker(["run", "-d", "--name", box, "alpine:3", "sleep", "60"], Option.none())
         yield* (yield* Limits).apply(box, { cpus: 1, memoryGiB: 1 })
         yield* (yield* SecretFiles).deliver(box, [{ path: "/run/secrets/db password", value: Redacted.make("s3cret") }])
+
         const limits = yield* docker(
           ["inspect", "-f", "{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}", box],
           Option.none()
         )
+
         const secret = yield* docker(
           ["exec", box, "sh", "-c", 'stat -c %a "/run/secrets/db password" && cat "/run/secrets/db password"'],
           Option.none()
         )
+
         const unlimited = yield* Effect.flip((yield* Limits).apply(missing, { cpus: 1, memoryGiB: 1 }))
+
         const undelivered = yield* Effect.flip(
           (yield* SecretFiles).deliver(missing, [{ path: "/x", value: Redacted.make("x") }])
         )
+
         yield* docker(["rm", "-f", box], Option.none())
 
         expect(String.trim(limits.stdout)).toBe("1000000000 1073741824")

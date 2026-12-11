@@ -98,6 +98,7 @@ export const IssueTriageLayer = IssueTriage.toLayer(
           }),
           () => `labelled ${waitingLabel}`
         )
+
         return { outcome: "left for a person" as const }
       }
 
@@ -109,6 +110,7 @@ export const IssueTriageLayer = IssueTriage.toLayer(
         `rm -rf repo && git clone -q --depth 1 ${cloneBase}/${input.owner}/${input.repo}.git repo && git -C repo log -1 --format='%h %s'`
       )
       yield* sealBox(box, "", harnessOf(input.model))
+
       const judged = yield* think({
         key: executionId,
         access: inBox(box),
@@ -121,7 +123,9 @@ export const IssueTriageLayer = IssueTriage.toLayer(
         ].join("\n\n"),
         decision
       })
+
       yield* closeBox(box)
+
       const judgement = yield* Schema.decodeUnknownEffect(Decision)(judged.value.decision).pipe(
         Effect.mapError((error) => new RunFailed({ step: "agent", detail: `no usable decision: ${error.message}` }))
       )
@@ -143,6 +147,7 @@ export const IssueTriageLayer = IssueTriage.toLayer(
           }),
           () => "not trivial"
         )
+
         return { outcome: "triaged" as const }
       }
 
@@ -173,6 +178,7 @@ export const IssueTriageLayer = IssueTriage.toLayer(
         }),
         () => "started a Change run"
       )
+
       return { outcome: "fixing" as const }
     },
     closeOnFailure,

@@ -47,20 +47,25 @@ export const TriageLayer = Triage.toLayer(
   Effect.fn("Triage")(
     function* (input, executionId) {
       const box = boxFor(executionId)
+
       const issue = yield* step(
         "read issue",
         Schema.Struct({ summary: Schema.String, description: Schema.String }),
         Effect.gen(function* () {
           const found = yield* (yield* Jira).issue(input.key)
+
           return { summary: found.fields.summary, description: found.fields.description ?? "" }
         }),
         (found) => `${input.key}: ${found.summary}`
       )
+
       const opened = yield* openBox(box)
+
       const cloned = yield* Option.match(repoIn(issue.value.description), {
         onNone: () => Effect.succeedNone,
         onSome: (url) => Effect.asSome(run(box, "clone", `rm -rf repo && git clone -q ${url} repo && echo cloned`))
       })
+
       const decided = yield* think({
         key: executionId,
         access: inBox(box),
@@ -84,9 +89,11 @@ export const TriageLayer = Triage.toLayer(
           }
         }
       })
+
       const decision = yield* Schema.decodeUnknownEffect(Decision)(decided.value.decision).pipe(
         Effect.mapError((error) => new RunFailed({ step: "agent", detail: `no usable decision: ${error.message}` }))
       )
+
       const diff = yield* Option.isSome(cloned)
         ? Effect.asSome(
             run(
@@ -97,24 +104,29 @@ export const TriageLayer = Triage.toLayer(
             )
           )
         : Effect.succeedNone
+
       const verified = yield* Option.isSome(cloned)
         ? Effect.asSome(run(box, "run the tests on the patch", "cd repo && bun test 2>&1 | tail -15", true))
         : Effect.succeedNone
+
       const patch = Option.match(diff, { onNone: () => "", onSome: (done) => String.trim(done.value.stdout) })
       const passes = Option.match(verified, { onNone: () => false, onSome: (done) => done.value.exitCode === 0 })
       const usage = usageOf(input.model, decided.value)
+
       const labels = [
         decision.kind,
         ...decision.labels,
         ...(decision.reproduced ? ["reproduced"] : []),
         ...(passes && patch !== "" ? ["fix-ready"] : [])
       ]
+
       const comment = [
         decision.comment,
         ...(patch === "" ? [] : ["", `Proposed patch (tests ${passes ? "pass" : "fail"} with it):`, fence(patch)]),
         "",
         `(tether triage: ${decision.kind}, ${decision.priority}, ${decision.reproduced ? "reproduced" : "not reproduced"} · ${input.model} · ${usage.toolCalls} tool calls · $${usage.costUsd.toFixed(4)})`
       ].join("\n")
+
       const updated = yield* step(
         "update issue",
         Schema.Struct({ priority: Schema.String, labels: Schema.Array(Schema.String), comment: Schema.String }),
@@ -122,11 +134,13 @@ export const TriageLayer = Triage.toLayer(
           const jira = yield* Jira
           yield* jira.update(input.key, { labels, priority: decision.priority })
           yield* jira.comment(input.key, comment)
+
           return { priority: decision.priority, labels, comment }
         }),
         () =>
           `set ${decision.priority}, labels ${Array.join(labels, ", ")}, commented${patch === "" ? "" : " with the patch"}`
       )
+
       const closed = yield* closeBox(box)
 
       return {

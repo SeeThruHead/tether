@@ -94,6 +94,7 @@ export class Integrations extends Context.Service<
         const id = IntegrationId.make(fresh)
         yield* repo.create({ id, kind, name, settings })
         const at = yield* DateTime.now
+
         return { id, kind, name, settings, createdAt: DateTime.toDateUtc(at) }
       })
 
@@ -111,6 +112,7 @@ export class Integrations extends Context.Service<
           source,
           expiresAt: credential.expiresAt
         })
+
         return id
       })
 
@@ -118,11 +120,14 @@ export class Integrations extends Context.Service<
         const at = yield* DateTime.now
         const now = DateTime.toDateUtc(at)
         const credentials = yield* repo.credentials(integration.id)
+
         const active = yield* Effect.fromOption(
           Array.findFirst(credentials, (credential) => isActive(credential, now))
         ).pipe(Effect.mapError(() => none(integration.kind, `every credential of ${integration.name} has expired`)))
+
         const value = yield* valueOf(active)
         yield* repo.used(active.id, usedBy)
+
         return { credential: active.id, value }
       })
 
@@ -134,6 +139,7 @@ export class Integrations extends Context.Service<
       ) {
         const integration = yield* newId
         const credential = yield* newId
+
         return yield* repo.seed({
           integration: IntegrationId.make(integration),
           kind,

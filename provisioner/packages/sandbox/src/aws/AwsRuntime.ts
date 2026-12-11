@@ -44,6 +44,7 @@ export const AwsRuntime = Layer.effect(
 
     const existing = Effect.fnUntraced(function* (name: string) {
       const found = yield* named(name)
+
       return yield* Effect.fromOption(found).pipe(
         Effect.mapError(() => new SandboxError({ action: `find ${name}`, detail: "no such box on EC2" }))
       )
@@ -63,6 +64,7 @@ export const AwsRuntime = Layer.effect(
       yield* ec2.settle(id, "running")
       const host = yield* addressed(id)
       yield* ec2.ready(host, user)
+
       return host
     })
 
@@ -81,6 +83,7 @@ export const AwsRuntime = Layer.effect(
           const host = yield* reachable(builder.id, base.user)
           const shell = base.user === "root" ? "bash -s" : "sudo bash -s"
           yield* Effect.flatMap(ec2.ssh(host, base.user, shell, Option.some(bakeScript(spec))), succeed(`build ${tag}`))
+
           return yield* ec2.capture(builder.id, tag)
         }),
         (builder) =>
@@ -92,16 +95,19 @@ export const AwsRuntime = Layer.effect(
     const image = Effect.fn("AwsRuntime.image")(function* (spec: Spec, tag: string) {
       return yield* Effect.gen(function* () {
         const found = yield* ec2.image(tag)
+
         if (Option.exists(found, (one) => one.state === "available")) return { built: false }
         yield* Option.match(found, { onNone: () => Effect.void, onSome: (stale) => ec2.discard(stale.id) })
         yield* removeAll(builderName(tag))
         yield* bake(spec, tag)
+
         return { built: true }
       }).pipe(Effect.withSpan("AwsRuntime.build"), Semaphore.withPermits(buildLock, 1))
     })
 
     const find = Effect.fn("AwsRuntime.find")(function* (name: SandboxName) {
       const found = yield* named(name)
+
       if (Option.isNone(found)) return Option.none()
       const labels = Schema.decodeUnknownOption(Labels)(found.value.tags)
 
@@ -115,17 +121,20 @@ export const AwsRuntime = Layer.effect(
     const start = Effect.fn("AwsRuntime.start")(function* (box: Start) {
       yield* removeAll(box.name)
       const found = yield* ec2.image(box.image)
+
       const ami = yield* Effect.fromOption(Option.filter(found, (one) => one.state === "available")).pipe(
         Effect.mapError(
           () => new SandboxError({ action: `find the image ${box.image}`, detail: "EC2 has no such image" })
         )
       )
+
       const instance = yield* ec2.launch({
         image: ami.id,
         type,
         group: ec2.groups.box,
         tags: { Name: box.name, "tether-image": box.image, "tether-token": box.token }
       })
+
       const host = yield* reachable(instance.id, "root")
       yield* Effect.flatMap(
         ec2.ssh(host, "root", "cat >> /etc/environment", Option.some(proxyLines(box.proxy, ward))),
@@ -135,18 +144,22 @@ export const AwsRuntime = Layer.effect(
 
     const resume = Effect.fn("AwsRuntime.resume")(function* (name: SandboxName) {
       const instance = yield* existing(name)
+
       if (instance.state === "stopping") yield* ec2.settle(instance.id, "stopped")
+
       if (!isUp(instance)) yield* ec2.power(instance.id, "start")
       yield* reachable(instance.id, "root")
     })
 
     const hostOf = Effect.fnUntraced(function* (name: SandboxName) {
       const instance = yield* existing(name)
+
       return yield* addressed(instance.id)
     })
 
     const exec = Effect.fn("AwsRuntime.exec")(function* (name: SandboxName, command: string) {
       const host = yield* hostOf(name)
+
       return yield* ec2.ssh(host, "root", "bash -s", Option.some(command))
     })
 
@@ -161,6 +174,7 @@ export const AwsRuntime = Layer.effect(
 
     const attach = Effect.fn("AwsRuntime.attach")(function* (name: SandboxName, command: ReadonlyArray<string>) {
       const host = yield* hostOf(name)
+
       return [...ec2.sshArgs(host, "root"), ...command]
     })
 

@@ -28,6 +28,7 @@ export const BoatState = Schema.Literals([
   "error",
   "cancelled"
 ])
+
 export type BoatState = typeof BoatState.Type
 
 export const BoatSandbox = Schema.Struct({
@@ -37,6 +38,7 @@ export const BoatSandbox = Schema.Struct({
   error: Schema.optionalKey(Schema.NullOr(Schema.String)),
   labels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String))
 })
+
 export type BoatSandbox = typeof BoatSandbox.Type
 
 const SandboxEnvelope = Schema.Struct({ sandbox: BoatSandbox })
@@ -54,6 +56,7 @@ export const BoatCommandResult = Schema.Struct({
   stderr: Schema.String,
   timedOut: Schema.Boolean
 })
+
 export type BoatCommandResult = typeof BoatCommandResult.Type
 
 export const BoatSshKey = Schema.Struct({
@@ -62,6 +65,7 @@ export const BoatSshKey = Schema.Struct({
   sshUser: Schema.NonEmptyString,
   hostKey: Schema.String
 })
+
 export type BoatSshKey = typeof BoatSshKey.Type
 
 const ErrorEnvelope = Schema.Struct({ code: Schema.String, message: Schema.String })
@@ -119,13 +123,17 @@ const keyFilePath = Effect.gen(function* () {
 
 const keyFromFile = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
+
   const file = yield* keyFilePath.pipe(
     Effect.mapError((cause) => new BoatNotConfigured({ detail: "HOME is not set, so there is no key file", cause }))
   )
+
   const contents = yield* fs
     .readFileString(file)
     .pipe(Effect.mapError((cause) => new BoatNotConfigured({ detail: `cannot read ${file}`, cause })))
+
   const key = Str.trim(contents)
+
   if (key.length === 0) return yield* new BoatNotConfigured({ detail: `${file} is empty`, cause: null })
 
   return Redacted.make(key)
@@ -140,6 +148,7 @@ export class BoatConfig extends Context.Service<
     Effect.gen(function* () {
       const fromEnv = yield* Config.option(Config.Redacted("BOAT_API_KEY")).pipe(Effect.orElseSucceed(Option.none))
       const apiKey = yield* Option.match(fromEnv, { onNone: () => keyFromFile, onSome: Effect.succeed })
+
       const baseUrl = yield* Config.String("BOAT_API_BASE").pipe(
         Config.withDefault("https://boat.dev/api/v1"),
         Effect.orDie
@@ -219,6 +228,7 @@ export class BoatApi extends Context.Service<
     BoatApi,
     Effect.gen(function* () {
       const config = yield* BoatConfig
+
       const authorized = (yield* HttpClient.HttpClient).pipe(
         HttpClient.mapRequest(
           flow(
@@ -228,6 +238,7 @@ export class BoatApi extends Context.Service<
           )
         )
       )
+
       const retrying = authorized.pipe(
         HttpClient.transform((effect) => Effect.timeout(effect, requestTimeout)),
         HttpClient.retryTransient({ schedule: Schedule.exponential("250 millis"), times: 4 })
@@ -257,6 +268,7 @@ export class BoatApi extends Context.Service<
             ...Option.match(cursor, { onNone: () => [], onSome: (value) => [["cursor", value] as const] })
           ])
         )
+
         const page = yield* send(retrying, request, ListEnvelope)
 
         return {

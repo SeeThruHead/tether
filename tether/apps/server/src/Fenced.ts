@@ -8,6 +8,7 @@ const boundary = new RegExp(`</?(?:${Array.join(sections, "|")})\\b[^>]*>`, "gi"
 
 const stripped = (text: string): string => {
   const once = String.replaceAll(boundary, "")(text)
+
   return once === text ? text : stripped(once)
 }
 

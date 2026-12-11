@@ -6,6 +6,7 @@ import { RunsRepo } from "../RunsRepo.ts"
 import { Access, boxFor, closeBox, closeOnFailure, note, openBox, recorded, run, step, think, Woke } from "../Steps.ts"
 
 export const Persona = Schema.Literals(["engineer", "support", "product", "customer"])
+
 export type Persona = typeof Persona.Type
 
 export const Thread = Workflow.make("Thread", {
@@ -38,6 +39,7 @@ const voices: Record<Persona, string> = {
 
 const accessFor = (persona: Persona, box: string, helpCenter: string): Access => {
   if (persona === "customer") return Access.cases.knowledge.make({ baseUrl: helpCenter })
+
   if (persona === "engineer") return Access.cases.box.make({ box })
 
   return Access.cases.box.make({ box, helpCenter })
@@ -56,6 +58,7 @@ export const ThreadLayer = Thread.toLayer(
           yield* openBox(box, ` ${turn}`)
           yield* run(box, `clone ${turn}`, `rm -rf repo && git clone -q ${input.repo} repo && echo cloned`)
         }
+
         const answered = yield* think({
           key: `${executionId}/${turn}`,
           name: `agent ${turn}`,
@@ -65,6 +68,7 @@ export const ThreadLayer = Thread.toLayer(
           instructions: voices[input.persona],
           prompt: message
         })
+
         yield* step(
           `post reply ${turn}`,
           Schema.Struct({ platform: Schema.String, channel: Schema.String, text: Schema.String }),
@@ -73,11 +77,14 @@ export const ThreadLayer = Thread.toLayer(
               input.place.platform === "intercom"
                 ? answered.value.text
                 : `${answered.value.text}\n\n_${input.model} · ${answered.value.tools.length} tool calls · $${answered.value.cost.toFixed(4)}_`
+
             yield* (yield* Chat).post(input.place, text)
+
             return { platform: input.place.platform, channel: input.place.channel, text }
           }),
           () => `replied in ${input.place.platform}`
         )
+
         if (Access.guards.box(access)) yield* closeBox(box, ` ${turn}`)
       })
 
@@ -90,6 +97,7 @@ export const ThreadLayer = Thread.toLayer(
           }),
           (messages) => `${messages.length} waiting`
         )
+
         if (pending.value.length > 0) return Woke.cases.message.make({ text: pending.value.join("\n\n") })
 
         yield* note("listening", `message ${turn}`, true)
@@ -98,6 +106,7 @@ export const ThreadLayer = Thread.toLayer(
           `turn ${turn}: for a reply in the thread, or until the check-in in ${Duration.format(Duration.seconds(input.checkInSeconds))}`,
           true
         )
+
         const woke = yield* DurableDeferred.raceAll({
           name: `wait ${turn}`,
           success: Woke,
@@ -114,6 +123,7 @@ export const ThreadLayer = Thread.toLayer(
             )
           ]
         })
+
         if (Woke.guards.wake(woke)) return woke
 
         const queued = yield* step(
@@ -124,6 +134,7 @@ export const ThreadLayer = Thread.toLayer(
           }),
           (messages) => `${messages.length} new`
         )
+
         return Woke.cases.message.make({ text: queued.value.join("\n\n") })
       })
 
@@ -138,12 +149,14 @@ export const ThreadLayer = Thread.toLayer(
       > = Effect.fnUntraced(function* (turn, message, checkIns) {
         yield* answer(turn, message)
         const next = yield* waitFor(turn)
+
         if (Woke.guards.message(next)) return yield* converse(turn + 1, next.text, checkIns)
         yield* note(
           "woke",
           `turn ${turn}: check-in timer after ${Duration.format(Duration.seconds(input.checkInSeconds))}`,
           true
         )
+
         if (checkIns >= input.checkIns) {
           yield* step(
             `close thread ${turn}`,
@@ -156,8 +169,10 @@ export const ThreadLayer = Thread.toLayer(
             }),
             () => "closed the thread"
           )
+
           return { turns: turn, ended: "no reply after the last check-in" }
         }
+
         return yield* converse(
           turn + 1,
           "It is now later (your check-in timer woke you). Nobody has replied since your last message. Check in briefly: summarise where things stand in one or two lines and ask whether anything is still open.",

@@ -43,6 +43,7 @@ export class Jira extends Context.Service<
           HttpClient.mapRequest(HttpClientRequest.bearerToken(Redacted.value(options.token))),
           HttpClient.filterStatusOk
         )
+
         return Jira.of({
           issue: Effect.fn("Jira.issue")(function* (key) {
             return yield* client

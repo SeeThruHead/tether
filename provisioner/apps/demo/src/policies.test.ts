@@ -18,6 +18,7 @@ const call = (host: string, method: string, path: string, body = ""): Policy.Cal
 
 const push = (ref: string) => {
   const command = `${String.repeat(40)("0")} ${String.repeat(40)("1")} ${ref}\0 report-status\n`
+
   return call(
     "github.com",
     "POST",

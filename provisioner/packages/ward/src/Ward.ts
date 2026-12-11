@@ -91,9 +91,11 @@ export class Ward extends Context.Service<
       Effect.gen(function* () {
         const client = yield* HttpClient.HttpClient
         const ca = yield* Certificates.authority(options.directory)
+
         const services = yield* Effect.context<
           FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
         >()
+
         const gates = yield* Ref.make(HashMap.empty<Token, Gate>())
         const published = yield* PubSub.unbounded<Decision>()
 
@@ -145,13 +147,16 @@ export class Ward extends Context.Service<
               target,
               message: Option.some(render(verdict.message))
             })
+
             return Exchange.denial(call, verdict.message)
           }
 
           const method = request.method
+
           if (!HttpMethod.isHttpMethod(method))
             return HttpServerResponse.text(`ward: ${method} is not an HTTP method the ward forwards`, { status: 405 })
           yield* record({ box: gate.box, outcome: "allowed", target, message: Option.none() })
+
           return yield* forward(request, method, call, gate)
         })
 
@@ -162,6 +167,7 @@ export class Ward extends Context.Service<
           upstream: Socket.Socket
         ) {
           const upstreamWriter = yield* upstream.writer
+
           const fromBox = Stream.make(rest).pipe(
             Stream.concat(Stream.fromEffectRepeat(pull).pipe(Stream.flattenIterable)),
             Stream.filter((chunk) => chunk.length > 0)
@@ -181,12 +187,14 @@ export class Ward extends Context.Service<
             const { head, rest } = yield* Connect.readHead(pull)
             const request = Connect.parse(head)
             const knownGates = yield* Ref.get(gates)
+
             const gate = Option.flatMap(request, (found) =>
               Option.flatMap(found.token, (token) => HashMap.get(knownGates, token))
             )
 
             if (Option.isNone(request))
               return yield* write.write(Connect.response("405 Method Not Allowed", "ward: CONNECT only"))
+
             if (Option.isNone(gate)) return yield* write.write(Connect.challenge)
 
             const { host, port } = request.value
@@ -196,6 +204,7 @@ export class Ward extends Context.Service<
             if (choice === "refuse") {
               const message = render(refusal(host, port))
               yield* record({ box: gate.value.box, outcome: "refused", target, message: Option.some(message) })
+
               return yield* write.write(Connect.response("403 Forbidden", message))
             }
 
@@ -228,7 +237,9 @@ export class Ward extends Context.Service<
               internalName,
               ...Array.map(admission.policy.intercept, hostOf)
             ]).pipe(Effect.provide(services))
+
             const http = yield* BunHttpServer.make({ port: 0, hostname: "127.0.0.1", tls: leaf })
+
             const gate: Gate = {
               box: admission.box,
               port: yield* portOf(http.address),

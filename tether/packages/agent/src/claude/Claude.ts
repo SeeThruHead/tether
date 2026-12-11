@@ -4,6 +4,7 @@ import { type Answer, clip, type ToolCall, type Turn } from "../Answer.ts"
 import type { Decision } from "../Decision.ts"
 
 export const ClaudeSession = Schema.String.pipe(Schema.brand("ClaudeSession"))
+
 export type ClaudeSession = typeof ClaudeSession.Type
 
 export type Run = {
@@ -31,6 +32,7 @@ const ToolResult = Schema.Struct({
 })
 
 const Part = Schema.Union([Text, ToolUse, ToolResult])
+
 export type Part = typeof Part.Type
 
 const Assistant = Schema.Struct({
@@ -62,6 +64,7 @@ const Finished = Schema.Struct({
 })
 
 const Event = Schema.Union([Assistant, User, Finished])
+
 export type Event = typeof Event.Type
 
 type Placed = { readonly part: Part; readonly at: number; readonly event: Event; readonly index: number }
@@ -109,6 +112,7 @@ const textOfPart = Schema.decodeUnknownOption(Text)
 export const partsOf = (event: Event): ReadonlyArray<Part> => {
   if (event.type === "result") return []
   const content = event.message.content
+
   return Predicate.isString(content) ? [{ type: "text", text: content }] : keep(content, (item) => partOf(item))
 }
 
@@ -129,6 +133,7 @@ const textOf = (content: (typeof ToolResult.Type)["content"]): string =>
 
 const millisOf = (event: Event, previous: number): number => {
   if (event.type === "result" || event.timestamp === undefined) return previous
+
   return Option.match(DateTime.make(event.timestamp), { onNone: () => previous, onSome: DateTime.toEpochMillis })
 }
 
@@ -140,6 +145,7 @@ const timesOf = (events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray
 
 const placed = (events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray<Placed> => {
   const times = timesOf(events, startedAt)
+
   return Array.flatMap(events, (event, index) =>
     Array.map(partsOf(event), (part) => ({ part, at: times[index] ?? startedAt, event, index }))
   )
@@ -153,10 +159,12 @@ const toolResults = (parts: ReadonlyArray<Placed>) =>
 
 const firstOfMessage = (events: ReadonlyArray<Event>, event: Event, index: number): boolean => {
   if (event.type !== "assistant") return false
+
   const first = Array.findFirstIndex(
     events,
     (other) => other.type === "assistant" && other.message.id === event.message.id
   )
+
   return Option.contains(first, index)
 }
 
@@ -166,12 +174,15 @@ const turnOf =
   (calls: Calls, results: Results) =>
   ({ part, at, event }: Placed): ReadonlyArray<Turn> => {
     const role = event.type === "assistant" ? "assistant" : "user"
+
     if (part.type === "text")
       return String.isEmpty(String.trim(part.text))
         ? []
         : [{ role, text: clip(part.text), tool: "", failed: false, at, ms: 0 }]
+
     if (part.type === "tool_use") {
       const finished = Array.findFirst(results, (result) => result.tool_use_id === part.id)
+
       return [
         {
           role: "tool call",
@@ -183,7 +194,9 @@ const turnOf =
         }
       ]
     }
+
     const call = Array.findFirst(calls, (use) => use.id === part.tool_use_id)
+
     return [
       {
         role: "tool result",
@@ -200,6 +213,7 @@ const transcriptOf = (prompt: string, events: ReadonlyArray<Event>, startedAt: n
   const parts = placed(events, startedAt)
   const times = timesOf(events, startedAt)
   const turn = turnOf(toolUses(parts), toolResults(parts))
+
   const said = Array.flatMap(events, (event, index) => [
     ...(firstOfMessage(events, event, index) ? [modelTurn(times[index] ?? startedAt)] : []),
     ...Array.flatMap(
@@ -207,14 +221,17 @@ const transcriptOf = (prompt: string, events: ReadonlyArray<Event>, startedAt: n
       turn
     )
   ])
+
   return [{ role: "user", text: clip(prompt), tool: "", failed: false, at: startedAt, ms: 0 }, ...said]
 }
 
 const toolsOf = (events: ReadonlyArray<Event>, startedAt: number): ReadonlyArray<ToolCall> => {
   const parts = placed(events, startedAt)
+
   const failed = new Set(
     keep(toolResults(parts), (result) => (result.is_error === true ? Option.some(result.tool_use_id) : Option.none()))
   )
+
   return Array.map(toolUses(parts), (use) => ({
     name: use.name,
     arguments: String.substring(0, 300)(JSON.stringify(use.input)),
@@ -230,6 +247,7 @@ export const sessionPath = (session: ClaudeSession): string => `${configDirector
 export const sessionOf = Effect.fn("Claude.sessionOf")(function* (conversation: string) {
   const digest = yield* Digest.Digest
   const hashed = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(`tether claude ${conversation}`))
+
   return uuidOf(hashed)
 })
 
@@ -265,8 +283,10 @@ export const answerOf = (
   startedAt: number
 ): Result.Result<Answer, Unfinished | ClaudeFailed> => {
   const finished = Array.findLast(events, (event) => event.type === "result")
+
   if (Option.isNone(finished) || finished.value.type !== "result") return Result.fail(new Unfinished())
   const result = finished.value
+
   if (result.is_error)
     return Result.fail(
       new ClaudeFailed({ subtype: result.subtype, detail: result.result ?? `Claude Code failed: ${result.subtype}` })

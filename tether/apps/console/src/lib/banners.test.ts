@@ -45,6 +45,7 @@ describe("why a live run is not moving", () => {
       steps: [],
       events: [{ at: 0, kind: "waiting", detail: "round 2: for review on #2, or a reminder in 1d" }]
     })
+
     expect(bannersOf(parked, 90_000)).toEqual([
       expect.objectContaining({ tone: "calm", title: "Waiting", text: expect.stringContaining("for 1m 30s") })
     ])
@@ -55,6 +56,7 @@ describe("why a live run is not moving", () => {
       steps: [],
       events: [{ at: 0, kind: "waiting", detail: "agent wait 1: out of tokens, resuming in 2m 12s" }]
     })
+
     expect(bannersOf(tokens, 60_000)).toEqual([expect.objectContaining({ title: "Out of model tokens" })])
   })
 
@@ -67,6 +69,7 @@ describe("why a live run is not moving", () => {
         attempt("read labels", 2, { status: "running", endedAt: null, failure: null })
       ]
     })
+
     expect(bannersOf(retrying, 0)).toEqual([
       expect.objectContaining({
         tone: "warn",
@@ -82,6 +85,7 @@ describe("why a live run is not moving", () => {
       steps: [running("read labels")],
       attempts: [attempt("read labels", 1, { status: "running", endedAt: null, failure: null })]
     })
+
     const third = live(waiting, {
       events: [],
       steps: [running("read labels")],
@@ -91,6 +95,7 @@ describe("why a live run is not moving", () => {
         attempt("read labels", 3, { status: "running", endedAt: null, failure: null })
       ]
     })
+
     expect(bannersOf(first, 0)).toEqual([])
     expect(bannersOf(third, 0)[0]?.text).toContain("2 earlier attempts failed")
   })
@@ -107,6 +112,7 @@ describe("why a live run is not moving", () => {
         })
       ]
     })
+
     expect(bannersOf(cut, 0)).toEqual([
       expect.objectContaining({ tone: "alarm", title: "A server restart cut off agent" })
     ])

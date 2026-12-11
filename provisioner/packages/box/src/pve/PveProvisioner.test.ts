@@ -17,6 +17,7 @@ const withServices = Effect.fnUntraced(function* <A, E>(
     ...all,
     { vmid: 101, name: box, status: "running", template: 0, description: "", cores: 2, memory: 2048, rules: [] }
   ])
+
   return yield* Effect.all([Effect.service(Limits), Effect.service(SecretFiles)]).pipe(
     Effect.flatMap(([limits, files]) => body(limits, files, fake)),
     Effect.provide(Layer.mergeAll(PveLimits, PveSecretFiles).pipe(Layer.provide(fake.layer)))

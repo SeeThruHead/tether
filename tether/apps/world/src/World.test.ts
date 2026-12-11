@@ -18,6 +18,7 @@ const parse = (text: string) =>
 
 const harnessAt = Effect.fnUntraced(function* (tetherUrl: string, world: Layer.Layer<World> = World.layer) {
   const deliveries = yield* Ref.make<ReadonlyArray<Delivery>>([])
+
   const tether = Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make(
@@ -27,8 +28,10 @@ const harnessAt = Effect.fnUntraced(function* (tetherUrl: string, world: Layer.L
             reason: new HttpClientError.TransportError({ request, description: "connection refused" })
           })
         }
+
         const body = request.body instanceof HttpBody.Uint8Array ? decoder.decode(request.body.body) : ""
         yield* Ref.update(deliveries, (all) => [...all, { url: request.url, headers: request.headers, body }])
+
         return HttpClientResponse.fromWeb(
           request,
           new Response(String.endsWith("/hooks/github")(request.url) ? "202 labelling started: abc" : "nope", {
@@ -38,6 +41,7 @@ const harnessAt = Effect.fnUntraced(function* (tetherUrl: string, world: Layer.L
       })
     )
   )
+
   const app = Layer.mergeAll(Apis, HelpCenter, Page, Scenarios({ tether: tetherUrl, secret: "s3cret" }))
   const services = yield* Layer.build(Layer.merge(world, tether))
   const { handler, dispose } = HttpRouter.toWebHandler(app, { disableLogger: true })
@@ -45,6 +49,7 @@ const harnessAt = Effect.fnUntraced(function* (tetherUrl: string, world: Layer.L
 
   const call = Effect.fnUntraced(function* (method: string, path: string, body?: unknown) {
     const encoded = body === undefined ? undefined : yield* Schema.encodeEffect(Json)(body).pipe(Effect.orDie)
+
     const response = yield* Effect.promise(() =>
       handler(
         new Request(`http://world.test${path}`, {
@@ -54,8 +59,10 @@ const harnessAt = Effect.fnUntraced(function* (tetherUrl: string, world: Layer.L
         services
       )
     )
+
     const text = yield* Effect.promise(() => response.text())
     const json = yield* parse(text)
+
     return { status: response.status, text, json: () => json }
   })
 
@@ -119,11 +126,13 @@ describe("the fake world", () => {
       const discord = (yield* call("POST", "/scenarios/discord-mention")).json()
       yield* call("POST", "/slack/api/reactions.add", { channel: "C0ENG", timestamp: slack.id, name: "eyes" })
       yield* call("POST", "/slack/api/reactions.add", { channel: "C0ENG", timestamp: "other", name: "eyes" })
+
       const posted = (yield* call("POST", "/slack/api/chat.postMessage", {
         channel: "C0ENG",
         thread_ts: slack.id,
         text: "hello"
       })).json()
+
       yield* call("POST", "/discord/api/v10/channels/4242/typing")
       yield* call("POST", "/discord/api/v10/channels/4242/messages", {
         content: "hey",
@@ -153,10 +162,12 @@ describe("the fake world", () => {
     Effect.gen(function* () {
       const { call } = yield* harness
       const issue = (yield* call("POST", "/scenarios/jira-issue", { summary: "Broken", description: "really" })).json()
+
       const conversation = (yield* call("POST", "/scenarios/intercom-conversation", {
         text: "help",
         author: "Lee"
       })).json()
+
       yield* call("PUT", `/jira/rest/api/3/issue/${issue.key}`, {
         fields: { labels: ["bug"], priority: { name: "High" } }
       })
@@ -247,18 +258,21 @@ describe("the fake world", () => {
   it.live("lets tether open a pull request, lists open and closed ones, and refuses unknown repos", () =>
     Effect.gen(function* () {
       const { call } = yield* harness
+
       const opened = yield* call("POST", "/github/repos/acme/shop/pulls", {
         head: "tether/fix",
         base: "main",
         title: "Fix it",
         body: "why"
       })
+
       const elsewhere = yield* call("POST", "/github/repos/acme/nope/pulls", {
         head: "x",
         base: "main",
         title: "t",
         body: "b"
       })
+
       const merged = yield* call("POST", "/scenarios/merge-pr", { number: opened.json().number })
       const badMerge = yield* call("POST", "/scenarios/merge-pr", { number: "seven" })
       const open = (yield* call("GET", "/github/repos/acme/shop/pulls?state=open")).json()
@@ -306,16 +320,19 @@ describe("the fake world", () => {
   it.effect("keeps its state in a file, starts fresh from a bad file, and saves every change", () =>
     Effect.gen(function* () {
       const written = yield* Ref.make<ReadonlyArray<string>>([])
+
       const filesystem = (saved: string) =>
         FileSystem.layerNoop({
           readFileString: () => Effect.succeed(saved),
           writeFileString: (_path, text) => Ref.update(written, (all) => [...all, text])
         })
+
       const kept = yield* Effect.provide(
         Effect.gen(function* () {
           const world = yield* World
           yield* world.log({ service: "world", direction: "world", summary: "hello" })
           yield* world.reset
+
           return yield* world.state
         }),
         World.layerFile("/state/world.json").pipe(
@@ -324,10 +341,12 @@ describe("the fake world", () => {
           )
         )
       )
+
       const fresh = yield* Effect.provide(
         World,
         World.layerFile("/state/world.json").pipe(Layer.provide(filesystem("not json")))
       )
+
       const saves = yield* Ref.get(written)
 
       expect(kept.counter).toBe(5)
@@ -347,7 +366,9 @@ describe("the fake world", () => {
           ...initial.repos
         ]
       }
+
       const saved = yield* Schema.encodeEffect(Schema.fromJsonString(State))(twoRepos)
+
       const { call } = yield* harnessAt(
         "http://tether.test",
         World.layerFile("/w.json").pipe(
@@ -356,6 +377,7 @@ describe("the fake world", () => {
           )
         )
       )
+
       const first = (yield* call("POST", "/scenarios/github-pr", { branch: "docs/usage" })).json()
       const second = (yield* call("POST", "/scenarios/github-pr", "not an object")).json()
       yield* call("POST", `/github/repos/acme/shop/issues/${first.number}/labels`, { labels: [1, 99, "custom"] })
@@ -406,13 +428,16 @@ describe("the fake world", () => {
     () =>
       Effect.gen(function* () {
         const { call } = yield* harness
+
         const opened = (yield* call("POST", "/github/repos/acme/shop/pulls", {
           head: "b",
           base: "main",
           title: "T",
           body: ""
         })).json()
+
         const base = `/github/repos/acme/shop/pulls/${opened.number}`
+
         const review = (yield* call("POST", `${base}/reviews`, {
           author: "qa-reviewer",
           body: "a few things",
@@ -422,21 +447,26 @@ describe("the fake world", () => {
             { path: "src/b.ts", body: "why?" }
           ]
         })).json()
+
         yield* call("POST", `${base}/reviews`, {})
         const reviews = (yield* call("GET", `${base}/reviews`)).json()
         const inline = (yield* call("GET", `${base}/reviews/${review.id}/comments`)).json()
         const noInline = (yield* call("GET", `${base}/reviews/1/comments`)).json()
+
         const quiet = (yield* call("POST", "/github/repos/acme/shop/pulls", {
           head: "q",
           base: "main",
           title: "Q",
           body: "q"
         })).json()
+
         const quietReviews = (yield* call("GET", `/github/repos/acme/shop/pulls/${quiet.number}/reviews`)).json()
+
         const quietInline = (yield* call(
           "GET",
           `/github/repos/acme/shop/pulls/${quiet.number}/reviews/1/comments`
         )).json()
+
         const nowhere = (yield* call("GET", "/github/repos/acme/shop/pulls/1/reviews")).json()
         const nowhereInline = (yield* call("GET", "/github/repos/acme/shop/pulls/1/reviews/1/comments")).json()
         const closed = (yield* call("PATCH", base, { state: "closed" })).json()

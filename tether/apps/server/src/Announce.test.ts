@@ -45,6 +45,7 @@ const failedRun = Effect.fnUntraced(function* (error: string) {
     startedAt: DateTime.toEpochMillis(now)
   })
   yield* repo.finish(id, { status: "failed", output: null, error })
+
   return id
 })
 
@@ -94,6 +95,7 @@ describe("announceFailures", () => {
       const posts = yield* Ref.make<ReadonlyArray<RoomMessage>>([])
       const id = yield* failedRun("box went away")
       const from = yield* recently
+
       const refusing = failing(
         new RoomsError({ detail: "There is no channel #homelab.", status: 422, retryable: false })
       )

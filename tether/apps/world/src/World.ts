@@ -1,9 +1,11 @@
 import { Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema } from "effect"
 
 export const Label = Schema.Struct({ name: Schema.String, description: Schema.String })
+
 export type Label = typeof Label.Type
 
 export const Comment = Schema.Struct({ author: Schema.String, body: Schema.String, at: Schema.Finite })
+
 export type Comment = typeof Comment.Type
 
 export const ReviewComment = Schema.Struct({
@@ -19,6 +21,7 @@ export const Review = Schema.Struct({
   state: Schema.String,
   comments: Schema.Array(ReviewComment)
 })
+
 export type Review = typeof Review.Type
 
 export const Pull = Schema.Struct({
@@ -41,6 +44,7 @@ export const Pull = Schema.Struct({
   fromApi: Schema.optionalKey(Schema.Boolean),
   reviews: Schema.optionalKey(Schema.Array(Review))
 })
+
 export type Pull = typeof Pull.Type
 
 export const CommitStatus = Schema.Struct({
@@ -50,6 +54,7 @@ export const CommitStatus = Schema.Struct({
   description: Schema.String,
   target_url: Schema.String
 })
+
 export type CommitStatus = typeof CommitStatus.Type
 
 export const RepoIssue = Schema.Struct({
@@ -61,6 +66,7 @@ export const RepoIssue = Schema.Struct({
   comments: Schema.optionalKey(Schema.Array(Schema.String)),
   state: Schema.optionalKey(Schema.Literals(["open", "closed"]))
 })
+
 export type RepoIssue = typeof RepoIssue.Type
 
 export const Repo = Schema.Struct({
@@ -73,6 +79,7 @@ export const Repo = Schema.Struct({
   statuses: Schema.optionalKey(Schema.Array(CommitStatus)),
   issues: Schema.optionalKey(Schema.Array(RepoIssue))
 })
+
 export type Repo = typeof Repo.Type
 
 export const ChatMessage = Schema.Struct({
@@ -84,6 +91,7 @@ export const ChatMessage = Schema.Struct({
   reactions: Schema.Array(Schema.String),
   at: Schema.Finite
 })
+
 export type ChatMessage = typeof ChatMessage.Type
 
 export const Issue = Schema.Struct({
@@ -96,6 +104,7 @@ export const Issue = Schema.Struct({
   labels: Schema.Array(Schema.String),
   comments: Schema.Array(Comment)
 })
+
 export type Issue = typeof Issue.Type
 
 export const Conversation = Schema.Struct({
@@ -104,6 +113,7 @@ export const Conversation = Schema.Struct({
   parts: Schema.NonEmptyArray(Comment),
   state: Schema.String
 })
+
 export type Conversation = typeof Conversation.Type
 
 export const Event = Schema.Struct({
@@ -112,6 +122,7 @@ export const Event = Schema.Struct({
   direction: Schema.Literals(["to tether", "from tether", "world"]),
   summary: Schema.String
 })
+
 export type Event = typeof Event.Type
 
 export const State = Schema.Struct({
@@ -123,6 +134,7 @@ export const State = Schema.Struct({
   events: Schema.Array(Event),
   counter: Schema.Finite
 })
+
 export type State = typeof State.Type
 
 const StateJson = Schema.fromJsonString(State)
@@ -192,9 +204,11 @@ export class World extends Context.Service<
         const started = yield* Clock.currentTimeMillis
         const saved = yield* fs.readFileString(file).pipe(Effect.flatMap(Schema.decodeEffect(StateJson)), Effect.option)
         const fresh = { ...initial, counter: Math.floor(started / 1000) % 1_000_000 }
+
         const ref = yield* Ref.make<State>(
           Option.match(saved, { onNone: () => fresh, onSome: (state) => ({ ...fresh, ...state }) })
         )
+
         const save = Effect.flatMap(Ref.get(ref), (state) =>
           Effect.ignore(Effect.flatMap(Schema.encodeEffect(StateJson)(state), (text) => fs.writeFileString(file, text)))
         )

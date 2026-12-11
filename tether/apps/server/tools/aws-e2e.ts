@@ -103,10 +103,12 @@ const writeConversation = Effect.fnUntraced(function* (directory: string) {
 
 const readConversation = Effect.fnUntraced(function* (directory: string) {
   const harness = yield* harnessAt(directory)
+
   const inspection = yield* Effect.tryPromise({
     try: () => harness.inspect(BACKGROUND_CONTEXT),
     catch: failed("inspect Pi's conversation")
   })
+
   const entries = yield* Effect.tryPromise({
     try: () =>
       harness
@@ -164,6 +166,7 @@ const rdsAddress = Effect.fnUntraced(function* (rds: RDSClient) {
       const instance = found.DBInstances?.[0]
       const address = instance?.Endpoint?.Address
       const port = instance?.Endpoint?.Port
+
       return instance?.DBInstanceStatus === "available" && address !== undefined && port !== undefined
         ? Effect.succeed(`${address}:${port}`)
         : Effect.fail(new SandboxError({ action: "wait for RDS", detail: `it is ${instance?.DBInstanceStatus}` }))
@@ -199,20 +202,24 @@ const run = Effect.fnUntraced(function* (config: Settings) {
   const provider = yield* providerFrom(secrets, "tether/e2e")
   const fromSecret = yield* Effect.provide(Config.Redacted("TETHER_DATABASE_URL"), ConfigProvider.layer(provider))
   yield* check("the server reads its database from Secrets Manager", Redacted.value(fromSecret) === url)
+
   const recorded = yield* Effect.gen(function* () {
     const runs = yield* RunsRepo
     yield* runs.start({ id: "aws-e2e", workflow: "e2e", trigger: "aws-e2e", input: {}, traceId: "" })
+
     return yield* runs.find("aws-e2e")
   }).pipe(
     Effect.provide(Layer.mergeAll(RunsRepo.layer, journal).pipe(Layer.provide(database(fromSecret)))),
     Effect.orDie
   )
+
   yield* Console.log(
     `  journal at ${address}; run aws-e2e is ${Option.match(recorded, { onNone: () => "missing", onSome: (one) => one.run.status })}`
   )
   yield* check("the journal and the run tables live in RDS Postgres", Option.isSome(recorded))
 
   yield* step("A box on EC2, admitted to the ward")
+
   const sandbox = yield* Sandbox.make({
     name: box,
     spec: pipe(Spec.from("debian:13-slim"), Spec.install("curl")),
@@ -221,6 +228,7 @@ const run = Effect.fnUntraced(function* (config: Settings) {
     credentials: [],
     fresh: true
   })
+
   const [instance] = yield* ec2.instances(box)
   yield* Console.log(`  box ${box} is ${instance?.id} (${instance?.type}), image ${sandbox.image}`)
   yield* check("the box runs as an EC2 instance", instance?.state === "running")
@@ -243,10 +251,12 @@ const run = Effect.fnUntraced(function* (config: Settings) {
   yield* fs.remove(directory, { recursive: true }).pipe(Effect.ignore)
   yield* writeConversation(directory)
   yield* mirror.save(directory, conversation)
+
   const listed = yield* Effect.tryPromise({
     try: () => s3.send(new ListObjectsV2Command({ Bucket: config.bucket, Prefix: `agent/${conversation}/` })),
     catch: failed("list the bucket")
   })
+
   const keys = Array.getSomes(Array.map(listed.Contents ?? [], (object) => Option.fromNullishOr(object.Key)))
   yield* Console.log(`  s3://${config.bucket}: ${Array.join(keys, ", ")}`)
   yield* check("Pi's files are in the bucket", Array.isReadonlyArrayNonEmpty(keys))
@@ -255,6 +265,7 @@ const run = Effect.fnUntraced(function* (config: Settings) {
   yield* ec2.power(instance?.id ?? "", "stop")
   yield* ec2.settle(instance?.id ?? "", "stopped")
   yield* fs.remove(directory, { recursive: true })
+
   const resumed = yield* Sandbox.make({
     name: box,
     spec: pipe(Spec.from("debian:13-slim"), Spec.install("curl")),
@@ -263,6 +274,7 @@ const run = Effect.fnUntraced(function* (config: Settings) {
     credentials: [],
     fresh: false
   })
+
   const marker = yield* resumed.exec("cat /work/marker")
   yield* check("the resumed box is the same box", resumed.reused.box)
   yield* check("the box kept its disk across the stop", String.trim(marker.stdout) === "kept-on-disk")
@@ -288,11 +300,13 @@ const program = Effect.gen(function* () {
   const config = yield* settings
   const fs = yield* FileSystem.FileSystem
   const publicKey = yield* fs.readFileString(`${config.key}.pub`)
+
   const ward = Ward.layer({
     port: config.wardPort,
     advertise: defaultEgress.gate,
     directory: `${config.home}/.local/state/tether/ward`
   }).pipe(Layer.provide(FetchHttpClient.layer))
+
   const provisioner = makeAwsProvisioner({
     region: config.region,
     endpoint: config.endpoint,
@@ -309,6 +323,7 @@ const program = Effect.gen(function* () {
     ssh: { binary: "ssh", scp: "scp", key: config.key, publicKey: String.trim(publicKey) },
     wait: { tries: 120, every: "2 seconds" }
   })
+
   const mirror = Mirror.s3({
     bucket: config.bucket,
     prefix: "agent/",

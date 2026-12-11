@@ -42,15 +42,18 @@ const relayed = Effect.fnUntraced(function* (
   const server = yield* provisioner(script)
   const stdout = yield* Ref.make("")
   const stderr = yield* Ref.make("")
+
   const stdio = Stdio.layerTest({
     stdin: options.stdin === undefined ? Stream.empty : Stream.make(new TextEncoder().encode(options.stdin)),
     stdout: () => (options.brokenStdout ? broken : captured(stdout)),
     stderr: () => captured(stderr)
   })
+
   const code = yield* Bridge.relay(`ws://127.0.0.1:${server.port}${Bridge.path}`, {
     name: BoxName.make("tether-run"),
     command: ["pi-env"]
   }).pipe(Effect.provide([stdio, Socket.layerWebSocketConstructorGlobal]))
+
   const out = yield* Ref.get(stdout)
   const err = yield* Ref.get(stderr)
 
@@ -118,10 +121,12 @@ describe("the attach bridge", () => {
     Effect.gen(function* () {
       const stderr = yield* Ref.make("")
       const stdio = Stdio.layerTest({ stdin: Stream.empty, stdout: () => Sink.drain, stderr: () => captured(stderr) })
+
       const code = yield* Bridge.relay("ws://127.0.0.1:9/attach", {
         name: BoxName.make("tether-run"),
         command: []
       }).pipe(Effect.provide([stdio, Socket.layerWebSocketConstructorGlobal]))
+
       const err = yield* Ref.get(stderr)
 
       expect(code).toBe(Bridge.failedExitCode)

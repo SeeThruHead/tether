@@ -42,6 +42,7 @@
     "house/theme-values-only": "error",
     "sth/no-tag-compare": "error",
     "sth/no-tag-literal": "error",
+    "sth/require-readable-spacing": "error",
     "sth/unknown-at-edge": [
       "error",
       {

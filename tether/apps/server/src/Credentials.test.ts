@@ -9,6 +9,7 @@ describe("Credentials", () => {
         Credentials,
         Credentials.fromRecord({ [SecretName.make("gitea")]: Redacted.make("Basic x") })
       )
+
       const found = yield* store.resolve(SecretName.make("gitea"))
       const missing = yield* Effect.flip(store.resolve(SecretName.make("github")))
 

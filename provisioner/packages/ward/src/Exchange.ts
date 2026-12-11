@@ -25,6 +25,7 @@ const boxCredentials = ["authorization", "cookie", "x-api-key"]
 
 export const outbound = (headers: Headers.Headers, credential: Option.Option<Injected>, reading: boolean) => {
   const forwarded = without(headers, reading ? notForwarded : [...notForwarded, ...boxCredentials])
+
   return Option.match(credential, {
     onNone: () => forwarded,
     onSome: (injected) => ({ ...forwarded, [injected.header]: Redacted.value(injected.value) })

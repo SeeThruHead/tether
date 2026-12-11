@@ -34,13 +34,16 @@ const run = Effect.fnUntraced(function* (
   const path = yield* Path.Path
   const state = yield* fs.makeTempDirectoryScoped()
   const spawned = yield* Ref.make<ReadonlyArray<Spawned>>([])
+
   const spawner = Layer.mock(ChildProcessSpawner.ChildProcessSpawner)({
     exitCode: (command) =>
       Ref.update(spawned, (all) =>
         ChildProcess.isStandardCommand(command) ? [...all, { command: command.command, args: command.args }] : all
       ).pipe(Effect.as(ChildProcessSpawner.ExitCode(options.sshExit ?? 0)))
   })
+
   const env = { XDG_STATE_HOME: state, HOME: path.join(state, "home"), ...options.env }
+
   const services = Layer.mergeAll(
     makeBoatDevbox(timings).pipe(Layer.provide(BoatApi.layerNoDeps), Layer.provide(SecureRandom.layerWebCrypto)),
     Ssh.layer.pipe(Layer.provide(spawner))
@@ -49,6 +52,7 @@ const run = Effect.fnUntraced(function* (
   const fiber = yield* Effect.forkChild(
     Command.runWith(makeTether(services), { version })(args).pipe(Effect.provide(TestConsole.layer), Effect.exit)
   )
+
   yield* TestClock.adjust("2 minutes")
   const exit = yield* Fiber.join(fiber)
 
@@ -261,6 +265,7 @@ describe("startup failures", () => {
       const withMessage = Layer.effectContext<Devbox | Ssh, Failed, never>(
         Effect.fail(new Failed({ detail: "set BOAT_API_KEY" }))
       )
+
       const without = Layer.effectContext<Devbox | Ssh, number, never>(Effect.fail(42))
 
       const first = yield* Effect.exit(Command.runWith(makeTether(withMessage), { version })(["box", "ls"]))

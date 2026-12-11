@@ -30,6 +30,7 @@ export const shown = (runs: ReadonlyArray<RunSummary>, filter: Filter, workflow:
 
 export const nowOrResult = (run: RunSummary): string => {
   const state = stateOf(run)
+
   return state === "running" || state === "waiting" ? (run.latest ?? "") : run.summary
 }
 
@@ -53,17 +54,26 @@ export const history = (detail: RunDetail, newestFirst: boolean): ReadonlyArray<
 
 export const historyTone = (kind: string): "neutral" | "alarm" | "ok" | "warn" | "signal" | "quiet" => {
   if (["crash drill", "resumed", "failed", "step failed"].includes(kind)) return "alarm"
+
   if (["step done", "finished"].includes(kind)) return "ok"
+
   if (["waiting", "woke", "step failed, carried on"].includes(kind)) return "warn"
+
   if (kind === "message") return "signal"
+
   if (kind === "step started") return "quiet"
+
   return "neutral"
 }
 
 export const historyTint = (kind: string): RowTint | undefined => {
   if (["crash drill", "resumed", "failed", "step failed"].includes(kind)) return "alarm"
+
   if (kind === "waiting") return "warn"
+
   if (kind === "step failed, carried on") return "accepted"
+
   if (kind === "message") return "signal"
+
   return undefined
 }

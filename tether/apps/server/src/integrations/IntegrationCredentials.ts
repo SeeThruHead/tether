@@ -36,10 +36,13 @@ export const integrationToken = Effect.fnUntraced(function* (kind: IntegrationKi
   const integrations = yield* Integrations
   const all = yield* integrations.list
   const found = Array.findFirst(all, (entry) => entry.integration.kind === kind)
+
   if (Option.isNone(found)) return Option.none<Redacted.Redacted>()
   const inUse = yield* integrations.current(found.value.integration, usedBy)
+
   if (kind !== "github-app") return Option.some(inUse.value)
   const minted = yield* (yield* GitHubApps).token(inUse.value)
+
   return Option.some(minted)
 })
 
@@ -47,9 +50,11 @@ export const appRepos = Effect.fnUntraced(function* (usedBy: string) {
   const integrations = yield* Integrations
   const all = yield* integrations.list
   const found = Array.findFirst(all, (entry) => entry.integration.kind === "github-app")
+
   if (Option.isNone(found)) return []
   const inUse = yield* integrations.current(found.value.integration, usedBy)
   const repos = yield* (yield* GitHubApps).repos(inUse.value)
+
   return Array.map(repos, (repo) => ({ owner: repo.owner, repo: repo.repo }))
 })
 
@@ -65,11 +70,14 @@ export const fromIntegrations = (
       const resolve = Effect.fn("Credentials.resolve")(
         function* (secret: SecretName) {
           const binding = Record.get(table, secret)
+
           const fromStore = yield* Option.match(binding, {
             onNone: () => Effect.succeedNone,
             onSome: (bound) => Effect.map(integrationToken(bound.kind, "ward"), Option.map(bound.shape))
           })
+
           if (Option.isSome(fromStore)) return fromStore.value
+
           return yield* Effect.fromOption(Record.get(fallback, secret)).pipe(
             Effect.mapError(
               () =>
@@ -107,20 +115,24 @@ export const seedFromEnvironment = Effect.fn("Integrations.seedFromEnvironment")
 ) {
   const integrations = yield* Integrations
   const all = yield* integrations.list
+
   const missing = Array.filter(
     wanted,
     (seed) => !Array.some(all, (entry) => entry.integration.kind === seed.kind && entry.credentials.length > 0)
   )
+
   yield* Effect.forEach(
     missing,
     Effect.fnUntraced(function* (seed) {
       if (!(yield* isSet(seed.env))) return
+
       const created = yield* integrations.seed(
         seed.kind,
         IntegrationName.make(seed.name),
         CredentialReference.make(`env:${seed.env}`),
         `from ${seed.env}`
       )
+
       if (created) yield* Effect.logInfo(`set up the ${seed.kind} integration from ${seed.env}`)
     }),
     { discard: true }

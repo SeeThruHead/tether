@@ -12,9 +12,11 @@ export class ProvisionerError extends Schema.TaggedError<ProvisionerError, { rea
 }
 
 export const BoxName = Schema.NonEmptyString.pipe(Schema.brand("BoxName"))
+
 export type BoxName = typeof BoxName.Type
 
 export const Size = Schema.Struct({ cpus: Schema.Finite, memoryGiB: Schema.Finite })
+
 export type Size = typeof Size.Type
 
 export const Proxy = Schema.Struct({
@@ -22,9 +24,11 @@ export const Proxy = Schema.Struct({
   port: Schema.Int,
   authority: Schema.String
 })
+
 export type Proxy = typeof Proxy.Type
 
 export const SecretFile = Schema.Struct({ path: Schema.String, value: Schema.RedactedFromValue(Schema.String) })
+
 export type SecretFile = typeof SecretFile.Type
 
 export const Claimed = Schema.Struct({
@@ -33,6 +37,7 @@ export const Claimed = Schema.Struct({
   token: Schema.String,
   reused: Schema.Struct({ image: Schema.Boolean, box: Schema.Boolean })
 })
+
 export type Claimed = typeof Claimed.Type
 
 export const Found = Schema.Struct({
@@ -41,9 +46,11 @@ export const Found = Schema.Struct({
   token: Schema.String,
   running: Schema.Boolean
 })
+
 export type Found = typeof Found.Type
 
 export const ExecResult = Schema.Struct({ exitCode: Schema.Finite, stdout: Schema.String, stderr: Schema.String })
+
 export type ExecResult = typeof ExecResult.Type
 
 const named = Schema.Struct({ name: BoxName })
@@ -57,6 +64,7 @@ export const ClaimRequest = Schema.Struct({
   readOnly: Schema.Array(Schema.String),
   fresh: Schema.Boolean
 })
+
 export type ClaimRequest = typeof ClaimRequest.Type
 
 export const claim = Endpoint.call("claim", {

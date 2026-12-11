@@ -4,6 +4,7 @@ import { Context, Effect, Layer, Record, type Redacted, Schema } from "effect"
 export { EgressProxy }
 
 export const SecretName = Schema.NonEmptyString.pipe(Schema.brand("SecretName"))
+
 export type SecretName = typeof SecretName.Type
 
 export type Limit = { readonly cpus: number; readonly memoryGiB: number }

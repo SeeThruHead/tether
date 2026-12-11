@@ -48,16 +48,19 @@ const mention = Effect.fnUntraced(function* (app: App) {
     channel: "C0ENG",
     text: "<@U0TETHER> why is February wrong?"
   })
+
   const answer = yield* Schema.decodeUnknownEffect(Mentioned)(asked.json).pipe(Effect.orDie)
   yield* remember(app.started, runIdIn(answer.tether))
 })
 
 const runDetail = Effect.fnUntraced(function* (app: App, id: string) {
   const response = yield* app.harness.tether("GET", `/console/api/runs/${id}`)
+
   const detail = yield* Schema.decodeUnknownEffect(RunDetail)(response.json).pipe(
     Effect.map(({ run, events }) => ({ status: run.status, events: events.map((event) => event.kind) })),
     Effect.orElseSucceed(() => notRecordedYet)
   )
+
   return detail
 })
 
@@ -87,14 +90,19 @@ const nthRun = (app: App, run: number) => Effect.map(Ref.get(app.started), (star
 const cancelNth = (app: App, { run, when }: { readonly run: number; readonly when: "now" | "onLastWake" }) =>
   Effect.flatMap(nthRun(app, run), (runId) => {
     if (runId === undefined) return Effect.void
+
     if (when === "now") return cancel(app, runId)
+
     return lastWake(app, runId).pipe(Effect.andThen(cancel(app, runId)))
   })
 
 const perform = (app: App, action: Act) => {
   if (action.op === "mention") return mention(app)
+
   if (action.op === "wait") return Effect.sleep(action.ms)
+
   if (action.op === "cancel") return cancelNth(app, { run: action.run, when: "now" })
+
   return cancelNth(app, { run: action.run, when: "onLastWake" })
 }
 
@@ -112,6 +120,7 @@ const snapshot = Effect.fnUntraced(function* (app: App) {
   const refused = yield* Ref.get(app.refusedAsUnknown)
   const runs = yield* Effect.forEach(started, view(app, accepted))
   const snap: Snap = { runs, refusedAsUnknown: refused.length }
+
   return snap
 })
 
@@ -120,6 +129,7 @@ const freshRunIds = (seed: bigint) => Random.withSeed(`${seed}:${performance.tim
 const openHarness = Effect.fnUntraced(function* (seed: bigint) {
   const scope = yield* Scope.make()
   const harness = yield* tether.pipe(Scope.provide(scope), freshRunIds(seed))
+
   const app: App = {
     harness,
     scope,
@@ -127,6 +137,7 @@ const openHarness = Effect.fnUntraced(function* (seed: bigint) {
     accepted: yield* Ref.make<ReadonlyArray<string>>([]),
     refusedAsUnknown: yield* Ref.make<ReadonlyArray<string>>([])
   }
+
   return app
 })
 

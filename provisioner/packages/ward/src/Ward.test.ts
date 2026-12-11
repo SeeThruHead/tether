@@ -126,6 +126,7 @@ const through = (proxy: string, ca: string) =>
 
 const admitted = Effect.gen(function* () {
   const ward = yield* Ward
+
   const proxy = yield* ward.admit({
     box: "box-1",
     token: token("tok"),
@@ -147,6 +148,7 @@ const connectHead = Effect.fnUntraced(function* (admission: string, target: stri
   const proxy = new URL(admission)
   const client = yield* BunSocket.makeNet({ host: "127.0.0.1", port: Number(proxy.port) })
   const write = yield* client.writer
+
   const reading = yield* Effect.forkScoped(
     Socket.toStream(client).pipe(
       Stream.decodeText(),
@@ -154,6 +156,7 @@ const connectHead = Effect.fnUntraced(function* (admission: string, target: stri
       Stream.mkString
     )
   )
+
   yield* write.write(
     `CONNECT ${target} HTTP/1.1\r\nProxy-Authorization: Basic ${Base64.encode(`${user}:ward`)}\r\n\r\n`
   )
@@ -173,6 +176,7 @@ describe("Ward", () => {
   it.live("lets a box's own credential through on a read when the ward holds none, as registry tokens need", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
+
       const proxy = yield* ward.admit({
         box: "box-0",
         token: token("bare"),
@@ -180,6 +184,7 @@ describe("Ward", () => {
         context: undefined,
         credentials: []
       })
+
       yield* through(
         proxy,
         ward.authority
@@ -193,9 +198,11 @@ describe("Ward", () => {
   it.live("forwards an allowed call with the real credential and without the box's", () =>
     Effect.gen(function* () {
       const request = yield* admitted
+
       const response = yield* request(
         HttpClientRequest.get("https://api.github.com/user", { headers: { authorization: "token placeholder" } })
       )
+
       const [call] = yield* forwarded
 
       expect([response.status, response.text, response.headers["x-upstream"]]).toEqual([200, "from upstream", "yes"])
@@ -208,6 +215,7 @@ describe("Ward", () => {
   it.live("refuses to forward an allowed call whose method is not an HTTP method it knows", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
+
       const proxy = yield* ward.admit({
         box: "box-2",
         token: token("odd"),
@@ -219,6 +227,7 @@ describe("Ward", () => {
         context: undefined,
         credentials: []
       })
+
       const response = yield* through(
         proxy,
         ward.authority
@@ -239,6 +248,7 @@ describe("Ward", () => {
     Effect.gen(function* () {
       const decisions = yield* firstDecisions(1)
       const request = yield* admitted
+
       const response = yield* request(
         HttpClientRequest.post("https://api.github.com/graphql").pipe(
           HttpClientRequest.bodyJsonUnsafe({ query: "mutation { createPullRequest(input: {}) { id } }" })
@@ -264,6 +274,7 @@ describe("Ward", () => {
     Effect.gen(function* () {
       const decisions = yield* firstDecisions(2)
       const ward = yield* Ward
+
       const admission = yield* ward.admit({
         box: "box-r",
         token: token("refused"),
@@ -271,6 +282,7 @@ describe("Ward", () => {
         context: undefined,
         credentials: []
       })
+
       const unnamed = yield* connectHead(admission, "example.com:443", "refused")
       const otherPort = yield* connectHead(admission, "api.github.com:22", "refused")
       const joined = yield* Fiber.join(decisions)
@@ -289,6 +301,7 @@ describe("Ward", () => {
   it.live("asks a box it does not know for credentials", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
+
       const admission = yield* ward.admit({
         box: "box-2",
         token: token("known"),
@@ -317,13 +330,16 @@ describe("Ward", () => {
       const directory = yield* fs.makeTempDirectoryScoped()
       const authority = yield* Certificates.authority(directory)
       const leaf = yield* Certificates.leaf(directory, "local", ["localhost"])
+
       const server = yield* Effect.acquireRelease(
         Effect.sync(() =>
           Bun.serve({ port: 0, hostname: "127.0.0.1", tls: leaf, fetch: () => new Response("direct") })
         ),
         (running) => Effect.promise(() => running.stop(true))
       )
+
       const ward = yield* Ward
+
       const proxy = yield* ward.admit({
         box: "box-3",
         token: token("tunnel"),
@@ -331,6 +347,7 @@ describe("Ward", () => {
         context: undefined,
         credentials: []
       })
+
       const response = yield* through(proxy, authority.cert)(HttpClientRequest.get(`https://localhost:${server.port}/`))
 
       expect([response.status, response.text]).toEqual([200, "direct"])
@@ -363,6 +380,7 @@ describe("Ward", () => {
   it.live("injects an API key in the header the credential names, in place of the box's own on a write", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
+
       const proxy = yield* ward.admit({
         box: "box-key",
         token: token("key"),
@@ -376,6 +394,7 @@ describe("Ward", () => {
         context: undefined,
         credentials: [{ hosts: ["api.anthropic.com"], authorization: Redacted.make("sk-real"), header: "x-api-key" }]
       })
+
       yield* through(
         proxy,
         ward.authority
@@ -395,6 +414,7 @@ describe("Ward", () => {
   it.live("keeps a box's newer admission when an older one for the same token closes", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
+
       const admission = (credential: string) =>
         ward.admit({
           box: "box-again",
@@ -403,6 +423,7 @@ describe("Ward", () => {
           context: undefined,
           credentials: [{ hosts: ["api.github.com"], authorization: Redacted.make(credential) }]
         })
+
       const older = yield* Scope.make()
       yield* Scope.provide(admission("token old"), older)
       const proxy = yield* admission("token new")
@@ -425,6 +446,7 @@ describe("Ward", () => {
   it.live("refuses a git push in git's own report format", () =>
     Effect.gen(function* () {
       const request = yield* admitted
+
       const response = yield* request(
         HttpClientRequest.post("https://api.github.com/o/r/git-receive-pack").pipe(
           HttpClientRequest.bodyText(receivePack("refs/heads/main"))
@@ -447,7 +469,9 @@ describe("Ward", () => {
         ),
         (server) => Effect.sync(() => server.stop(true))
       )
+
       const ward = yield* Ward
+
       const admission = yield* ward.admit({
         box: "box-4",
         token: token("raw"),
@@ -455,9 +479,11 @@ describe("Ward", () => {
         context: undefined,
         credentials: []
       })
+
       const proxy = new URL(admission)
       const client = yield* BunSocket.makeNet({ host: "127.0.0.1", port: Number(proxy.port) })
       const write = yield* client.writer
+
       const reading = yield* Effect.forkScoped(
         Socket.toStream(client).pipe(
           Stream.decodeText(),
@@ -484,6 +510,7 @@ describe("Ward", () => {
   it.live("fails to admit a box whose certificate cannot be issued", () =>
     Effect.gen(function* () {
       const ward = yield* Ward
+
       const error = yield* Effect.flip(
         ward.admit({
           box: "box-5",

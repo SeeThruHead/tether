@@ -45,6 +45,7 @@ const boxKey = Effect.fnUntraced(function* (config: Settings) {
 
 const pve = Effect.fnUntraced(function* (config: Settings) {
   const fs = yield* FileSystem.FileSystem
+
   const token = yield* Effect.fromOption(config.pveToken).pipe(
     Effect.mapError(() => new SandboxError({ action: "start Proxmox boxes", detail: "TETHER_PVE_TOKEN is not set" }))
   )
@@ -85,7 +86,9 @@ const aws = Effect.fnUntraced(function* (config: Settings) {
 
 const runtimeFor = (config: Settings) => {
   if (config.runtime === "pve") return pve(config)
+
   if (config.runtime === "aws") return aws(config)
+
   return Effect.succeed(
     makeDockerProvisioner("docker", {
       ...defaultEgress,
@@ -99,6 +102,7 @@ const main = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* settings
     const provisioner = yield* runtimeFor(config)
+
     const rpc = RpcServer.layerHttp({ group: Boxes, path: "/rpc", protocol: "http" }).pipe(
       Layer.provide(BoxesHandlers),
       Layer.provide(RpcSerialization.layerNdjson)

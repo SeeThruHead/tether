@@ -104,6 +104,7 @@ const field = (value: unknown, key: string): unknown =>
 
 const labelsOf = (value: unknown): Readonly<Record<string, string>> => {
   const labels = field(value, "labels")
+
   if (!Predicate.isObject(labels)) return {}
 
   return Object.fromEntries(
@@ -113,6 +114,7 @@ const labelsOf = (value: unknown): Readonly<Record<string, string>> => {
 
 const advance = (sandbox: SimSandbox): SimSandbox => {
   const [next, ...rest] = sandbox.upcoming
+
   if (next === undefined) return sandbox
 
   return { ...sandbox, state: next, upcoming: rest }
@@ -121,6 +123,7 @@ const advance = (sandbox: SimSandbox): SimSandbox => {
 const matchesLabels = (wanted: ReadonlyArray<string>) => (sandbox: SimSandbox) =>
   wanted.every((pair) => {
     const [key, value = ""] = Str.split(pair, "=")
+
     return sandbox.labels[key] === value
   })
 
@@ -129,12 +132,14 @@ const route = (state: SimState, request: HttpClientRequest.HttpClientRequest, ur
   const segments = Str.split(path, "/").filter((part) => part.length > 0)
   const body = bodyOf(request)
   const [root, id, action] = segments
+
   if (root !== "sandboxes") return [state, json(404, errorBody(404, "not_found", "no route"))]
 
   if (id === undefined) return collection(state, request.method, url, body)
 
   if (state.expired.includes(id)) return [state, json(409, errorBody(409, "snapshot_data_expired", "data deleted"))]
   const found = state.sandboxes.find((sandbox) => sandbox.id === id)
+
   if (found === undefined) return [state, json(404, errorBody(404, "not_found", `no sandbox ${id}`))]
 
   return member(state, found, action, body)
@@ -148,6 +153,7 @@ const startSandbox = (state: SimState, labels: Readonly<Record<string, string>>,
     labels,
     upcoming: state.startPath
   }
+
   const next = {
     ...state,
     nextId: state.nextId + 1,
@@ -167,6 +173,7 @@ const stillCreating: Reply = json(
 
 const start = (state: SimState, body: unknown, name: unknown, type: string): readonly [SimState, Reply] => {
   if (state.stillCreating > 0) return [{ ...state, stillCreating: state.stillCreating - 1 }, stillCreating]
+
   if (state.startsLeft <= 0) return [state, noMachine]
   const [next, sandbox] = startSandbox(state, labelsOf(body), name)
 
@@ -205,19 +212,27 @@ const member = (
 ): readonly [SimState, Reply] => {
   if (action === undefined) {
     const advanced = advance(found)
+
     return [replace(state, advanced), json(200, { ok: true, type: "sandbox.info", sandbox: wire(advanced) })]
   }
+
   if (action === "stop") {
     const stopping = { ...found, state: "archiving" as const, upcoming: ["archived" as const] }
+
     return [replace(state, stopping), json(202, { ok: true, type: "sandbox.stopping", sandbox: wire(stopping) })]
   }
+
   if (action === "resume") {
     const resuming = { ...found, state: "provisioning" as const, upcoming: state.startPath }
+
     return [replace(state, resuming), json(202, { ok: true, type: "sandbox.resuming", sandbox: wire(resuming) })]
   }
+
   if (action === "fork") return start(state, body, undefined, "sandbox.forking")
+
   if (action === "commands")
     return [state, json(200, { type: "command.finished", success: true, ...state.commandResult })]
+
   if (action === "sshkey") {
     return [
       state,
@@ -261,16 +276,20 @@ export const simulatedClient = Effect.gen(function* () {
         headers: headerRecord(request),
         body: bodyOf(request)
       }
+
       const state = yield* Ref.updateAndGet(sim, (current) => ({
         ...current,
         requests: [...current.requests, recorded]
       }))
+
       if (!state.reachable)
         return yield* new HttpClientError.HttpClientError({
           reason: new HttpClientError.TransportError({ request, description: "connection refused" })
         })
+
       if (Option.isSome(state.rawFailure)) {
         const failure = state.rawFailure.value
+
         return respond(request, { status: failure.status, body: null, raw: failure.text })
       }
 

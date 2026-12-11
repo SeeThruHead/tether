@@ -20,6 +20,7 @@ export const mount = <Model, Message extends { readonly _tag: string }, Encoded 
   const frame = document.createElement("div")
   const container = document.createElement("div")
   container.setAttribute("id", `story-${document.querySelectorAll("[id^=story-]").length + 1}`)
+
   if (padded) frame.setAttribute("style", "padding: 24px; min-height: 100vh")
   frame.append(container)
   Runtime.embed(
@@ -31,13 +32,16 @@ export const mount = <Model, Message extends { readonly _tag: string }, Encoded 
       container
     })
   )
+
   return frame
 }
 
 export const Message = defineMessageUnion({ Pressed: { what: Schema.String } })
+
 export type Message = typeof Message.Type
 
 const Model = Schema.Struct({ pressed: Schema.String })
+
 type Model = typeof Model.Type
 
 export const gallery = (render: (h: HtmlBuilder<Message>) => Html) =>

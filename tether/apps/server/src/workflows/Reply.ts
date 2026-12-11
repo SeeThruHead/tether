@@ -27,10 +27,12 @@ export const ReplyLayer = Reply.toLayer(
     function* (input, executionId) {
       const box = boxFor(executionId)
       const opened = yield* openBox(box)
+
       const cloned = yield* Option.match(Option.fromUndefinedOr(input.repo), {
         onNone: () => Effect.succeedNone,
         onSome: (repo) => Effect.asSome(run(box, "clone", `rm -rf repo && git clone -q ${repo} repo && echo cloned`))
       })
+
       const answered = yield* think({
         key: executionId,
         access: inBox(box),
@@ -38,17 +40,21 @@ export const ReplyLayer = Reply.toLayer(
         instructions: `${instructions}${Option.isSome(cloned) ? " The repository is checked out at /work/repo." : ""}`,
         prompt: input.prompt
       })
+
       const seconds = (answered.step.ms / 1000).toFixed(1)
+
       const posted = yield* step(
         "post reply",
         Schema.Struct({ platform: Schema.String, channel: Schema.String, thread: Schema.String, text: Schema.String }),
         Effect.gen(function* () {
           const text = `${answered.value.text}\n\n_${input.model} · ${answered.value.tools.length} tool calls · ${seconds}s · $${answered.value.cost.toFixed(4)}_`
           yield* (yield* Chat).post(input.place, text)
+
           return { ...input.place, text }
         }),
         () => `posted to ${input.place.platform}`
       )
+
       const closed = yield* closeBox(box)
 
       return {

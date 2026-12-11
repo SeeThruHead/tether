@@ -42,7 +42,9 @@ const hmac = Effect.fnUntraced(function* (secret: string, body: string) {
   const key = yield* Effect.promise(() =>
     crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
   )
+
   const signature = yield* Effect.promise(() => crypto.subtle.sign("HMAC", key, encoder.encode(body)))
+
   return Hex.encode(new Uint8Array(signature))
 })
 
@@ -60,6 +62,7 @@ const deliver = Effect.fnUntraced(function* (
   const client = yield* HttpClient.HttpClient
   const body = yield* Schema.encodeEffect(Json)(payload).pipe(Effect.orDie)
   const signature = yield* hmac(target.secret, body)
+
   const response = yield* HttpClientRequest.post(`${target.tether}/hooks/${service}`).pipe(
     HttpClientRequest.setHeaders({
       ...headers,
@@ -71,6 +74,7 @@ const deliver = Effect.fnUntraced(function* (
     Effect.flatMap((answer) => Effect.map(answer.text, (text) => `${answer.status} ${text}`)),
     Effect.catch((error) => Effect.succeed(`failed: ${error.message}`))
   )
+
   yield* world.log({ service, direction: "to tether", summary: `webhook delivered, tether answered ${response}` })
 
   return response
@@ -78,6 +82,7 @@ const deliver = Effect.fnUntraced(function* (
 
 const Branch = Schema.Struct({ branch: Schema.optionalKey(Schema.String) })
 const Text = Schema.Struct({ text: Schema.optionalKey(Schema.String), author: Schema.optionalKey(Schema.String) })
+
 const IssueInput = Schema.Struct({
   summary: Schema.optionalKey(Schema.String),
   description: Schema.optionalKey(Schema.String)
@@ -91,8 +96,10 @@ const openPull = Effect.fnUntraced(function* (target: Target) {
   const input = yield* HttpServerRequest.schemaBodyJson(Branch).pipe(Effect.orElseSucceed(() => noBranch))
   const template = branches[input.branch ?? moneyInCents.ref] ?? moneyInCents
   const world = yield* World
+
   const pull = yield* world.update((state): readonly [Pull, State] => {
     const [number, next] = nextId(state)
+
     const created: Pull = {
       number,
       title: template.title,
@@ -102,6 +109,7 @@ const openPull = Effect.fnUntraced(function* (target: Target) {
       labels: [],
       comments: []
     }
+
     return [
       created,
       {
@@ -110,11 +118,13 @@ const openPull = Effect.fnUntraced(function* (target: Target) {
       }
     ]
   })
+
   yield* world.log({
     service: "github",
     direction: "world",
     summary: `alice opened acme/shop#${pull.number}: ${pull.title}`
   })
+
   const answer = yield* deliver(
     target,
     "github",
@@ -127,6 +137,7 @@ const openPull = Effect.fnUntraced(function* (target: Target) {
     },
     { "x-github-event": "pull_request", "x-github-delivery": `delivery-${pull.number}` }
   )
+
   return HttpServerResponse.jsonUnsafe({ number: pull.number, tether: answer })
 })
 
@@ -156,6 +167,7 @@ const ChatInput = Schema.Struct({
   author: Schema.optionalKey(Schema.String),
   channel: Schema.optionalKey(Schema.String)
 })
+
 const noChat: typeof ChatInput.Type = {}
 
 const chatMessage = Effect.fnUntraced(function* (target: Target, service: "slack" | "discord", reply: boolean) {
@@ -165,16 +177,22 @@ const chatMessage = Effect.fnUntraced(function* (target: Target, service: "slack
   const world = yield* World
   const before = yield* world.state
   const messages = service === "slack" ? before.slack : before.discord
+
   const root = messages
     .filter((message) => message.channel === channel && message.thread === undefined && message.author !== "tether")
     .at(-1)
+
   if (reply && root === undefined) return HttpServerResponse.text("no conversation to reply to yet", { status: 409 })
+
   const text =
     input.text ?? (reply ? "Thanks. Can you also show what happens if they add one more seat?" : defaults.text)
+
   const author = input.author ?? (reply && root !== undefined ? root.author : defaults.author)
   const thread = reply ? root?.id : undefined
+
   const message = yield* world.update((state, now) => {
     const [id, next] = nextId(state)
+
     const created = {
       id: service === "slack" ? `${id}.000` : `${id}`,
       channel,
@@ -184,6 +202,7 @@ const chatMessage = Effect.fnUntraced(function* (target: Target, service: "slack
       reactions: [],
       at: now
     }
+
     return [
       created,
       service === "slack"
@@ -191,11 +210,13 @@ const chatMessage = Effect.fnUntraced(function* (target: Target, service: "slack
         : { ...next, discord: [...next.discord, created] }
     ]
   })
+
   yield* world.log({
     service,
     direction: "world",
     summary: `${author} in ${channel}${reply ? " (thread)" : ""}: ${text}`
   })
+
   const payload =
     service === "slack"
       ? {
@@ -224,7 +245,9 @@ const chatMessage = Effect.fnUntraced(function* (target: Target, service: "slack
             ...(reply && thread !== undefined ? { message_reference: { message_id: thread } } : {})
           }
         }
+
   const answer = yield* deliver(target, service, payload, {})
+
   return HttpServerResponse.jsonUnsafe({ id: message.id, tether: answer })
 })
 
@@ -232,10 +255,13 @@ const customerReply = Effect.fnUntraced(function* (target: Target) {
   const input = yield* HttpServerRequest.schemaBodyJson(Text).pipe(Effect.orElseSucceed(() => noText))
   const world = yield* World
   const conversation = (yield* world.state).conversations.at(-1)
+
   if (conversation === undefined) return HttpServerResponse.text("no conversation yet", { status: 409 })
   const body = input.text ?? "Thanks! And if I had downgraded instead, would I get money back right away?"
+
   const partId = yield* world.update((state, now) => {
     const [id, next] = nextId(state)
+
     return [
       `${id}`,
       {
@@ -248,7 +274,9 @@ const customerReply = Effect.fnUntraced(function* (target: Target) {
       }
     ]
   })
+
   yield* world.log({ service: "intercom", direction: "world", summary: `${conversation.customer}: ${body}` })
+
   const answer = yield* deliver(
     target,
     "intercom",
@@ -264,14 +292,17 @@ const customerReply = Effect.fnUntraced(function* (target: Target) {
     },
     {}
   )
+
   return HttpServerResponse.jsonUnsafe({ id: conversation.id, tether: answer })
 })
 
 const fileIssue = Effect.fnUntraced(function* (target: Target) {
   const input = yield* HttpServerRequest.schemaBodyJson(IssueInput).pipe(Effect.orElseSucceed(() => noIssue))
   const world = yield* World
+
   const issue = yield* world.update((state) => {
     const [id, next] = nextId(state)
+
     const created = {
       key: `SHOP-${id}`,
       summary: input.summary ?? "Mid-month upgrade in February charged the wrong amount",
@@ -284,9 +315,12 @@ const fileIssue = Effect.fnUntraced(function* (target: Target) {
       labels: [],
       comments: []
     }
+
     return [created, { ...next, issues: [...next.issues, created] }]
   })
+
   yield* world.log({ service: "jira", direction: "world", summary: `dana filed ${issue.key}: ${issue.summary}` })
+
   const answer = yield* deliver(
     target,
     "jira",
@@ -296,14 +330,17 @@ const fileIssue = Effect.fnUntraced(function* (target: Target) {
     },
     {}
   )
+
   return HttpServerResponse.jsonUnsafe({ key: issue.key, tether: answer })
 })
 
 const startConversation = Effect.fnUntraced(function* (target: Target) {
   const input = yield* HttpServerRequest.schemaBodyJson(Text).pipe(Effect.orElseSucceed(() => noText))
   const world = yield* World
+
   const conversation = yield* world.update((state, now) => {
     const [id, next] = nextId(state)
+
     const created: Conversation = {
       id: `${id}`,
       customer: input.author ?? "Priya",
@@ -318,10 +355,13 @@ const startConversation = Effect.fnUntraced(function* (target: Target) {
       ],
       state: "open"
     }
+
     return [created, { ...next, conversations: [...next.conversations, created] }]
   })
+
   const first = conversation.parts[0].body
   yield* world.log({ service: "intercom", direction: "world", summary: `${conversation.customer}: ${first}` })
+
   const answer = yield* deliver(
     target,
     "intercom",
@@ -331,6 +371,7 @@ const startConversation = Effect.fnUntraced(function* (target: Target) {
     },
     {}
   )
+
   return HttpServerResponse.jsonUnsafe({ id: conversation.id, tether: answer })
 })
 
@@ -354,6 +395,7 @@ export const Scenarios = (target: Target) =>
           }
         ])
         yield* world.log({ service: "github", direction: "world", summary: `alice merged #${input.number}` })
+
         return HttpServerResponse.text("merged")
       }).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("bad request", { status: 400 })))
     ),
@@ -371,9 +413,12 @@ export const Scenarios = (target: Target) =>
             labels: Schema.Array(Schema.String)
           })
         )
+
         const world = yield* World
+
         const number = yield* world.update((state) => {
           const [next, counted] = nextId(state)
+
           return [
             next,
             {
@@ -398,7 +443,9 @@ export const Scenarios = (target: Target) =>
             }
           ]
         })
+
         yield* world.log({ service: "github", direction: "world", summary: `${input.author} opened issue #${number}` })
+
         return HttpServerResponse.jsonUnsafe({ number })
       }).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("bad request", { status: 400 })))
     ),
@@ -409,6 +456,7 @@ export const Scenarios = (target: Target) =>
         const input = yield* HttpServerRequest.schemaBodyJson(
           Schema.Struct({ owner: Schema.String, repo: Schema.String, sha: Schema.String })
         )
+
         const world = yield* World
         yield* world.update((state) => [
           undefined,
@@ -420,6 +468,7 @@ export const Scenarios = (target: Target) =>
           }
         ])
         yield* world.log({ service: "github", direction: "world", summary: `alice pushed ${input.sha} to main` })
+
         return HttpServerResponse.text("pushed")
       }).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("bad request", { status: 400 })))
     ),
@@ -435,6 +484,7 @@ export const Scenarios = (target: Target) =>
       "/scenarios/reset",
       Effect.gen(function* () {
         yield* (yield* World).reset
+
         return HttpServerResponse.text("reset")
       })
     )

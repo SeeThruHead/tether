@@ -33,6 +33,7 @@ const reached = <A>(effect: Effect.Effect<A, ProvisionerError | RpcClientError.R
 
 const notAnswering = (error: ProvisionerError | RpcClientError.RpcClientError): boolean => {
   if (!Predicate.isTagged(error, "RpcClientError")) return false
+
   if (!Predicate.isTagged(error.reason, "HttpError")) return false
 
   return error.reason.kind === "TransportError"
@@ -69,6 +70,7 @@ export class BoxesClient extends Context.Service<
     patience: Duration.Duration = Duration.zero
   ) => {
     const again = whileRestarting(patience)
+
     return BoxesClient.of({
       claim: (request) => again(client.claim(request)),
       find: (name) => again(client.find({ name })),

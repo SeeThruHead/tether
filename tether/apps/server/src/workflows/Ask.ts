@@ -18,10 +18,12 @@ export const AskLayer = Ask.toLayer(
     function* (input, executionId) {
       const box = boxFor(executionId)
       const opened = yield* openBox(box)
+
       const cloned = yield* Option.match(Option.fromUndefinedOr(input.repo), {
         onNone: () => Effect.succeedNone,
         onSome: (repo) => Effect.asSome(run(box, "clone", `rm -rf repo && git clone -q ${repo} repo && echo cloned`))
       })
+
       const answered = yield* think({
         key: executionId,
         access: inBox(box),
@@ -31,6 +33,7 @@ export const AskLayer = Ask.toLayer(
           : instructions,
         prompt: input.prompt
       })
+
       const closed = yield* closeBox(box)
 
       return {

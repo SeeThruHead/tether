@@ -1,4 +1,7 @@
 {
   "extends": ["./oxlintrc.json"],
-  "ignorePatterns": []
+  "ignorePatterns": [],
+  "rules": {
+    "sth/require-readable-spacing": "off"
+  }
 }

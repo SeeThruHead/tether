@@ -31,6 +31,7 @@ const withRuntime = Effect.fnUntraced(function* <A, E>(
   config: AwsConfig = fakeAwsConfig
 ) {
   const fake = yield* fakeEc2With(config)
+
   return yield* Effect.flatMap(Effect.service(Runtime), (runtime) => body(runtime, fake)).pipe(
     Effect.provide(AwsRuntime.pipe(Layer.provide(fake.layer)))
   )

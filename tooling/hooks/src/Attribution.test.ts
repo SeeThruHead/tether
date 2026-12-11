@@ -15,6 +15,7 @@ const git = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
 const trackedText = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const listed = yield* git(["ls-files"])
+
   const files = Str.split(listed, "\n")
     .filter((file) => file.length > 0)
     .filter((file) => !guardFiles.has(file))

@@ -88,6 +88,7 @@ describe("BoatDevbox", () => {
         message: "xlarge needs the $100/month plan",
         status: 403
       }
+
       yield* withSim((state) => ({
         ...state,
         rawFailure: Option.some({ status: 403, text: JSON.stringify({ ...refusal, error: refusal }) })
@@ -193,9 +194,11 @@ describe("BoatDevbox", () => {
       const forked = yield* settle(devbox.fork(source.id, { ticket: "t-2" }))
 
       assert.strictEqual(forked.status._tag, "Ready")
+
       const keys = (yield* requests)
         .filter((request) => Str.endsWith("/fork")(request.path))
         .map((request) => request.headers["idempotency-key"])
+
       assert.strictEqual(keys.length, 3)
       assert.strictEqual(new Set(keys).size, 1)
     }).pipe(Effect.provide(TestDevbox))

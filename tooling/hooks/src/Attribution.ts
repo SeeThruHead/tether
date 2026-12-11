@@ -39,11 +39,13 @@ export const checkMessageFile = Effect.fn("Attribution.checkMessageFile")(functi
   const fs = yield* FileSystem.FileSystem
   const text = yield* fs.readFileString(path).pipe(Effect.mapError(() => new MessageUnreadable({ path })))
   const lines = offendingLines(text)
+
   if (lines.length > 0) return yield* new AttributionFound({ lines })
 })
 
 export const main = Effect.fn("Attribution.main")(function* (argv: ReadonlyArray<string>) {
   const path = argv[2]
+
   if (path === undefined) return yield* new Usage()
 
   yield* checkMessageFile(path)

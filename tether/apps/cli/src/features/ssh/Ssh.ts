@@ -57,6 +57,7 @@ export class Ssh extends Context.Service<
 
       const readPublicKey = Effect.fn("Ssh.readPublicKey")(function* (identity: string) {
         const file = `${identity}.pub`
+
         const text = yield* fs
           .readFileString(file)
           .pipe(Effect.mapError(() => new SshFailed({ detail: `cannot read the public key ${file}` })))

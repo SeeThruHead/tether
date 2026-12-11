@@ -65,6 +65,7 @@ const create = Command.make(
   },
   Effect.fn("Cli.create")(function* (input) {
     const devbox = yield* Devbox
+
     const created = yield* devbox.create({
       size: input.size,
       idleStop: Duration.minutes(input.idle),
@@ -85,6 +86,7 @@ const list = Command.make(
   Effect.fn("Cli.list")(function* (input) {
     const devbox = yield* Devbox
     const found = yield* devbox.list(input.all ? input.labels : { ...input.labels, ...ownerLabel })
+
     if (found.length === 0) return yield* Console.log("no boxes")
 
     yield* Effect.forEach(found, printBox, { discard: true })
@@ -134,14 +136,19 @@ const exec = Command.make(
   },
   Effect.fn("Cli.exec")(function* (input) {
     const devbox = yield* Devbox
+
     const result = yield* devbox.exec(input.box, {
       command: input.command.join(" "),
       timeout: Duration.seconds(input.timeout),
       ...Option.match(input.cwd, { onNone: () => ({}), onSome: (cwd) => ({ cwd }) })
     })
+
     if (result.stdout.length > 0) yield* Console.log(result.stdout)
+
     if (result.stderr.length > 0) yield* Console.error(result.stderr)
+
     if (result.timedOut) return yield* new Failed({ detail: `the command ran past ${input.timeout} seconds` })
+
     if (result.exitCode !== 0)
       return yield* new Failed({ detail: `the command exited with ${result.exitCode ?? "a signal"}` })
   }, Effect.mapError(failed))
@@ -164,6 +171,7 @@ const ssh = Command.make(
     const key = yield* session.readPublicKey(identity)
     const target = yield* devbox.authorizeSsh(input.box, key)
     const code = yield* session.connect(input.box, target, identity)
+
     if (code !== 0) return yield* new Failed({ detail: `ssh exited with ${code}` })
   }, Effect.mapError(failed))
 ).pipe(Command.withDescription("Open a shell in a box, pinning the host key boat reports"))
@@ -184,6 +192,7 @@ export const makeTether = <E, R>(provided: Layer.Layer<Devbox | Ssh, E, R>) => {
       Layer.effectContext<Devbox | Ssh, Failed, never>(Effect.fail(new Failed({ detail: causeMessage(cause) })))
     )
   )
+
   const boxCommand = Command.make("box").pipe(
     Command.withDescription("Start, list, enter and stop devboxes"),
     Command.withSubcommands([

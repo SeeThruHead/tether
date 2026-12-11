@@ -44,6 +44,7 @@ const boxes = (reused: boolean) => (input: DemoInput) =>
 const logged = (reused: boolean, args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     yield* Command.runWith(makeDemo(boxes(reused)), { version: "0" })(args)
+
     return (yield* TestConsole.logLines).join("\n")
   }).pipe(Effect.provide([TestConsole.layer, BunServices.layer]))
 

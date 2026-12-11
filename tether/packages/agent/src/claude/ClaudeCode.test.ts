@@ -19,6 +19,7 @@ const decoder = new TextDecoder()
 
 const fixture = Effect.fnUntraced(function* (name: string) {
   const fs = yield* FileSystem.FileSystem
+
   return yield* fs.readFileString(`${import.meta.dirname}/fixtures/${name}.jsonl`)
 })
 
@@ -30,8 +31,10 @@ const boxOf = (world: World): BoxAccess => ({
     const target = /cp '[^']+' '([^']+)'/.exec(command)?.[1] ?? ""
     yield* Ref.update(world.files, (files) => {
       const staged = files.get(staging) ?? ""
+
       return new Map([...[...files].filter(([path]) => path !== staging), [target, staged]])
     })
+
     return { exitCode: 0, stdout: "", stderr: "" }
   }),
   upload: (path, content) =>
@@ -42,6 +45,7 @@ const boxOf = (world: World): BoxAccess => ({
   download: (path) =>
     Effect.map(Ref.get(world.files), (files) => {
       const found = files.get(path)
+
       return found === undefined ? null : encoder.encode(found)
     })
 })
@@ -54,6 +58,7 @@ const spawner = (world: World, stdout: string, stderr: string, conversation: str
       yield* Ref.update(world.runs, (all) => [...all, [standard?.command ?? "", ...args]])
       const session = yield* sessionOf(conversation)
       yield* Ref.update(world.files, (files) => new Map([...files, [sessionPath(session), `${stdout.length}`]]))
+
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
         exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
@@ -81,6 +86,7 @@ const ask = (
 ) =>
   Effect.gen(function* () {
     const claude = yield* ClaudeCode
+
     return yield* claude.ask({
       key,
       conversation: "review-1",
@@ -209,10 +215,12 @@ describe("ClaudeCode", () => {
       yield* ask(box, directory, tools, "", "review-1/second")
       const seen = yield* Ref.get(box.seen)
       yield* Ref.set(box.files, new Map())
+
       const refusing: BoxAccess = {
         ...boxOf(box),
         exec: () => Effect.succeed({ exitCode: 1, stdout: "", stderr: "cp: Permission denied\n" })
       }
+
       const failed = yield* Effect.flip(ask(box, directory, tools, "", "review-1/third", refusing))
 
       expect(seen).toEqual([])
@@ -228,6 +236,7 @@ describe("ClaudeCode", () => {
       const box = yield* world
       const tools = yield* fixture("tools")
       const s3 = fakeS3()
+
       const mirror = Mirror.s3With({
         bucket: "tether-state",
         prefix: "conversations/",
@@ -256,8 +265,10 @@ describe("ClaudeCode", () => {
       const directory = yield* fs.makeTempDirectoryScoped()
       const box = yield* world
       const tools = yield* fixture("tools")
+
       const asking = Effect.gen(function* () {
         const claude = yield* ClaudeCode
+
         const once = claude.ask({
           key: "review-1/first",
           conversation: "review-1",
@@ -267,6 +278,7 @@ describe("ClaudeCode", () => {
           instructions: "Review it.",
           prompt: "Read note.txt"
         })
+
         return yield* Effect.all([once, once], { concurrency: 2 })
       }).pipe(
         Effect.provide(

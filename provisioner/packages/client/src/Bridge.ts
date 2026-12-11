@@ -6,6 +6,7 @@ import { BoxName } from "./Boxes.ts"
 export const path = "/attach"
 
 export const Open = Schema.Struct({ name: BoxName, command: Schema.Array(Schema.String) })
+
 export type Open = typeof Open.Type
 
 export const OpenFrame = Schema.fromJsonString(Open)
@@ -20,7 +21,9 @@ const ExitCode = Schema.NumberFromString.pipe(Schema.check(Schema.isInt()))
 
 const exitReason = (error: Socket.SocketError): Option.Option<string> => {
   if (!Predicate.isTagged(error.reason, "SocketCloseError")) return Option.none()
+
   if (error.reason.code !== 1000) return Option.none()
+
   return Option.fromNullishOr(error.reason.closeReason)
 }
 
@@ -29,6 +32,7 @@ export const exitCodeOf = (error: Socket.SocketError): Option.Option<number> =>
 
 export const url = (rpcUrl: string): string => {
   const parsed = new URL(path, rpcUrl)
+
   return `${parsed.protocol === "https:" ? "wss:" : "ws:"}//${parsed.host}${parsed.pathname}`
 }
 
@@ -47,6 +51,7 @@ const frames = (reader: Socket.Reader) => Stream.flattenArray(Stream.fromEffectR
 const reportFailure = Effect.fnUntraced(function* (line: string) {
   const stdio = yield* Stdio.Stdio
   yield* Effect.ignore(Stream.run(Stream.make(`${line}\n`), stdio.stderr()))
+
   return failedExitCode
 })
 
@@ -64,6 +69,7 @@ export const relay = Effect.fn("Bridge.relay")(
       Effect.ignore,
       Effect.forkScoped
     )
+
     return yield* frames(reader).pipe(
       Stream.runForEach((frame) =>
         Stream.run(Stream.make(frame), Predicate.isString(frame) ? stdio.stderr() : stdio.stdout())

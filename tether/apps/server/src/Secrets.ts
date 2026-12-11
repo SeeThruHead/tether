@@ -20,6 +20,7 @@ export const providerFrom = Effect.fnUntraced(function* (client: SecretsManagerC
     try: (signal) => client.send(new GetSecretValueCommand({ SecretId: secret }), { abortSignal: signal }),
     catch: (cause) => new SecretsError({ secret, detail: messageOf(Option.liftPredicate(cause, Predicate.isError)) })
   })
+
   const settings = yield* Schema.decodeEffect(Settings)(found.SecretString ?? "").pipe(
     Effect.mapError(() => new SecretsError({ secret, detail: "it is not a JSON object of strings" }))
   )

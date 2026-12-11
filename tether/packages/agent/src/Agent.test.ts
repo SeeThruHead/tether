@@ -36,6 +36,7 @@ describe("Agent", () => {
           Layer.provide(Mirror.none)
         )
       )
+
       const got = yield* agent.ask(input)
 
       expect(agent.daemon).toBe("/daemons/linux-arm64")
@@ -63,7 +64,9 @@ describe("Agent", () => {
             })
         })({ directory: "/state/agent", credentials: "/c", arch: "arm64" }).pipe(Layer.provide(Mirror.none))
       )
+
       const { box: _, ...withoutBox } = input
+
       const got = yield* agent.ask({
         ...withoutBox,
         conversation: "thread-7",
@@ -84,6 +87,7 @@ describe("Agent", () => {
           ask: () => Promise.reject(new Error("model_not_found"))
         })({ directory: "/d", credentials: "/c", arch: "x64" }).pipe(Layer.provide(Mirror.none))
       )
+
       const error = yield* Effect.flip(agent.ask(input))
 
       expect(error.message).toBe("the agent failed: model_not_found")
@@ -119,6 +123,7 @@ describe("Agent", () => {
             )
         })({ directory: "/state/agent", credentials: "/c", arch: "x64" }).pipe(Layer.provide(Mirror.none))
       )
+
       const error = yield* Effect.flip(agent.ask(input))
 
       expect(error._tag).toBe("OutOfTokens")
@@ -137,6 +142,7 @@ describe("Agent", () => {
           arch: "x64"
         }).pipe(Layer.provide(Mirror.none))
       )
+
       const error = yield* Effect.flip(agent.ask(input))
 
       expect(error._tag).toBe("AgentError")
@@ -156,6 +162,7 @@ describe("Agent", () => {
       Effect.gen(function* () {
         const seen = yield* Ref.make<ReadonlyArray<string>>([])
         const note = (what: string) => Ref.update(seen, (all) => [...all, what])
+
         const mirror = Layer.succeed(
           Mirror,
           Mirror.of({
@@ -173,6 +180,7 @@ describe("Agent", () => {
               )
           })
         )
+
         const agent = yield* Effect.provide(
           Agent,
           Agent.layerWith({
@@ -181,6 +189,7 @@ describe("Agent", () => {
               request.prompt === "fail" ? Promise.reject(new Error("model down")) : Promise.resolve(answer)
           })({ directory: "/state/agent", credentials: "/c", arch: "x64" }).pipe(Layer.provide(mirror))
         )
+
         yield* agent.ask({ ...input, conversation: "thread-7" })
         const failed = yield* Effect.flip(agent.ask({ ...input, prompt: "fail" }))
 
@@ -199,6 +208,7 @@ describe("Agent", () => {
   it.effect("hands a step with a Claude Code box to Claude Code, and says when this server has none", () =>
     Effect.gen(function* () {
       const asked = yield* Ref.make<ReadonlyArray<string>>([])
+
       const box: BoxAccess = {
         id: "box:tether-run-1",
         attach: (command) => Effect.succeed(command),
@@ -206,10 +216,12 @@ describe("Agent", () => {
         upload: () => Effect.void,
         download: () => Effect.succeed(null)
       }
+
       const pi = Agent.layerWith({
         daemonFor: (arch) => `/daemons/linux-${arch}`,
         ask: () => Promise.reject(new Error("Pi was asked"))
       })({ directory: "/state/agent", credentials: "/c", arch: "x64" })
+
       const claude = Layer.succeed(
         ClaudeCode,
         ClaudeCode.of({
@@ -220,6 +232,7 @@ describe("Agent", () => {
             )
         })
       )
+
       const withClaude = yield* Effect.provide(Agent, pi.pipe(Layer.provide(Layer.mergeAll(Mirror.none, claude))))
       const without = yield* Effect.provide(Agent, pi.pipe(Layer.provide(Mirror.none)))
       const got = yield* withClaude.ask({ ...input, claude: { box, auth: "api-key" } })

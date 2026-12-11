@@ -22,8 +22,10 @@ const gateway = (frames: ReadonlyArray<unknown>) =>
       const texts = yield* Effect.forEach(frames, (frame) =>
         frame instanceof Uint8Array || String.isString(frame) ? Effect.succeed(frame) : encode(frame)
       )
+
       const received = yield* Queue.unbounded<string>()
       const open = yield* Queue.unbounded<{ readonly close: (code: number, reason: string) => void }>()
+
       const server = Bun.serve({
         port: 0,
         fetch: (request, bun) => (bun.upgrade(request) ? undefined : new Response("upgrade", { status: 426 })),
@@ -37,9 +39,11 @@ const gateway = (frames: ReadonlyArray<unknown>) =>
           }
         }
       })
+
       const hangUp = Effect.flatMap(Queue.take(open), (socket) =>
         Effect.sync(() => socket.close(4000, "session timed out"))
       )
+
       return { url: `ws://localhost:${server.port}`, received, server, hangUp }
     }),
     ({ server }) =>
@@ -55,10 +59,13 @@ const chatApi = (socketUrl: string, posts: Ref.Ref<ReadonlyArray<string>>) =>
       Effect.fnUntraced(function* (request) {
         const body = request.body instanceof HttpBody.Uint8Array ? decoder.decode(request.body.body) : ""
         yield* Ref.update(posts, (all) => [...all, `${request.url} ${body}`])
+
         const answer = String.endsWith("apps.connections.open")(request.url)
           ? { ok: true, url: socketUrl }
           : { ok: true }
+
         const encoded = yield* encode(answer)
+
         return HttpClientResponse.fromWeb(
           request,
           new Response(encoded, { headers: { "content-type": "application/json" } })
@@ -81,6 +88,7 @@ const listening = (
     discord: { api: "http://discord.test/api", token: Option.some(Redacted.make("bot")), gateway: config.discord },
     intercom: { api: "http://intercom.test", token: Option.none() }
   }).pipe(Layer.provide(chatApi(socketUrl, posts)))
+
   const reply = ReplyLayer.pipe(Layer.provide(Layer.mergeAll(chat, fakeBoxes, fakeAgent, runsRepo)))
 
   return ChatListeners("gpt-6-luna").pipe(
@@ -106,6 +114,7 @@ describe("chat listeners", () => {
   it.live("answers a Slack mention and a direct message over Socket Mode, acknowledging each envelope", () =>
     Effect.gen(function* () {
       const posts = yield* Ref.make<ReadonlyArray<string>>([])
+
       const slack = yield* gateway([
         { type: "hello" },
         {
@@ -136,6 +145,7 @@ describe("chat listeners", () => {
         "not json",
         { type: "disconnect" }
       ])
+
       const replies = yield* Effect.gen(function* () {
         const mention = yield* posted(posts, "answer to: check https://github.com/acme/shop")
         const dm = yield* posted(posts, "answer to: dm me")
@@ -151,8 +161,10 @@ describe("chat listeners", () => {
         )
         yield* Effect.sleep("300 millis")
         const commands = yield* Ref.get(recorded.commands)
+
         return { mention, dm, acks, commands }
       }).pipe(Effect.provide(listening({ slack: Option.some("xapp"), discord: Option.none() }, posts, slack.url)))
+
       const all = yield* Ref.get(posts)
 
       expect(replies.acks).toEqual(['{"envelope_id":"e1"}', '{"envelope_id":"e2"}'])
@@ -166,6 +178,7 @@ describe("chat listeners", () => {
   it.live("identifies to the Discord gateway, beats its heart, and answers mentions and direct messages only", () =>
     Effect.gen(function* () {
       const posts = yield* Ref.make<ReadonlyArray<string>>([])
+
       const discord = yield* gateway([
         { op: 10, s: null, t: null, d: { heartbeat_interval: 30 } },
         { op: 0, s: 1, t: "READY", d: { user: { id: "99" } } },
@@ -203,6 +216,7 @@ describe("chat listeners", () => {
         { op: 0, s: 6, t: "GUILD_CREATE", d: {} },
         "not json"
       ])
+
       const seen = yield* Effect.gen(function* () {
         yield* posted(posts, "answer to: hello there")
         yield* posted(posts, "answer to: psst")
@@ -210,10 +224,12 @@ describe("chat listeners", () => {
         yield* Effect.sleep("300 millis")
         const first = yield* Queue.take(discord.received)
         const second = yield* Queue.take(discord.received)
+
         return [first, second]
       }).pipe(
         Effect.provide(listening({ slack: Option.none(), discord: Option.some(discord.url) }, posts, discord.url))
       )
+
       const all = yield* Ref.get(posts)
 
       expect(seen.some(String.includes('"op":2'))).toBe(true)

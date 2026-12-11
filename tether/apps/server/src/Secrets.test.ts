@@ -14,19 +14,24 @@ const fakeSecrets = () => {
     region: "us-east-1",
     credentials: { accessKeyId: "test", secretAccessKey: "test" }
   })
+
   client.middlewareStack.add(
     () => (args: { readonly input: unknown }) => {
       const id =
         Predicate.hasProperty(args.input, "SecretId") && Predicate.isString(args.input.SecretId)
           ? args.input.SecretId
           : ""
+
       if (id === "tether/thrown") return Promise.reject("nope")
+
       if (!Record.has(secrets, id)) return Promise.reject(new Error(`Secrets Manager can't find ${id}`))
       const output: ServiceOutputTypes = { $metadata: {}, SecretString: secrets[id] }
+
       return Promise.resolve({ output, response: {} })
     },
     { step: "initialize", name: "fakeSecrets" }
   )
+
   return client
 }
 
@@ -70,6 +75,7 @@ describe("settings from a Secrets Manager secret", () => {
           Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ TETHER_PORT: "1" })))
         )
       )
+
       const unreachable = yield* Effect.flip(
         Layer.build(
           settingsFromSecret.pipe(

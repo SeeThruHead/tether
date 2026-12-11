@@ -31,11 +31,13 @@ const accepted = (body: string) => HttpServerResponse.text(body, { status: 202 }
 
 const header = Effect.fnUntraced(function* (name: string) {
   const request = yield* HttpServerRequest.HttpServerRequest
+
   return request.headers[name]
 })
 
 const bearer = Effect.fnUntraced(function* (options: HookOptions) {
   const given = yield* header("authorization")
+
   if (given !== `Bearer ${Redacted.value(options.secret)}`) {
     return yield* new Refused({ status: 401, reason: "wrong or missing secret" })
   }
@@ -47,7 +49,9 @@ const signature = Effect.fnUntraced(function* (secret: string, body: string) {
   const key = yield* Effect.promise(() =>
     crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
   )
+
   const signed = yield* Effect.promise(() => crypto.subtle.sign("HMAC", key, encoder.encode(body)))
+
   return `sha256=${Hex.encode(new Uint8Array(signed))}`
 })
 
@@ -55,6 +59,7 @@ const signedBody = Effect.fnUntraced(function* (options: HookOptions) {
   const request = yield* HttpServerRequest.HttpServerRequest
   const body = yield* request.text
   const expected = yield* signature(Redacted.value(options.secret), body)
+
   if (request.headers["x-hub-signature-256"] !== expected) {
     return yield* new Refused({ status: 401, reason: "signature does not match" })
   }
@@ -96,6 +101,7 @@ const startLabel = Effect.fnUntraced(function* (
   model: string
 ) {
   if (!labelling.has(event.action)) return accepted(`ignored: ${event.action}`)
+
   const executionId = yield* startRun(Label, {
     requestId: `${forge}:${event.repository.owner.login}/${event.repository.name}#${event.number}@${event.pull_request.head.sha}`,
     forge,
@@ -104,6 +110,7 @@ const startLabel = Effect.fnUntraced(function* (
     number: event.number,
     model
   })
+
   return accepted(`labelling started: ${executionId}`)
 })
 
@@ -112,8 +119,10 @@ const gitea = (options: HookOptions) =>
     "gitea",
     Effect.gen(function* () {
       yield* bearer(options)
+
       if ((yield* header("x-gitea-event")) !== "pull_request") return accepted("ignored: not a pull request event")
       const event = yield* HttpServerRequest.schemaBodyJson(PullRequestEvent)
+
       return yield* startLabel("gitea", event, options.model)
     })
   )
@@ -123,8 +132,10 @@ const github = (options: HookOptions) =>
     "github",
     Effect.gen(function* () {
       const body = yield* signedBody(options)
+
       if ((yield* header("x-github-event")) !== "pull_request") return accepted("ignored: not a pull request event")
       const event = yield* Schema.decodeEffect(Schema.fromJsonString(PullRequestEvent))(body)
+
       return yield* startLabel("github", event, options.model)
     })
   )
@@ -140,6 +151,7 @@ const startThread = Effect.fn("startThread")(function* (
   }
 ) {
   yield* Effect.ignore((yield* Chat).acknowledge(thread.place, thread.ack))
+
   return yield* startRun(Thread, {
     requestId: thread.requestId,
     place: thread.place,
@@ -162,6 +174,7 @@ const startChange = Effect.fn("startChange")(function* (
   requestedBy: string
 ) {
   const [owner = "", repo = ""] = String.split("/")(new URL(options.productRepo).pathname).filter((part) => part !== "")
+
   return yield* startRun(Change, {
     requestId,
     forge: "gitea",
@@ -211,16 +224,22 @@ const slack = (options: HookOptions) =>
     Effect.gen(function* () {
       yield* bearer(options)
       const body = yield* HttpServerRequest.schemaBodyJson(SlackEvent)
+
       if (body.type === "url_verification") return HttpServerResponse.text(body.challenge ?? "")
       const event = body.event
+
       if (event === undefined) return accepted("ignored: no event")
       const text = String.trim(String.replaceAll(mentions, "")(event.text))
+
       if (event.type === "message" && event.thread_ts !== undefined) {
         const runId = yield* threadRun(`slack:${event.channel}:${event.thread_ts}`)
         yield* signal(Thread, runId, { text: `${event.user ?? "someone"}: ${text}`, source: `slack ${event.ts}` })
+
         return accepted(`delivered to run: ${runId}`)
       }
+
       if (event.type !== "app_mention") return accepted(`ignored: ${event.type}`)
+
       if (prRequest.test(text)) {
         const runId = yield* startChange(
           options,
@@ -228,8 +247,10 @@ const slack = (options: HookOptions) =>
           String.replace(prRequest, "")(text),
           event.user ?? "someone in Slack"
         )
+
         return accepted(`change started: ${runId}`)
       }
+
       const runId = yield* startThread(options, {
         requestId: `slack:${event.channel}:${event.ts}`,
         place: { platform: "slack", channel: event.channel, thread: event.thread_ts ?? event.ts },
@@ -237,6 +258,7 @@ const slack = (options: HookOptions) =>
         prompt: text,
         ack: event.ts
       })
+
       return accepted(`thread started: ${runId}`)
     })
   )
@@ -258,17 +280,21 @@ const discord = (options: HookOptions) =>
     Effect.gen(function* () {
       yield* bearer(options)
       const body = yield* HttpServerRequest.schemaBodyJson(DiscordEvent)
+
       if (body.t !== "MESSAGE_CREATE") return accepted(`ignored: ${body.t}`)
       const text = String.trim(String.replaceAll(/<@!?\d+>/g, "")(body.d.content))
       const reference = body.d.message_reference?.message_id
+
       if (reference !== undefined) {
         const runId = yield* threadRun(`discord:${body.d.channel_id}:${reference}`)
         yield* signal(Thread, runId, {
           text: `${body.d.author?.username ?? "someone"}: ${text}`,
           source: `discord ${body.d.id}`
         })
+
         return accepted(`delivered to run: ${runId}`)
       }
+
       const runId = yield* startThread(options, {
         requestId: `discord:${body.d.channel_id}:${body.d.id}`,
         place: { platform: "discord", channel: body.d.channel_id, thread: body.d.id },
@@ -276,6 +302,7 @@ const discord = (options: HookOptions) =>
         prompt: text,
         ack: body.d.id
       })
+
       return accepted(`thread started: ${runId}`)
     })
   )
@@ -288,12 +315,15 @@ const jira = (options: HookOptions) =>
     Effect.gen(function* () {
       yield* bearer(options)
       const body = yield* HttpServerRequest.schemaBodyJson(JiraEvent)
+
       if (body.webhookEvent !== "jira:issue_created") return accepted(`ignored: ${body.webhookEvent}`)
+
       const executionId = yield* startRun(Triage, {
         requestId: `jira:${body.issue.key}`,
         key: body.issue.key,
         model: options.model
       })
+
       return accepted(`triage started: ${executionId}`)
     })
   )
@@ -316,15 +346,19 @@ const intercom = (options: HookOptions) =>
       yield* bearer(options)
       const body = yield* HttpServerRequest.schemaBodyJson(IntercomEvent)
       const item = body.data.item
+
       if (body.topic === "conversation.user.replied" && item.part !== undefined) {
         const runId = yield* threadRun(`intercom:${item.id}`)
         yield* signal(Thread, runId, {
           text: `${item.source.author.name}: ${item.part.body}`,
           source: `intercom ${item.part.id}`
         })
+
         return accepted(`delivered to run: ${runId}`)
       }
+
       if (body.topic !== "conversation.user.created") return accepted(`ignored: ${body.topic}`)
+
       const runId = yield* startThread(options, {
         requestId: `intercom:${item.id}`,
         place: { platform: "intercom", channel: item.id, thread: item.id },
@@ -332,6 +366,7 @@ const intercom = (options: HookOptions) =>
         prompt: `${item.source.author.name} writes: ${item.source.body}`,
         ack: item.id
       })
+
       return accepted(`thread started: ${runId}`)
     })
   )

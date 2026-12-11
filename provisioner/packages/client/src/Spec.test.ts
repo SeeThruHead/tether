@@ -28,9 +28,11 @@ describe("Spec", () => {
   it.effect("hashes the same spec the same however it was built, and a tweak to something else", () =>
     Effect.gen(function* () {
       const one = yield* Spec.hash(pipe(base, Spec.env("A", "1"), Spec.env("B", "2")))
+
       const two = yield* Spec.hash(
         pipe(Spec.from("debian:13-slim"), Spec.install("curl", "git"), Spec.env("B", "2"), Spec.env("A", "1"))
       )
+
       const other = yield* Spec.hash(pipe(base, Spec.env("A", "1")))
 
       expect(one).toBe(two)

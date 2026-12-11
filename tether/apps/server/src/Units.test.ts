@@ -91,6 +91,7 @@ const ProbeLayer = Probe.toLayer((input, executionId) =>
       yield* note("note", "kept going", false)
       yield* note("note", "once", true)
       const done = yield* step("only step", Schema.String, Effect.succeed("ok"), (value) => value)
+
       return done.value
     }),
     input,
@@ -115,12 +116,15 @@ const FlakyLayer = Flaky.toLayer((input, executionId) =>
         Schema.String,
         Effect.gen(function* () {
           const call = yield* Ref.updateAndGet(calls, (count) => count + 1)
+
           if (call === 1) return yield* Effect.fail({ message: "gitea answered 502", retryable: input.retryable })
+
           return "bug, docs"
         }),
         (labels) => labels,
         { input: { repo: "sth/tether" }, retry: { times: 2, base: "10 millis" } }
       )
+
       return read.value
     }),
     input,
@@ -132,17 +136,22 @@ describe("a step with a retry policy", () => {
   it.live("tries a retryable failure again, recording each attempt, and leaves any other failure alone", () =>
     Effect.gen(function* () {
       const tag = yield* Random.nextIntBetween(0, 1_000_000_000)
+
       const outcome = yield* withRepo(
         Effect.gen(function* () {
           const repo = yield* RunsRepo
           yield* Ref.set(calls, 0)
+
           const retried = yield* Flaky.execute({ requestId: `flaky-${tag}`, retryable: true }).pipe(
             Effect.provide(FlakyLayer)
           )
+
           yield* Ref.set(calls, 0)
+
           const refused = yield* Effect.flip(
             Flaky.execute({ requestId: `fatal-${tag}`, retryable: false }).pipe(Effect.provide(FlakyLayer))
           )
+
           const attemptsOf = (id: string) =>
             Effect.map(repo.find(id), (found) =>
               Option.match(found, {
@@ -150,10 +159,12 @@ describe("a step with a retry policy", () => {
                 onSome: ({ attempts }) => attempts.map((attempt) => [attempt.n, attempt.reason, attempt.status])
               })
             )
+
           const flakyId = yield* Flaky.executionId({ requestId: `flaky-${tag}`, retryable: true })
           const fatalId = yield* Flaky.executionId({ requestId: `fatal-${tag}`, retryable: false })
           const flaky = yield* attemptsOf(flakyId)
           const fatal = yield* attemptsOf(fatalId)
+
           return { retried, refused: refused.message, flaky, fatal }
         })
       )
@@ -239,16 +250,19 @@ describe("the run log", () => {
   it.effect("keeps every attempt: why it started, how it ended, and one cut off by a dead process", () =>
     Effect.gen(function* () {
       const id = `attempts-${yield* Random.nextIntBetween(0, 1_000_000_000)}`
+
       const found = yield* withRepo(
         Effect.gen(function* () {
           const repo = yield* RunsRepo
           yield* repo.start({ id, workflow: "Review", trigger: "cli", input: { requestId: id }, traceId: "" })
+
           const first = yield* repo.attemptStart({
             runId: id,
             step: "open pull request",
             input: { repo: "x" },
             startedAt: 1000
           })
+
           yield* repo.attemptEnd({
             runId: id,
             step: "open pull request",
@@ -258,12 +272,14 @@ describe("the run log", () => {
             output: null,
             failure: { tag: "ForgeError", message: "gitea answered 502", kind: "failure" }
           })
+
           const second = yield* repo.attemptStart({
             runId: id,
             step: "open pull request",
             input: { repo: "x" },
             startedAt: 3000
           })
+
           yield* repo.attemptEnd({
             runId: id,
             step: "open pull request",
@@ -275,9 +291,11 @@ describe("the run log", () => {
           })
           yield* repo.attemptStart({ runId: id, step: "agent", input: null, startedAt: 4000 })
           yield* repo.attemptStart({ runId: id, step: "agent", input: null, startedAt: 9000 })
+
           return yield* repo.find(id)
         })
       )
+
       const attempts = Option.getOrThrow(found).attempts
 
       expect(attempts.map((attempt) => [attempt.step, attempt.n, attempt.reason, attempt.status])).toEqual([
@@ -296,6 +314,7 @@ describe("the run log", () => {
   it.effect("adds up model spend from agent steps, whose cost sits under answer", () =>
     Effect.gen(function* () {
       const id = `spend-${yield* Random.nextIntBetween(0, 1_000_000_000)}`
+
       const agentStep = (name: string, output: unknown) => ({
         runId: id,
         name,
@@ -307,6 +326,7 @@ describe("the run log", () => {
         spanId: "",
         startedAt: 0
       })
+
       const found = yield* withRepo(
         Effect.gen(function* () {
           const repo = yield* RunsRepo
@@ -315,6 +335,7 @@ describe("the run log", () => {
           yield* repo.step(agentStep("agent 1 after wait 1", { _tag: "answered", answer: { cost: 0.5, turns: 1 } }))
           yield* repo.step(agentStep("agent 2", { _tag: "outOfTokens", detail: "limit", retryInMs: 10 }))
           yield* repo.step(agentStep("install", { cost: 99 }))
+
           return yield* repo.find(id)
         })
       )
@@ -326,6 +347,7 @@ describe("the run log", () => {
   it.effect("refuses a query it cannot run, says whether a run is still open, and drops a repeated message", () =>
     Effect.gen(function* () {
       const id = `units-${yield* Random.nextIntBetween(0, 1_000_000_000)}`
+
       const results = yield* withRepo(
         Effect.gen(function* () {
           const repo = yield* RunsRepo
@@ -337,6 +359,7 @@ describe("the run log", () => {
           const taken = yield* repo.take(id)
           yield* repo.finish(id, { status: "done", output: null, error: null })
           const closed = yield* repo.exists(id)
+
           return { refused, open, first, again, taken, closed }
         })
       )
@@ -371,10 +394,15 @@ const json = (body: string, status = 200) => new Response(body, { status })
 
 const answers = (url: string) => {
   if (String.includes("chat.postMessage")(url)) return json('{"ok":false,"error":"channel_not_found"}')
+
   if (String.includes("reactions.add")(url)) return json('{"ok":false}')
+
   if (String.includes("apps.connections.open")(url)) return json('{"ok":true}')
+
   if (String.includes("typing")(url)) return new Response(null, { status: 204 })
+
   if (String.includes("discord")(url)) return json('{"message":"Missing Access"}', 403)
+
   return json('"strange"')
 }
 
@@ -382,6 +410,7 @@ describe("Chat", () => {
   it.effect("says what went wrong talking to Slack, Discord and Intercom", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<string>>([])
+
       const errors = yield* Effect.gen(function* () {
         const chat = yield* Chat
         const slackPost = yield* Effect.flip(chat.post({ platform: "slack", channel: "C1", thread: "1" }, "hi"))
@@ -392,18 +421,22 @@ describe("Chat", () => {
         yield* chat.acknowledge({ platform: "intercom", channel: "1", thread: "1" }, "1")
         yield* chat.post({ platform: "intercom", channel: "1", thread: "1" }, "hi")
         yield* Ref.set(seen, ["done"])
+
         return [slackPost.message, reaction.message, socket.message, discordPost.message]
       }).pipe(Effect.provide(chatWith(answers, { bot: true })))
+
       const strange = yield* Effect.flip(
         Effect.gen(function* () {
           return yield* (yield* Chat).post({ platform: "slack", channel: "C1", thread: "1" }, "hi")
         }).pipe(Effect.provide(chatWith(() => json('"strange"'), { bot: true })))
       )
+
       const tokenless = yield* Effect.flip(
         Effect.gen(function* () {
           return yield* (yield* Chat).post({ platform: "slack", channel: "C1", thread: "1" }, "hi")
         }).pipe(Effect.provide(chatWith(() => json('{"ok":true}'), { bot: false })))
       )
+
       const socket = yield* Effect.gen(function* () {
         return yield* (yield* Chat).slackSocketUrl
       }).pipe(Effect.provide(chatWith(() => json('{"ok":true,"url":"wss://slack"}'), { bot: true })))

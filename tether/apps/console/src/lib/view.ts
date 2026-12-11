@@ -5,8 +5,11 @@ export type State = "running" | "waiting" | "done" | "failed"
 
 export const stateOf = (run: RunSummary): State => {
   if (run.status === "done") return "done"
+
   if (run.status === "failed") return "failed"
+
   if (run.status === "cancelled") return "failed"
+
   if (String.startsWith("waiting")(run.latest ?? "")) return "waiting"
 
   return "running"
@@ -79,8 +82,11 @@ export type StepStatus = "running" | "done" | "accepted" | "failed"
 
 export const stepStatus = (step: StepView): StepStatus => {
   if (step.status === "running") return "running"
+
   if (step.status === "failed") return "failed"
+
   if (step.status === "accepted") return "accepted"
+
   return "done"
 }
 
@@ -94,6 +100,7 @@ const pullRequestLinks = (detail: RunDetail): ReadonlyArray<Link> =>
       if (event.kind !== "pull request") return []
       const parts = String.split(" ")(event.detail)
       const href = parts.find(String.startsWith("http"))
+
       return href === undefined ? [] : [{ label: `pull request ${Array.headNonEmpty(parts)}`, href }]
     }),
     (a, b) => a.href === b.href
@@ -122,6 +129,7 @@ const placeLinks = (place: typeof Place.Type | undefined): ReadonlyArray<Link> =
 export const relations = (detail: RunDetail): ReadonlyArray<Link> => {
   const input: typeof RunInput.Type = Option.getOrElse(runInputOf(detail.input), () => ({}))
   const repo = input.repo ?? ""
+
   return [
     ...pullRequestLinks(detail),
     ...(String.startsWith("http")(repo) ? [{ label: "repository", href: String.replace(/\.git$/, "")(repo) }] : []),

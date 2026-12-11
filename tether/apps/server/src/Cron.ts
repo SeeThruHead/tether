@@ -6,6 +6,7 @@ export const TimeZone = Schema.String.pipe(
   ),
   Schema.brand("TimeZone")
 )
+
 export type TimeZone = typeof TimeZone.Type
 
 export const onCron =

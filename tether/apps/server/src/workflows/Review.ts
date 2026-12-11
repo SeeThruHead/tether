@@ -52,18 +52,21 @@ const prepare = Effect.fnUntraced(function* (box: string) {
     "set -o pipefail; cd repo && bun install --frozen-lockfile 2>&1 | tail -5",
     true
   )
+
   const linted = yield* run(
     box,
     "typecheck and lint",
     `set -o pipefail; cd repo && ${moon} :typecheck :lint --concurrency 4 2>&1 | tail -80`,
     true
   )
+
   const tested = yield* run(
     box,
     "fast tests",
     `set -o pipefail; cd repo && ${moon} :test-pure :test-logic --concurrency 4 2>&1 | tail -80`,
     true
   )
+
   return [
     checked("bun install", installed.value),
     checked("typecheck and lint", linted.value),

@@ -16,6 +16,7 @@ const longestWait = Duration.minutes(10)
 export const failureText = (run: FailedRun, options: Pick<AnnounceOptions, "mention" | "console">): string => {
   const step = run.failed_step === null ? "" : `, step ${run.failed_step}`
   const why = firstLine(run.error ?? "failed without saying why")
+
   return `@${options.mention} tether run failed: ${run.workflow}${targetOf(run)}${step}: ${why} ${options.console}/console/runs/${run.id}`
 }
 
@@ -25,6 +26,7 @@ const announceOne = Effect.fnUntraced(function* (options: AnnounceOptions, run: 
   const repo = yield* RunsRepo
   const rooms = yield* Rooms
   const mark = markOf(options.channel)
+
   const posted = yield* Effect.result(
     rooms.post({
       channel: options.channel,
@@ -32,14 +34,19 @@ const announceOne = Effect.fnUntraced(function* (options: AnnounceOptions, run: 
       key: RoomMessageKey.make(`tether:failed:${run.id}`)
     })
   )
+
   if (Result.isSuccess(posted)) {
     yield* repo.eventOnce(run.id, "announced", mark)
+
     return Option.none<RoomsError>()
   }
+
   const error = posted.failure
   yield* Effect.logWarning(`could not announce failed run ${run.id}: ${error.message}`)
+
   if (error.retryable) return Option.some(error)
   yield* repo.eventOnce(run.id, "announce refused", `${mark}: ${error.detail}`)
+
   return Option.none<RoomsError>()
 })
 
@@ -47,6 +54,7 @@ export const announceFailures = Effect.fn("Announce.failures")(function* (option
   const failed = yield* (yield* RunsRepo).unannounced(markOf(options.channel), from)
   const transient = yield* Effect.forEach(failed, (run) => announceOne(options, run))
   const first = Array.head(Array.getSomes(transient))
+
   if (Option.isSome(first)) return yield* first.value
 })
 

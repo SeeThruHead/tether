@@ -37,6 +37,7 @@ const started = (found: Run) =>
 
 const latestRun = Effect.fnUntraced(function* (runId: string) {
   const repo = yield* RunsRepo
+
   return yield* repo.find(runId).pipe(Effect.mapError((error) => refused(error.message)))
 })
 
@@ -47,8 +48,10 @@ const awaitRun = (runId: string, until: (found: Run) => boolean) =>
 
 const endedStatus = Effect.fnUntraced(function* (runId: string) {
   const found = yield* awaitRun(runId, ended)
+
   if (!Option.exists(found, ended))
     return yield* refused(`run ${runId} was told to stop but is still running after a minute`)
+
   return Option.match(found, { onNone: () => "missing", onSome: ({ run }) => run.status })
 })
 
@@ -64,14 +67,20 @@ export const cancelRun = Effect.fn("cancelRun")(function* (request: {
 }) {
   const repo = yield* RunsRepo
   const found = yield* repo.find(request.runId).pipe(Effect.mapError((error) => refused(error.message)))
+
   if (Option.isNone(found)) return yield* refused(`there is no run ${request.runId}`)
   const run = found.value.run
+
   if (run.status !== "running") return yield* refused(`run ${run.id} has already ended: ${run.status}`)
   const workflow = Record.get(workflows, run.workflow)
+
   if (Option.isNone(workflow)) return yield* refused(`tether cannot cancel a ${run.workflow} run`)
   const first = yield* repo.cancelling(run.id, request.reason).pipe(Effect.mapError((error) => refused(error.message)))
+
   if (first) yield* interruptOnce(workflow.value, run.id)
   const status = yield* endedStatus(run.id)
+
   if (status !== "cancelled") return yield* refused(`run ${run.id} ended ${status} before the cancel reached it`)
+
   return { runId: run.id, workflow: run.workflow }
 })

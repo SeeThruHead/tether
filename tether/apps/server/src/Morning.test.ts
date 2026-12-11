@@ -84,6 +84,7 @@ describe("summarize", () => {
 
   it("names the line that says what went wrong, not the banner a tool printed first", () => {
     const banner = "\u001B[38;2;56;56;56m\u256D\u2500\u2500\u2500\u256E\u001B[m"
+
     const text = summarize(
       [
         row({

@@ -57,5 +57,6 @@ const tidy = (text: string): string =>
 
 export const readable = (html: string, limit: number): string => {
   const text = tidy(replaceAll(replaceAll(html, blocks), entities))
+
   return text.length > limit ? `${String.slice(0, limit)(text)}\n… (${text.length - limit} more characters)` : text
 }

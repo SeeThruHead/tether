@@ -3,6 +3,7 @@ import { Schema, String } from "effect"
 const references = ["env:", "openbao:"]
 
 export const IntegrationName = Schema.NonEmptyString.pipe(Schema.brand("IntegrationName"))
+
 export type IntegrationName = typeof IntegrationName.Type
 
 export const CredentialReference = Schema.String.pipe(
@@ -14,15 +15,19 @@ export const CredentialReference = Schema.String.pipe(
   ),
   Schema.brand("CredentialReference")
 )
+
 export type CredentialReference = typeof CredentialReference.Type
 
 export const IntegrationId = Schema.NonEmptyString.pipe(Schema.brand("IntegrationId"))
+
 export type IntegrationId = typeof IntegrationId.Type
 
 export const CredentialId = Schema.NonEmptyString.pipe(Schema.brand("CredentialId"))
+
 export type CredentialId = typeof CredentialId.Type
 
 export const IntegrationKind = Schema.Literals(["github-app", "discord", "gitea", "slack", "anthropic"])
+
 export type IntegrationKind = typeof IntegrationKind.Type
 
 export const Integration = Schema.Struct({
@@ -32,12 +37,14 @@ export const Integration = Schema.Struct({
   settings: Schema.Record(Schema.String, Schema.Json),
   createdAt: Schema.Date
 })
+
 export type Integration = typeof Integration.Type
 
 export const Source = Schema.TaggedUnion({
   Value: { sealed: Schema.String },
   Reference: { reference: CredentialReference }
 })
+
 export type Source = typeof Source.Type
 
 export const Credential = Schema.Struct({
@@ -50,6 +57,7 @@ export const Credential = Schema.Struct({
   lastUsedAt: Schema.NullOr(Schema.Date),
   lastUsedBy: Schema.NullOr(Schema.String)
 })
+
 export type Credential = typeof Credential.Type
 
 export class IntegrationsError extends Schema.TaggedError<IntegrationsError, { readonly brand: unique symbol }>()(

@@ -19,7 +19,9 @@ export type Segment = Span & { readonly idle: boolean }
 
 const merge = (all: ReadonlyArray<Span>, span: Span): ReadonlyArray<Span> => {
   const last = all.at(-1)
+
   if (last === undefined || span.start > last.end) return [...all, span]
+
   return [...all.slice(0, -1), { start: last.start, end: Math.max(last.end, span.end) }]
 }
 
@@ -27,6 +29,7 @@ const endOf = (group: Group, now: number) => group.end ?? now
 
 export const segmentsOf = (groups: ReadonlyArray<Group>, start: number, end: number): ReadonlyArray<Segment> => {
   const idleOver = Math.max(30_000, (end - start) * 0.05)
+
   const busy = groups
     .filter((group) => group.kind !== "wait")
     .map((group) => ({
@@ -35,7 +38,9 @@ export const segmentsOf = (groups: ReadonlyArray<Group>, start: number, end: num
     }))
     .toSorted((a, b) => a.start - b.start)
     .reduce<ReadonlyArray<Span>>(merge, [])
+
   const points = [start, ...busy.flatMap((span) => [span.start, span.end]), end]
+
   return Arr.zip(points.slice(0, -1), points.slice(1))
     .map(([from, to]) => ({ start: from, end: to }))
     .filter((pair) => pair.end > pair.start)
@@ -60,17 +65,21 @@ export const scaleOf = (parts: ReadonlyArray<Segment>, hideIdle: boolean) => {
   const total = weights.reduce((sum, weight) => sum + weight, 0)
   const idleCount = hideIdle ? parts.filter((part) => part.idle).length : 0
   const share = Math.max(0.3, 1 - idleCount * idleWidth)
+
   const widths = parts.map((part) =>
     hideIdle && part.idle ? idleWidth : ((part.end - part.start) / Math.max(total, 1)) * share
   )
+
   const offsets = Arr.scan(widths, 0, (sum, width) => sum + width)
   const slots = Arr.zipWith(Arr.zip(parts, widths), offsets, ([part, width], offset) => ({ ...part, width, offset }))
   const lowest = Math.min(...parts.map((part) => part.start))
 
   return (at: number): number => {
     const slot = slots.find((candidate) => at >= candidate.start && at <= candidate.end)
+
     if (slot === undefined) return at <= lowest ? 0 : 1
     const within = slot.end === slot.start ? 0 : (at - slot.start) / (slot.end - slot.start)
+
     return slot.offset + within * slot.width
   }
 }
@@ -85,12 +94,14 @@ const relative = (ms: number): string => {
   const hours = Math.floor((ms % 86_400_000) / 3_600_000)
   const minutes = Math.floor((ms % 3_600_000) / 60_000)
   const seconds = Math.round((ms % 60_000) / 1000)
+
   const parts = [
     days > 0 ? `${days}d` : "",
     hours > 0 ? `${hours}h` : "",
     minutes > 0 ? `${minutes}m` : "",
     seconds > 0 && days === 0 ? `${seconds}s` : ""
   ]
+
   return `+${parts
     .filter((part) => part !== "")
     .slice(0, 2)
@@ -106,10 +117,12 @@ const linesOf = (
   const visible = parts.filter((part) => !(hideIdle && part.idle))
   const shown = visible.reduce((sum, part) => sum + (part.end - part.start), 0)
   const step = steps.find((candidate) => shown / candidate <= 10) ?? 86_400_000
+
   return visible
     .flatMap((part) => {
       const first = Math.ceil((part.start - start) / step) * step
       const count = Math.max(0, Math.floor((part.end - start - first) / step) + 1)
+
       return Array.from({ length: count }, (_, index) => first + index * step).filter((offset) => offset > 0)
     })
     .map((offset) => ({ key: `line ${offset}`, left: x(start + offset), label: relative(offset) }))
@@ -130,7 +143,9 @@ export type LayoutOptions<M> = {
 
 const note = (group: Group, end: number): string => {
   if (group.status === "running") return `${duration(end - group.start)} · running`
+
   if (group.status === "waiting") return `${duration(end - group.start)} · waiting`
+
   return duration(endOf(group, end) - group.start)
 }
 
@@ -147,6 +162,7 @@ export const layout = <M>(execution: Execution, options: LayoutOptions<M>): Gant
     const left = x(group.start)
     const width = Math.max(depth > 0 ? 0.003 : 0.005, x(endOf(group, end)) - left)
     const expanded = options.expanded.includes(group.id)
+
     return {
       key: group.id,
       depth,
@@ -178,6 +194,7 @@ export const layout = <M>(execution: Execution, options: LayoutOptions<M>): Gant
           const left = x(attempt.start)
           const next = group.tries[index + 1]
           const finish = attempt.end ?? next?.start ?? end
+
           return [
             {
               key: `${group.id} try ${attempt.n}`,
@@ -203,12 +220,15 @@ export const layout = <M>(execution: Execution, options: LayoutOptions<M>): Gant
   const withDetail = (row: GanttRow<M>, group: Group): GanttRow<M> => ({ ...row, detail: options.detail(group) })
 
   const ordered = options.newestFirst ? execution.groups.toReversed() : execution.groups
+
   const rows = ordered.flatMap((group) => {
     const own = rowOf(group, 0)
+
     if (!options.expanded.includes(group.id)) return [own]
     const children = group.children.map((child) => rowOf(child, 1))
     const placed = options.newestFirst ? children.toReversed() : children
     const last = placed.at(-1)
+
     return options.selected === group.id && last !== undefined
       ? [own, ...placed.slice(0, -1), withDetail(last, group)]
       : [own, ...placed]

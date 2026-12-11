@@ -15,6 +15,7 @@ const isSameRun = (route: Route, current: Route): boolean => {
 
 const navigated = (model: Model, hash: string): Return => {
   const route = routeOf(hash)
+
   return just({
     ...model,
     route,

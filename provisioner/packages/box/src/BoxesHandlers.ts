@@ -28,8 +28,11 @@ export const readIn = (
   result: { readonly exitCode: number; readonly stdout: string; readonly stderr: string }
 ): Effect.Effect<Uint8Array | null, ProvisionerError> => {
   const action = `read ${path} out of the box`
+
   if (result.exitCode !== 0 && notFound.test(result.stderr)) return Effect.succeed(null)
+
   if (result.exitCode !== 0) return Effect.fail(refused({ action, detail: String.trim(result.stderr) }))
+
   return Effect.mapError(Effect.fromResult(Base64.decode(String.trim(result.stdout))), (error) =>
     refused({ action, detail: error.message })
   )
@@ -55,6 +58,7 @@ export const BoxesHandlers = Boxes.toLayer(
 
     const lockDown = (name: BoxName, paths: ReadonlyArray<string>) => {
       if (!Array.isReadonlyArrayNonEmpty(paths)) return Effect.void
+
       return Option.match(readOnly, {
         onNone: () => Effect.fail(cannot(name, "read-only paths")),
         onSome: (enforcer) => Effect.mapError(enforcer.apply(nameOf(name), paths), refused)
@@ -63,6 +67,7 @@ export const BoxesHandlers = Boxes.toLayer(
 
     const claim = Effect.fn("BoxesHandlers.claim")(function* (input: ClaimRequest) {
       const name = nameOf(input.name)
+
       if (input.fresh) yield* runtime.remove(name)
       const spec = warded(input.spec, input.proxy.authority)
       const image = yield* imageOf(spec)
@@ -74,8 +79,10 @@ export const BoxesHandlers = Boxes.toLayer(
         onNone: () => runtime.start({ name, image, token, proxy: proxyUrl(token, input.proxy) }),
         onSome: (box) => (box.running ? Effect.void : runtime.resume(name))
       })
+
       if (input.size !== null) yield* limits.apply(name, input.size)
       yield* lockDown(input.name, input.readOnly)
+
       if (Array.isReadonlyArrayNonEmpty(input.secrets)) yield* secretFiles.deliver(name, input.secrets)
 
       return { name: input.name, image, token, reused: { image: !built, box: Option.isSome(found) } }
@@ -83,6 +90,7 @@ export const BoxesHandlers = Boxes.toLayer(
 
     const find = Effect.fn("BoxesHandlers.find")(function* (input: { readonly name: BoxName }) {
       const found = yield* runtime.find(nameOf(input.name))
+
       return Option.getOrNull(Option.map(found, (box) => ({ name: input.name, ...box })))
     }, Effect.mapError(refused))
 
@@ -111,6 +119,7 @@ export const BoxesHandlers = Boxes.toLayer(
       readonly path: string
     }) {
       const result = yield* Effect.mapError(runtime.exec(nameOf(input.name), readOut(input.path)), refused)
+
       return yield* readIn(input.path, result)
     })
 

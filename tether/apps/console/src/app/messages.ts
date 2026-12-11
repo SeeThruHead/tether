@@ -28,4 +28,5 @@ export const Message = defineMessageUnion({
   CopiedText: { text: Schema.String },
   CompletedCopyText: {}
 })
+
 export type Message = typeof Message.Type

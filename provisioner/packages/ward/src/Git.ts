@@ -18,6 +18,7 @@ const sizeAt = (bytes: Uint8Array, at: number): number =>
 
 const pktLines = (bytes: Uint8Array, at: number): ReadonlyArray<string> => {
   const size = at + 4 > bytes.length ? 0 : sizeAt(bytes, at)
+
   if (!(size >= 4)) return []
 
   return [decoder.decode(bytes.subarray(at + 4, at + size)), ...pktLines(bytes, at + size)]

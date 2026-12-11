@@ -26,9 +26,13 @@ const afterShortLimit = Duration.toMillis(Duration.minutes(2))
 
 export const outOfTokens = (detail: string): Option.Option<OutOfTokens> => {
   const minutes = resetIn.exec(detail)?.[1]
+
   if (minutes !== undefined)
     return Option.some(new OutOfTokens({ detail, retryInMs: Duration.toMillis(Duration.minutes(Number(minutes))) }))
+
   if (usageLimit.test(detail)) return Option.some(new OutOfTokens({ detail, retryInMs: afterUsageLimit }))
+
   if (shortLimit.test(detail)) return Option.some(new OutOfTokens({ detail, retryInMs: afterShortLimit }))
+
   return Option.none()
 }

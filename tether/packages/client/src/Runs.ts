@@ -15,6 +15,7 @@ export const Step = Schema.Struct({
   ms: Schema.Finite,
   detail: Schema.String
 })
+
 export type Step = typeof Step.Type
 
 export const Usage = Schema.Struct({
@@ -26,6 +27,7 @@ export const Usage = Schema.Struct({
   cachedTokens: Schema.Finite,
   costUsd: Schema.Finite
 })
+
 export type Usage = typeof Usage.Type
 
 export const InspectInput = Schema.Struct({ requestId: Schema.String, repo: Schema.String })

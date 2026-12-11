@@ -32,8 +32,11 @@ const stuckTones: Readonly<Record<"calm" | "warn" | "alarm", StuckTone>> = {
 
 const roleOf = (role: string): AgentTurn["role"] => {
   if (role === "assistant" || role === "model turn") return "model"
+
   if (role === "tool call") return "tool call"
+
   if (role === "tool result") return "tool result"
+
   return "user"
 }
 
@@ -48,6 +51,7 @@ const turnOf = (turn: Turn): AgentTurn => ({
 const agentFacts = (step: StepView): ReadonlyArray<string> => {
   const cost = costOf(step)
   const calls = transcriptOf(step).filter((turn) => turn.role === "tool call")
+
   return [
     step.detail,
     `${calls.length} tool calls, ${calls.filter((turn) => turn.failed).length} failed`,
@@ -57,8 +61,11 @@ const agentFacts = (step: StepView): ReadonlyArray<string> => {
 
 const agentSection = (model: Model, detail: RunDetail, h: HtmlBuilder<Message>): ReadonlyArray<Html> => {
   const step = detail.steps.find((candidate) => candidate.name === model.selected)
+
   if (step === undefined) return []
+
   if (!String.startsWith("agent")(step.name)) return []
+
   return [
     Section(h, {
       title: `${step.name}: conversation`,
@@ -75,7 +82,9 @@ const agentSection = (model: Model, detail: RunDetail, h: HtmlBuilder<Message>):
 
 const relatedSection = (detail: RunDetail, h: HtmlBuilder<Message>): ReadonlyArray<Html> => {
   const links = relations(detail)
+
   if (links.length === 0) return []
+
   return [
     Section(h, {
       title: "Related",
@@ -93,7 +102,9 @@ const spend = (detail: RunDetail): string => (detail.run.cost === null ? "none" 
 
 export const RunPage = (model: Model, h: HtmlBuilder<Message>): Html => {
   const detail = model.detail
+
   if (!model.loaded) return EmptyState(h, { text: "Connecting…" })
+
   if (detail === null) return EmptyState(h, { text: "No such run." })
 
   const run = toExecution(detail)

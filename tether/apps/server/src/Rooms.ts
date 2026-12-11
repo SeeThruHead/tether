@@ -5,18 +5,22 @@ export const RoomChannel = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[a-z0-9-]+$/)),
   Schema.brand("RoomChannel")
 )
+
 export type RoomChannel = typeof RoomChannel.Type
 
 export const RoomAgent = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[A-Za-z0-9._-]+$/)),
   Schema.brand("RoomAgent")
 )
+
 export type RoomAgent = typeof RoomAgent.Type
 
 export const RoomMessageKey = Schema.String.pipe(Schema.brand("RoomMessageKey"))
+
 export type RoomMessageKey = typeof RoomMessageKey.Type
 
 export const RoomsToken = Schema.String.pipe(Schema.brand("RoomsToken"))
+
 export type RoomsToken = typeof RoomsToken.Type
 
 export class RoomsError extends Schema.TaggedError<RoomsError, { readonly brand: unique symbol }>()("RoomsError", {
@@ -69,6 +73,7 @@ export class Rooms extends Context.Service<Rooms, { post(message: RoomMessage): 
 
         const post = Effect.fn("Rooms.post")(function* (message: RoomMessage) {
           yield* Effect.annotateCurrentSpan({ "rooms.channel": message.channel, "rooms.key": message.key })
+
           const answer = yield* HttpClientRequest.post(`${config.url}/apps/rooms/post`).pipe(
             HttpClientRequest.bearerToken(Redacted.value(config.token)),
             HttpClientRequest.setHeader("x-sth-mcp-call-id", message.key),
@@ -83,6 +88,7 @@ export class Rooms extends Context.Service<Rooms, { post(message: RoomMessage): 
             Effect.timeout(timeout),
             Effect.mapError(unreachable)
           )
+
           if (answer.status >= 300) return yield* refused(answer.status, answer.body)
         })
 

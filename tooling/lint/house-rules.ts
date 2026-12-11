@@ -69,6 +69,7 @@ const kindOf = (kind: string | undefined): "apps" | "packages" => (kind === "app
 
 const workspaceOf = (path: string): Member | undefined => {
   const found = workspaceMember.exec(path)
+
   if (found === null) return undefined
   const root = found[1] ?? ""
   const kind = kindOf(found[2])
@@ -79,6 +80,7 @@ const workspaceOf = (path: string): Member | undefined => {
 
 const suiteOf = (path: string): Member | undefined => {
   const found = suiteMember.exec(path)
+
   if (found === null) return undefined
   const root = found[1] ?? ""
 
@@ -87,6 +89,7 @@ const suiteOf = (path: string): Member | undefined => {
 
 const deeper = (a: Member | undefined, b: Member | undefined): Member | undefined => {
   if (a === undefined) return b
+
   if (b === undefined) return a
 
   return b.root.length > a.root.length ? b : a
@@ -102,6 +105,7 @@ const srcPath = (file: string): string | undefined => {
   const normalized = posix(Path.resolve(file))
   const member = memberOf(file)
   const inPackageSource = member?.kind === "packages" && normalized.startsWith(`${member.dir}src/`)
+
   if (inPackageSource) return `${member.name}/${normalized.slice(`${member.dir}src/`.length)}`
   const index = normalized.lastIndexOf("/src/")
 
@@ -112,8 +116,10 @@ const workspacePackage = /^@tether\/([^/]+)(?:\/(.+))?$/
 
 const nameIn = (dir: string): string => {
   const manifest = `${dir}/package.json`
+
   if (!existsSync(manifest)) return Path.basename(dir)
   const name: unknown = JSON.parse(readFileSync(manifest, "utf8")).name
+
   if (!Predicate.isString(name)) return Path.basename(dir)
 
   return name.replace(/^@tether\//, "")
@@ -148,7 +154,9 @@ const provisionerInternals = ["sandbox", "box"]
 
 const internalsViolation = (file: string, from: string, name: string): string | undefined => {
   if (from !== "tether") return undefined
+
   if (!provisionerInternals.includes(name)) return undefined
+
   if (isEntryPoint(file)) return undefined
 
   return `tether reaches the provisioner only through @tether/provisioner-client; @tether/${name} is the provisioner's own (wire it only in tools/)`
@@ -156,14 +164,19 @@ const internalsViolation = (file: string, from: string, name: string): string | 
 
 const projectViolation = (file: string, specifier: string): string | undefined => {
   const found = workspacePackage.exec(specifier)
+
   if (found === null) return undefined
   const member = memberOf(file)
+
   if (member === undefined) return undefined
   const from = Path.basename(member.root)
   const reachable = reachableProjects[from]
+
   if (reachable === undefined) return undefined
   const target = projectOfPackage(member.root, found[1] ?? "")
+
   if (target === undefined) return undefined
+
   if (reachable.includes(target)) return internalsViolation(file, from, found[1] ?? "")
 
   return `${from} must not depend on ${target}: the provisioner and the workflow UI each stand alone, and only tether installs from them`
@@ -171,6 +184,7 @@ const projectViolation = (file: string, specifier: string): string | undefined =
 
 const packageTarget = (specifier: string): string | undefined => {
   const found = workspacePackage.exec(specifier)
+
   if (found === null) return undefined
 
   return `${found[1]}/${found[2] ?? "index.ts"}`
@@ -194,7 +208,9 @@ const isSqlImport = (specifier: string): boolean => specifier === "effect/sql" |
 
 const mayImportSql = (file: string, path: string | undefined): boolean => {
   if (file.endsWith("Repo.ts")) return true
+
   if (posix(file).endsWith("/migrations.ts")) return true
+
   if (isTestFile(file)) return true
 
   if (path?.startsWith("platform/") === true) return true
@@ -210,6 +226,7 @@ const importsService = (specifier: string, names: ReadonlyArray<string>): boolea
 const leavesMember = (file: string, specifier: string): boolean => {
   if (!specifier.startsWith(".")) return false
   const member = memberOf(file)
+
   if (member === undefined) return false
 
   return !posix(Path.resolve(Path.dirname(file), specifier)).startsWith(member.dir)
@@ -217,6 +234,7 @@ const leavesMember = (file: string, specifier: string): boolean => {
 
 const composesApp = (member: Member, entry: string | undefined): boolean => {
   if (member.kind === "packages") return false
+
   if (entry === "Api.ts") return true
 
   return member.kind === "suite" && entry === "Application.ts"
@@ -224,10 +242,13 @@ const composesApp = (member: Member, entry: string | undefined): boolean => {
 
 const importsApp = (file: string, specifier: string): string | undefined => {
   const found = workspacePackage.exec(specifier)
+
   if (found === null) return undefined
   const member = memberOf(file)
+
   if (member === undefined) return undefined
   const name = found[1] ?? ""
+
   if (workspacePackages(member.root).has(name)) return undefined
 
   return composesApp(member, found[2]) ? undefined : name
@@ -237,8 +258,10 @@ const memberViolation = (file: string, specifier: string): string | undefined =>
   if (leavesMember(file, specifier))
     return "a relative import must stay inside its own app or package; depend on a declared @tether package"
   const crossing = projectViolation(file, specifier)
+
   if (crossing !== undefined) return crossing
   const app = importsApp(file, specifier)
+
   if (app === undefined) return undefined
 
   return `${specifier} is private to the ${app} app; other apps and suite/ use its public Api.ts, and only suite/ composes Application.ts`
@@ -251,12 +274,16 @@ const domainViolation = (file: string, specifier: string, names: ReadonlyArray<s
 
   if (fromDomain !== undefined && targetDomain !== undefined && fromDomain !== targetDomain)
     return `domains/${fromDomain} must not import domains/${targetDomain}; put cross-domain steps in a handler`
+
   if (from?.startsWith("client/") === true && specifier.startsWith("@tether/platform"))
     return "browser code must not import the platform; it runs apps on the server"
+
   if (isSqlImport(specifier) && !mayImportSql(file, from))
     return "only *Repo.ts, migrations.ts, the framework and the platform may import effect/sql"
+
   if (isPureDomainModule(from ?? "") && importsService(specifier, names))
     return "a concept module holds types and pure functions; services and layers belong in the domain's service"
+
   if (posix(file).endsWith("/handlers.ts") && /^effect\/(rpc|ai|http)/.test(specifier))
     return "handlers orchestrate domain services; transports belong in the framework and app/"
 
@@ -265,6 +292,7 @@ const domainViolation = (file: string, specifier: string, names: ReadonlyArray<s
 
 const importedNames = (node: Node): ReadonlyArray<string> => {
   const specifiers = field(node, "specifiers")
+
   if (!Array.isArray(specifiers)) return []
 
   return specifiers.flatMap((specifier: unknown) => {
@@ -276,10 +304,12 @@ const importedNames = (node: Node): ReadonlyArray<string> => {
 
 const checkSource = (context: Context) => (node: Node) => {
   const specifier = stringValue(field(node, "source"))
+
   if (specifier === undefined) return
 
   const message =
     memberViolation(context.filename, specifier) ?? domainViolation(context.filename, specifier, importedNames(node))
+
   if (message === undefined) return
 
   context.report({ node, message })
@@ -308,9 +338,13 @@ const hasFreshReceiver = (callee: unknown): boolean => {
 
 const nestedInIf = (node: Node): boolean => {
   const parent: unknown = node.parent
+
   if (!isNode(parent)) return false
+
   if (isFunction(parent)) return false
+
   if (parent.type === "IfStatement" && field(parent, "alternate") === node) return nestedInIf(parent)
+
   if (parent.type === "IfStatement") return true
 
   return nestedInIf(parent)
@@ -326,9 +360,11 @@ const isEffectGenCall = (node: unknown): boolean => {
 
 const returnsOnlyEffectGen = (body: unknown): boolean => {
   if (isEffectGenCall(body)) return true
+
   if (!isNode(body) || body.type !== "BlockStatement") return false
 
   const statements = field(body, "body")
+
   if (!Array.isArray(statements) || statements.length !== 1) return false
 
   return isEffectGenCall(field(statements[0], "argument"))
@@ -336,6 +372,7 @@ const returnsOnlyEffectGen = (body: unknown): boolean => {
 
 const isThunkArgument = (node: Node): boolean => {
   const params = field(node, "params")
+
   if (!Array.isArray(params) || params.length > 0) return false
 
   return node.parent?.type === "CallExpression"
@@ -352,7 +389,9 @@ const numericProperties = new Set(["zIndex", "opacity"])
 const children = (node: Node): ReadonlyArray<Node> =>
   Object.entries(node).flatMap(([key, value]) => {
     if (key === "parent") return []
+
     if (Array.isArray(value)) return value.filter(isNode)
+
     return isNode(value) ? [value] : []
   })
 
@@ -360,23 +399,30 @@ const descendants = (node: Node): ReadonlyArray<Node> => [node, ...children(node
 
 const isStylexCreate = (node: Node): boolean => {
   const parts = memberParts(field(node, "callee"))
+
   return parts.object === "stylex" && parts.property === "create"
 }
 
 const isRawNumber = (node: Node): boolean => {
   const value = field(node, "value")
+
   if (typeof value !== "number") return false
+
   if (value === 0 || value === 1) return false
   const property = field(node.parent, "key")
+
   return numericProperties.has(nameOf(property) ?? "")
 }
 
 const rawIn = (node: Node): boolean => {
   if (node.type === "TemplateElement") {
     const raw = field(field(node, "value"), "raw")
+
     return Predicate.isString(raw) && rawValue.test(raw)
   }
+
   if (node.type === "Literal") return rawValue.test(stringValue(node) ?? "") || isRawNumber(node)
+
   return false
 }
 
@@ -388,7 +434,9 @@ const endpointModule = /\/packages\/client\/src\/Endpoint\.ts$/
 
 const buildsTransport = (parts: ReturnType<typeof memberParts>): boolean => {
   if (parts.object === undefined) return false
+
   if (parts.object.startsWith("HttpApi")) return true
+
   return transportMakers.has(parts.object) && parts.property === "make"
 }
 
@@ -408,6 +456,7 @@ const rules: Readonly<Record<string, Rule>> = {
   "no-let": rule((context) => ({
     VariableDeclaration: (node) => {
       const kind = field(node, "kind")
+
       if (kind !== "let" && kind !== "var") return
 
       context.report({ node, message: "const only; no let or var" })
@@ -425,8 +474,11 @@ const rules: Readonly<Record<string, Rule>> = {
           node,
           message: "Object.assign onto an existing value mutates it; spread into a new object"
         })
+
       if (parts.property === undefined || !mutatingMethods.has(parts.property)) return
+
       if (isModuleName(parts.object)) return
+
       if (hasFreshReceiver(field(node, "callee"))) return
 
       context.report({
@@ -458,7 +510,9 @@ const rules: Readonly<Record<string, Rule>> = {
   "no-multiline-logical": rule((context) => ({
     LogicalExpression: (node) => {
       if (node.parent?.type === "LogicalExpression") return
+
       if (field(node, "operator") === "??") return
+
       if (node.loc.start.line === node.loc.end.line) return
 
       context.report({
@@ -480,8 +534,11 @@ const rules: Readonly<Record<string, Rule>> = {
   "run-at-entry-only": rule((context) => ({
     MemberExpression: (node) => {
       const parts = memberParts(node)
+
       if (parts.object === undefined || !runtimes.has(parts.object)) return
+
       if (parts.property === undefined || !parts.property.startsWith("run")) return
+
       if (isEntryPoint(context.filename)) return
 
       context.report({ node, message: "Effect.run* and runMain belong only in src/app/server.ts and tools/ scripts" })
@@ -491,6 +548,7 @@ const rules: Readonly<Record<string, Rule>> = {
   "no-gen-wrapper": rule((context) => {
     const check = (node: Node) => {
       if (isThunkArgument(node)) return
+
       if (!returnsOnlyEffectGen(field(node, "body"))) return
 
       context.report({

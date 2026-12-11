@@ -18,9 +18,11 @@ const RequestOf = Schema.fromJsonString(Schema.Struct({ requestId: Schema.String
 
 const earlierReviews = Effect.fnUntraced(function* (repo: Repo, tonight: string) {
   const unfinished = yield* (yield* RunsRepo).unfinished("Review")
+
   const requests = yield* Effect.forEach(unfinished, (run) =>
     Effect.map(Schema.decodeEffect(RequestOf)(run.input), (input) => ({ id: run.id, requestId: input.requestId }))
   )
+
   return Array.filter(requests, (run) => isReviewOf(repo, run.requestId) && run.requestId !== tonight)
 })
 
@@ -47,6 +49,7 @@ const supersede = Effect.fnUntraced(function* (repo: Repo, runId: string) {
 const today = Effect.fnUntraced(function* (timeZone: string) {
   const now = yield* Clock.currentTimeMillis
   const zoned = DateTime.makeZonedUnsafe(now, { timeZone })
+
   return DateTime.formatIsoDate(zoned)
 })
 

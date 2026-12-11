@@ -60,6 +60,7 @@ describe("a run as an Effect workflow execution", () => {
         ]
       })
     )
+
     const outcomes = run.groups.at(0)?.attempts.map((each) => each.outcome._tag)
     expect(outcomes).toEqual(["failure", "interrupted", "accepted", "pending", "success"])
     expect(run.groups.at(0)?.attempts.at(0)?.outcome).toMatchObject({
@@ -81,6 +82,7 @@ describe("a run as an Effect workflow execution", () => {
         ]
       })
     )
+
     expect(run.groups.at(0)?.input).toEqual({ ref: "main" })
     expect(run.groups.at(0)?.attempts.at(0)?.outcome).toMatchObject({ error: { retryable: false } })
   })
@@ -92,6 +94,7 @@ describe("a run as an Effect workflow execution", () => {
         steps: [step("a", "done"), step("b", "failed"), step("c", "accepted"), step("agent 1", "running")]
       })
     )
+
     expect(run.groups.map((group) => [group.kind, group.attempts.at(0)?.outcome._tag, group.end])).toEqual([
       ["activity", "success", 1100],
       ["activity", "failure", 1100],
@@ -132,6 +135,7 @@ describe("a run as an Effect workflow execution", () => {
         ]
       })
     )
+
     expect(events.map((event) => event.n)).toEqual(events.map((_, index) => index + 1))
     expect(events.slice(0, 8).map((event) => event.kind)).toEqual([
       "server restarted",

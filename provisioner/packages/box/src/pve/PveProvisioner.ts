@@ -23,8 +23,10 @@ export const PveLimits = Layer.effect(
         const path = `/nodes/${pve.config.node}/qemu/${vm.vmid}`
         const memory = limit.memoryGiB * 1024
         const current = yield* pve.call("GET", `${path}/config`, Size)
+
         if (current.cores === limit.cpus && Number(current.memory) === memory) return
         yield* pve.call("PUT", `${path}/config`, Upid, { cores: limit.cpus, memory })
+
         if (vm.status !== "running") return
         const rebooting = yield* pve.call("POST", `${path}/status/reboot`, Upid)
         yield* pve.task(rebooting)
@@ -52,7 +54,9 @@ export const PveSecretFiles = Layer.effect(
               `sh -c ${quote(writeSecret)} sh ${quote(file.path)}`,
               Option.some(Redacted.value(file.value))
             )
+
             if (result.exitCode === 0) return
+
             return yield* new SandboxError({
               action: `put a secret at ${file.path} in ${name}`,
               detail: String.trim(result.stderr)

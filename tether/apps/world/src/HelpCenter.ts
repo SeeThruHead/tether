@@ -41,6 +41,7 @@ const words = (text: string) => String.split(/[^a-z0-9%$]+/)(String.toLowerCase(
 
 const score = (article: Article, query: string) => {
   const haystack = String.toLowerCase(`${article.title} ${article.body}`)
+
   return words(query).filter((word) => String.includes(word)(haystack)).length
 }
 
@@ -53,15 +54,18 @@ export const HelpCenter = Layer.mergeAll(
     "/helpcenter/search",
     Effect.gen(function* () {
       const query = (yield* HttpServerRequest.schemaSearchParams(Query)).q ?? ""
+
       const ranked = Array.filter(
         Array.map(articles, (article) => ({ article, score: score(article, query) })),
         (hit) => hit.score > 0
       ).toSorted((a, b) => b.score - a.score)
+
       yield* (yield* World).log({
         service: "world",
         direction: "world",
         summary: `help center searched for "${query}"`
       })
+
       return HttpServerResponse.jsonUnsafe(
         Array.map(ranked.slice(0, 5), ({ article }) => ({
           id: article.id,
@@ -76,6 +80,7 @@ export const HelpCenter = Layer.mergeAll(
     "/helpcenter/articles/:id",
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(Path)
+
       return Option.match(
         Array.findFirst(articles, (article) => article.id === path.id),
         {

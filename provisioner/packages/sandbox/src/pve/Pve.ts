@@ -25,14 +25,17 @@ export const Vm = Schema.Struct({
   status: Schema.String,
   template: Schema.optional(Schema.Int)
 })
+
 export type Vm = typeof Vm.Type
 
 const Task = Schema.Struct({ status: Schema.String, exitstatus: Schema.optional(Schema.String) })
 
 const Address = Schema.Struct({ "ip-address-type": Schema.String, "ip-address": Schema.String })
+
 type Address = typeof Address.Type
 
 const Interface = Schema.Struct({ name: Schema.String, "ip-addresses": Schema.optional(Schema.Array(Address)) })
+
 type Interface = typeof Interface.Type
 
 const Interfaces = Schema.Struct({ result: Schema.Array(Interface) })
@@ -90,6 +93,7 @@ export class Pve extends Context.Service<
           ),
           HttpClient.filterStatusOk
         )
+
         const init: BunFetchRequestInit = { tls: { ca: config.ca } }
         const ssh = yield* cli(config.ssh.binary)
         const scp = yield* cli(config.ssh.scp)

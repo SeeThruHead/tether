@@ -15,12 +15,17 @@ const fakeApi = Effect.gen(function* () {
   const answer = Effect.fnUntraced(function* (method: string, url: URL, body: string) {
     const path = String.replace("/api2/json", "")(decodeURIComponent(url.pathname))
     const poll = yield* Ref.getAndUpdate(polls, (count) => count + 1)
+
     if (path === "/nodes/pve1/qemu") return json(200, { data: [{ vmid: 101, name: "tether-run", status: "running" }] })
+
     if (String.endsWith("/UPID:slow/status")(path))
       return json(200, { data: poll % 2 === 0 ? { status: "running" } : { status: "stopped", exitstatus: "OK" } })
+
     if (String.includes("/UPID:bad/status")(path))
       return json(200, { data: { status: "stopped", exitstatus: "disk full" } })
+
     if (String.includes("/UPID:lost/status")(path)) return json(200, { data: { status: "stopped" } })
+
     if (String.endsWith("/agent/network-get-interfaces")(path))
       return json(200, {
         data: {
@@ -40,7 +45,9 @@ const fakeApi = Effect.gen(function* () {
                 ]
         }
       })
+
     if (path === "/broken") return json(500, { data: null })
+
     return json(200, { data: `${method} ${body}` })
   })
 
@@ -52,6 +59,7 @@ const fakeApi = Effect.gen(function* () {
         `${request.method} ${url.pathname} ${request.headers["authorization"]}`
       ])
       const response = yield* answer(request.method, url, body)
+
       return HttpClientResponse.fromWeb(request, response)
     })
   )
@@ -64,9 +72,11 @@ const withPve = Effect.fnUntraced(function* <A, E>(
   body: (pve: Pve["Service"]) => Effect.Effect<A, E>
 ) {
   const api = yield* fakeApi
+
   const result = yield* Effect.flatMap(Effect.service(Pve), body).pipe(
     Effect.provide(Pve.layer(config).pipe(Layer.provide(Layer.mergeAll(api.layer, BunServices.layer))))
   )
+
   return { result, seen: yield* Ref.get(api.seen) }
 })
 
@@ -148,6 +158,7 @@ describe("Pve", () => {
       const ready = yield* withPve(shell("true"), (pve) =>
         Effect.map(pve.ready("10.0.0.5", "root"), () => pve.sshArgs("10.0.0.5", "root"))
       )
+
       const silent = yield* withPve(shell("false"), (pve) => Effect.flip(pve.ready("10.0.0.5", "root")))
 
       expect(ready.result[0]).toBe("true")

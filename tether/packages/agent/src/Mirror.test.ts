@@ -26,10 +26,12 @@ const withMirror = Effect.fnUntraced(function* <A, E>(
   const fake = fakeS3(options)
   const fs = yield* FileSystem.FileSystem
   const root = yield* fs.makeTempDirectoryScoped()
+
   const mirror = yield* Effect.provide(
     Mirror,
     Mirror.s3With(config).pipe(Layer.provide(Layer.succeed(S3Sdk, S3Sdk.of({ client: fake.client }))))
   )
+
   return yield* body(mirror, fs, root, fake)
 }, Effect.scoped)
 
@@ -98,17 +100,21 @@ describe("Mirror", () => {
         }),
         { broken: ["ListObjectsV2Command"] }
       )
+
       const deleting = yield* withMirror(
         Effect.fnUntraced(function* (mirror, fs, root, fake) {
           MutableRef.set(fake.objects, { "agent/x/old.jsonl": text.encode("") })
           yield* fs.makeDirectory(`${root}/x`)
+
           return yield* Effect.flip(mirror.save(`${root}/x`, "x"))
         }),
         { broken: ["DeleteObjectCommand"] }
       )
+
       const local = yield* withMirror(
         Effect.fnUntraced(function* (mirror, fs, root) {
           yield* fs.writeFile(`${root}/file`, text.encode(""))
+
           return yield* Effect.flip(mirror.save(`${root}/file`, "x"))
         })
       )
@@ -125,6 +131,7 @@ describe("Mirror", () => {
       yield* none.restore("/nowhere", "x")
       yield* none.save("/nowhere", "x")
       const aws = yield* Effect.provide(S3Sdk, S3Sdk.layer(config))
+
       const local = yield* Effect.provide(
         S3Sdk,
         S3Sdk.layer({
@@ -133,6 +140,7 @@ describe("Mirror", () => {
           credentials: Option.some({ accessKeyId: "test", secretAccessKey: Redacted.make("test") })
         })
       )
+
       const built = yield* Effect.provide(Mirror, Mirror.s3(config).pipe(Layer.provide(BunServices.layer)))
 
       const region = yield* Effect.promise(() => aws.client.config.region())

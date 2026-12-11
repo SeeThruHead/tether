@@ -14,6 +14,7 @@ const withServices = Effect.fnUntraced(function* <A, E>(
 ) {
   const fake = yield* fakeEc2
   yield* fake.ec2.launch({ image: "ami-1", type: "t3.small", group: "sg-box", tags: { Name: box } })
+
   return yield* Effect.all([Effect.service(Limits), Effect.service(SecretFiles)]).pipe(
     Effect.flatMap(([limits, files]) => body(limits, files, fake)),
     Effect.provide(Layer.mergeAll(AwsLimits, AwsSecretFiles).pipe(Layer.provide(fake.layer)))

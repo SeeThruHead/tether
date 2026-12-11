@@ -151,14 +151,18 @@ const part = (parts: ReadonlyArray<string>, index: number, fallback: string) =>
 
 const placeIn = (text: string): Option.Option<Place> => {
   const [platform, channel] = String.split(":")(String.trim(text))
+
   if (platform !== "discord" && platform !== "slack") return Option.none()
+
   if (channel === undefined || channel === "") return Option.none()
+
   return Option.some({ platform, channel, thread: "" })
 }
 
 const sourceIn = (text: string) => {
   const at = String.split("@")(String.trim(text))
   const path = String.split("/")(part(at, 0, ""))
+
   return { owner: part(path, 0, ""), repo: part(path, 1, ""), ref: part(at, 1, "main") }
 }
 
@@ -188,9 +192,11 @@ const logDecisions = Layer.effectDiscard(
 const pveProvisioner = Effect.fnUntraced(function* (config: Config.Success<typeof settings>) {
   const fs = yield* FileSystem.FileSystem
   const directory = `${config.home}/.config/tether`
+
   const token = yield* Effect.fromOption(config.pveToken).pipe(
     Effect.mapError(() => new SandboxError({ action: "start Proxmox boxes", detail: "TETHER_PVE_TOKEN is not set" }))
   )
+
   const publicKey = yield* fs.readFileString(`${directory}/box-key.pub`)
 
   return makePveProvisioner({
@@ -251,8 +257,11 @@ const inProcess = <E, R>(runtime: Layer.Layer<Runtime | Limits | SecretFiles, E,
 
 const provisionerFor = (config: Config.Success<typeof settings>) => {
   if (Option.isSome(config.provisionerUrl)) return Effect.succeed(BoxesClient.layer(config.provisionerUrl.value))
+
   if (config.provisioner === "pve") return Effect.map(pveProvisioner(config), inProcess)
+
   if (config.provisioner === "aws") return Effect.map(awsProvisioner(config), inProcess)
+
   return Effect.succeed(inProcess(docker(config)))
 }
 
@@ -322,9 +331,11 @@ const main = Layer.unwrap(
     }).pipe(Layer.provide(seeded))
 
     const mirror = mirrorFor(config)
+
     const claude = ClaudeCode.layer({ directory: `${config.home}/.local/state/tether/claude` }).pipe(
       Layer.provide(mirror)
     )
+
     const agent = Agent.layer({
       directory: `${config.home}/.local/state/tether/agent`,
       credentials: `${config.home}/.config/tether/credentials.json`,
@@ -334,6 +345,7 @@ const main = Layer.unwrap(
     const forges = Layer.unwrap(
       Effect.gen(function* () {
         const context = yield* Effect.context<Integrations | GitHubApps>()
+
         const tokenFor = (kind: IntegrationKind, fallback: Redacted.Redacted) =>
           Effect.provide(
             Effect.map(
@@ -342,6 +354,7 @@ const main = Layer.unwrap(
             ),
             context
           )
+
         return Forges.layer({
           gitea: {
             api: `https://${giteaHost}/api/v1`,
@@ -358,6 +371,7 @@ const main = Layer.unwrap(
     ).pipe(Layer.provide(seeded), Layer.provide(http))
 
     const realSlack = Option.isSome(config.slackApp)
+
     const chat = Chat.layer({
       slack: {
         api: realSlack ? "https://slack.com/api" : `${config.world}/slack/api`,
@@ -437,10 +451,12 @@ const main = Layer.unwrap(
     )
 
     const reviewed = reposIn(config.reviewRepos)
+
     const watched = Array.dedupeWith(
       [...reposIn(config.watch), ...reviewed],
       (a, b) => a.owner === b.owner && a.repo === b.repo
     )
+
     const watch = GiteaWatch({
       repos: watched,
       model: config.model,
@@ -466,6 +482,7 @@ const main = Layer.unwrap(
     const issues = Layer.unwrap(
       Effect.gen(function* () {
         const context = yield* Effect.context<Integrations | GitHubApps>()
+
         return IssueWatch({
           repos: Effect.provide(appRepos("issues"), context),
           model: config.chatModel,
@@ -479,12 +496,15 @@ const main = Layer.unwrap(
     ).pipe(Layer.provide(seeded), Layer.provide(Layer.mergeAll(forges, runs)))
 
     const roomsConfig = Option.all({ url: config.roomsUrl, token: config.roomsToken })
+
     const rooms = Option.match(roomsConfig, {
       onNone: () => Rooms.none,
       onSome: (access) => Rooms.layer(access).pipe(Layer.provide(http))
     })
+
     const roomsChannel = Option.as(roomsConfig, config.roomsChannel)
     const place = Option.flatMap(config.summaryChannel, placeIn)
+
     const summary =
       Option.isNone(place) && Option.isNone(roomsChannel)
         ? Layer.empty
@@ -495,6 +515,7 @@ const main = Layer.unwrap(
             timeZone,
             console: config.publicUrl
           }).pipe(Layer.provide(Layer.mergeAll(chat, runs, rooms)))
+
     const announcer = Option.match(roomsChannel, {
       onNone: () => Layer.empty,
       onSome: (channel) =>

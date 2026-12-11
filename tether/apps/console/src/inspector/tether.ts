@@ -8,8 +8,10 @@ const isAgent = String.startsWith("agent")
 const turnGroups = (step: StepView, turns: ReadonlyArray<Turn>): ReadonlyArray<Group> =>
   turns.flatMap((turn, index): ReadonlyArray<Group> => {
     if (turn.at <= 0) return []
+
     if (turn.role === "tool call") {
       const result = turns.slice(index + 1).find((later) => later.role === "tool result" && later.tool === turn.tool)
+
       return [
         {
           id: `${step.name} tool ${index}`,
@@ -25,11 +27,14 @@ const turnGroups = (step: StepView, turns: ReadonlyArray<Turn>): ReadonlyArray<G
         }
       ]
     }
+
     if (turn.role !== "model turn") return []
     const said = turns.slice(index + 1).find((later) => later.role === "assistant" && later.at === turn.at)
+
     const calls = turns
       .slice(index + 1)
       .filter((later) => later.role === "tool call" && later.at === turn.at + turn.ms).length
+
     return [
       {
         id: `${step.name} model ${index}`,
@@ -75,6 +80,7 @@ const waitGroups = (events: ReadonlyArray<EventView>): ReadonlyArray<Group> =>
   events.flatMap((event, index): ReadonlyArray<Group> => {
     if (event.kind !== "waiting") return []
     const closer = events.slice(index + 1).find((later) => closers.has(later.kind))
+
     return [
       {
         id: `wait ${index}`,
@@ -93,7 +99,9 @@ const waitGroups = (events: ReadonlyArray<EventView>): ReadonlyArray<Group> =>
 
 const pointKind = (kind: string): Point["kind"] => {
   if (kind === "message") return "signal"
+
   if (kind === "woke") return "timer"
+
   return "note"
 }
 
@@ -112,6 +120,7 @@ const outages = (events: ReadonlyArray<EventView>): ReadonlyArray<Outage> =>
   events.flatMap((event, index): ReadonlyArray<Outage> => {
     if (event.kind !== "crash drill") return []
     const resumed = events.slice(index + 1).find((later) => later.kind === "resumed")
+
     return [{ id: `outage ${index}`, from: event.at, to: resumed?.at ?? null, label: "server killed" }]
   })
 

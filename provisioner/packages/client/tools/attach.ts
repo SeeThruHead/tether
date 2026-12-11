@@ -11,6 +11,7 @@ const main = Effect.gen(function* () {
   const args = yield* stdio.args
   const [to, name, ...command] = yield* Schema.decodeUnknownEffect(Args)(args)
   const code = yield* Bridge.relay(to, { name, command })
+
   return yield* Effect.sync(() => process.exit(code))
 })
 

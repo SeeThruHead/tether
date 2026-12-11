@@ -8,9 +8,11 @@ export const BoxStatus = Schema.TaggedUnion({
   Stopped: {},
   Failed: { reason: Schema.String }
 })
+
 export type BoxStatus = typeof BoxStatus.Type
 
 export const Labels = Schema.Record(Schema.String, Schema.String)
+
 export type Labels = typeof Labels.Type
 
 export const Box = Schema.Struct({
@@ -19,9 +21,11 @@ export const Box = Schema.Struct({
   status: BoxStatus,
   labels: Labels
 })
+
 export type Box = typeof Box.Type
 
 export const BoxSize = Schema.Literals(["small", "default", "large", "xlarge"])
+
 export type BoxSize = typeof BoxSize.Type
 
 export type BoxSpec = {
@@ -43,9 +47,11 @@ export const ExecResult = Schema.Struct({
   stderr: Schema.String,
   timedOut: Schema.Boolean
 })
+
 export type ExecResult = typeof ExecResult.Type
 
 export const SshTarget = Schema.Struct({ host: Host, port: Schema.Int, user: SshUser, hostKey: Schema.String })
+
 export type SshTarget = typeof SshTarget.Type
 
 export class BoxNotFound extends Schema.TaggedError<BoxNotFound, { readonly brand: unique symbol }>()("BoxNotFound", {

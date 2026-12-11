@@ -16,27 +16,32 @@ import {
 const RepoPath = Schema.Struct({ owner: Schema.String, repo: Schema.String })
 const PullsQuery = Schema.Struct({ state: Schema.optionalKey(Schema.String) })
 const PullPath = Schema.Struct({ owner: Schema.String, repo: Schema.String, number: Schema.FiniteFromString })
+
 const ReviewPath = Schema.Struct({
   owner: Schema.String,
   repo: Schema.String,
   number: Schema.FiniteFromString,
   review: Schema.FiniteFromString
 })
+
 const ReviewInput = Schema.Struct({
   author: Schema.optionalKey(Schema.String),
   body: Schema.optionalKey(Schema.String),
   event: Schema.optionalKey(Schema.String),
   comments: Schema.optionalKey(Schema.Array(ReviewComment))
 })
+
 const KeyPath = Schema.Struct({ key: Schema.String })
 const BranchPath = Schema.Struct({ owner: Schema.String, repo: Schema.String, branch: Schema.String })
 const ShaPath = Schema.Struct({ owner: Schema.String, repo: Schema.String, sha: Schema.String })
+
 const StatusInput = Schema.Struct({
   state: Schema.String,
   context: Schema.String,
   description: Schema.String,
   target_url: Schema.String
 })
+
 const IssueInput = Schema.Struct({ title: Schema.String, body: Schema.String })
 const ChannelPath = Schema.Struct({ channel: Schema.String })
 const IdPath = Schema.Struct({ id: Schema.String })
@@ -116,6 +121,7 @@ const commits = Layer.mergeAll(
     "/github/repos/:owner/:repo/issues/:number",
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(PullPath)
+
       const change = yield* HttpServerRequest.schemaBodyJson(
         Schema.Struct({
           title: Schema.optionalKey(Schema.String),
@@ -123,10 +129,12 @@ const commits = Layer.mergeAll(
           state: Schema.optionalKey(Schema.Literals(["open", "closed"]))
         })
       )
+
       yield* (yield* World).update((state) => [
         undefined,
         withRepoIssue(state, path.owner, path.repo, path.number, (issue) => ({ ...issue, ...change }))
       ])
+
       return HttpServerResponse.jsonUnsafe({ number: path.number })
     })
   ),
@@ -136,6 +144,7 @@ const commits = Layer.mergeAll(
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(RepoPath)
       const state = yield* (yield* World).state
+
       return Option.match(findRepo(state, path.owner, path.repo), {
         onNone: () => notFound(`${path.owner}/${path.repo}`),
         onSome: (repo) =>
@@ -160,10 +169,12 @@ const commits = Layer.mergeAll(
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(BranchPath)
       const state = yield* (yield* World).state
+
       return Option.match(findRepo(state, path.owner, path.repo), {
         onNone: () => notFound(`${path.owner}/${path.repo}`),
         onSome: (repo) => {
           const head = repo.head ?? String.repeat(40)("0")
+
           return HttpServerResponse.jsonUnsafe({ name: path.branch, commit: { id: head, sha: head } })
         }
       })
@@ -180,6 +191,7 @@ const commits = Layer.mergeAll(
         undefined,
         withRepo(state, path.owner, path.repo, (repo) => ({ ...repo, statuses: [...(repo.statuses ?? []), status] }))
       ])
+
       return HttpServerResponse.jsonUnsafe(status, { status: 201 })
     })
   ),
@@ -189,14 +201,17 @@ const commits = Layer.mergeAll(
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(RepoPath)
       const body = yield* HttpServerRequest.schemaBodyJson(IssueInput)
+
       const created = yield* (yield* World).update((state): readonly [RepoIssue, State] => {
         const [number, next] = nextId(state)
         const issue: RepoIssue = { number, ...body }
+
         return [
           issue,
           withRepo(next, path.owner, path.repo, (repo) => ({ ...repo, issues: [...(repo.issues ?? []), issue] }))
         ]
       })
+
       return HttpServerResponse.jsonUnsafe(
         {
           number: created.number,
@@ -217,8 +232,10 @@ const github = Layer.mergeAll(
       const path = yield* HttpRouter.schemaPathParams(RepoPath)
       const body = yield* HttpServerRequest.schemaBodyJson(CreatePull)
       const world = yield* World
+
       const created = yield* world.update((state): readonly [Option.Option<Pull>, State] => {
         const [number, next] = nextId(state)
+
         const pull: Pull = {
           number,
           title: body.title,
@@ -229,7 +246,9 @@ const github = Layer.mergeAll(
           comments: [],
           fromApi: true
         }
+
         const exists = Option.isSome(findRepo(next, path.owner, path.repo))
+
         return [
           exists ? Option.some(pull) : Option.none(),
           {
@@ -240,6 +259,7 @@ const github = Layer.mergeAll(
           }
         ]
       })
+
       return yield* Option.match(created, {
         onNone: () => Effect.succeed(notFound(`${path.owner}/${path.repo}`)),
         onSome: (pull) =>
@@ -267,6 +287,7 @@ const github = Layer.mergeAll(
       const path = yield* HttpRouter.schemaPathParams(PullPath)
       const state = yield* (yield* World).state
       const found = Option.flatMap(findRepo(state, path.owner, path.repo), (repo) => findPull(repo, path.number))
+
       return Option.match(found, {
         onNone: () => notFound(`pull ${path.number}`),
         onSome: (pull) =>
@@ -288,6 +309,7 @@ const github = Layer.mergeAll(
       const world = yield* World
       const state = yield* world.state
       const found = Option.flatMap(findRepo(state, path.owner, path.repo), (repo) => findPull(repo, path.number))
+
       return HttpServerResponse.jsonUnsafe(
         Array.map(Option.match(found, { onNone: () => [], onSome: (pull) => pull.reviews ?? [] }), (review) => ({
           id: review.id,
@@ -306,9 +328,11 @@ const github = Layer.mergeAll(
       const world = yield* World
       const state = yield* world.state
       const found = Option.flatMap(findRepo(state, path.owner, path.repo), (repo) => findPull(repo, path.number))
+
       const review = Option.flatMap(found, (pull) =>
         Array.findFirst(pull.reviews ?? [], (item) => item.id === path.review)
       )
+
       return HttpServerResponse.jsonUnsafe(
         Option.match(review, {
           onNone: () => [],
@@ -329,8 +353,10 @@ const github = Layer.mergeAll(
       const path = yield* HttpRouter.schemaPathParams(PullPath)
       const body = yield* HttpServerRequest.schemaBodyJson(ReviewInput)
       const world = yield* World
+
       const id = yield* world.update((state): readonly [number, State] => {
         const [next, updated] = nextId(state)
+
         const review: Review = {
           id: next,
           author: body.author ?? "alice",
@@ -338,6 +364,7 @@ const github = Layer.mergeAll(
           state: body.event ?? "COMMENT",
           comments: body.comments ?? []
         }
+
         return [
           next,
           withPull(updated, path.owner, path.repo, path.number, (pull) => ({
@@ -346,7 +373,9 @@ const github = Layer.mergeAll(
           }))
         ]
       })
+
       yield* world.log({ service: "github", direction: "world", summary: `review on #${path.number}` })
+
       return HttpServerResponse.jsonUnsafe({ id }, { status: 201 })
     })
   ),
@@ -355,15 +384,18 @@ const github = Layer.mergeAll(
     "/github/repos/:owner/:repo/pulls/:number",
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(PullPath)
+
       const body = yield* HttpServerRequest.schemaBodyJson(
         Schema.Struct({ state: Schema.Literals(["open", "closed"]) })
       )
+
       const world = yield* World
       yield* world.update((state) => [
         undefined,
         withPull(state, path.owner, path.repo, path.number, (pull) => ({ ...pull, closed: body.state === "closed" }))
       ])
       yield* world.log({ service: "github", direction: "world", summary: `#${path.number} is ${body.state}` })
+
       return HttpServerResponse.jsonUnsafe({ number: path.number, state: body.state })
     })
   ),
@@ -374,6 +406,7 @@ const github = Layer.mergeAll(
       const path = yield* HttpRouter.schemaPathParams(RepoPath)
       const wanted = (yield* HttpServerRequest.schemaSearchParams(PullsQuery)).state ?? "open"
       const state = yield* (yield* World).state
+
       return Option.match(findRepo(state, path.owner, path.repo), {
         onNone: () => notFound(`${path.owner}/${path.repo}`),
         onSome: (repo) =>
@@ -392,9 +425,11 @@ const github = Layer.mergeAll(
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(PullPath)
       const state = yield* (yield* World).state
+
       const found = Option.flatMap(findRepo(state, path.owner, path.repo), (repo) =>
         Option.map(findPull(repo, path.number), (pull) => pullJson(repo, pull))
       )
+
       return Option.match(found, {
         onNone: () => notFound(`pull ${path.number}`),
         onSome: HttpServerResponse.jsonUnsafe
@@ -408,6 +443,7 @@ const github = Layer.mergeAll(
       const path = yield* HttpRouter.schemaPathParams(PullPath)
       const state = yield* (yield* World).state
       const found = Option.flatMap(findRepo(state, path.owner, path.repo), (repo) => findPull(repo, path.number))
+
       return Option.match(found, {
         onNone: () => notFound(`pull ${path.number}`),
         onSome: (pull) => HttpServerResponse.jsonUnsafe(pull.files)
@@ -420,6 +456,7 @@ const github = Layer.mergeAll(
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(RepoPath)
       const state = yield* (yield* World).state
+
       return Option.match(findRepo(state, path.owner, path.repo), {
         onNone: () => notFound(`${path.owner}/${path.repo}`),
         onSome: (repo) =>
@@ -438,19 +475,24 @@ const github = Layer.mergeAll(
     "/github/repos/:owner/:repo/issues/:number/labels",
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(PullPath)
+
       const given = yield* HttpServerRequest.schemaBodyJson(
         Schema.Struct({ labels: Schema.Array(Schema.Union([Schema.String, Schema.Finite])) })
       )
+
       const world = yield* World
       const current = yield* world.state
       const found = findRepo(current, path.owner, path.repo)
+
       if (Option.isNone(found)) return notFound(`${path.owner}/${path.repo}`)
       const known = found.value.labels
+
       const body = {
         labels: Array.map(given.labels, (label) =>
           Predicate.isNumber(label) ? (known[label - 1]?.name ?? `${label}`) : label
         )
       }
+
       yield* world.update((state) => [
         undefined,
         withRepoIssue(
@@ -469,6 +511,7 @@ const github = Layer.mergeAll(
         direction: "from tether",
         summary: `labelled ${path.owner}/${path.repo}#${path.number}: ${Array.join(body.labels, ", ")}`
       })
+
       return HttpServerResponse.jsonUnsafe(Array.map(body.labels, (name) => ({ name })))
     })
   ),
@@ -497,6 +540,7 @@ const github = Layer.mergeAll(
         direction: "from tether",
         summary: `commented on ${path.owner}/${path.repo}#${path.number}`
       })
+
       return HttpServerResponse.jsonUnsafe({ id: 1, body: body.body }, { status: 201 })
     })
   )
@@ -517,8 +561,10 @@ const slack = Layer.mergeAll(
     Effect.gen(function* () {
       const body = yield* HttpServerRequest.schemaBodyJson(SlackPost)
       const world = yield* World
+
       const ts = yield* world.update((state, now) => {
         const [id, next] = nextId(state)
+
         const message = {
           id: `${id}.000`,
           channel: body.channel,
@@ -528,9 +574,12 @@ const slack = Layer.mergeAll(
           reactions: [],
           at: now
         }
+
         return [message.id, { ...next, slack: [...next.slack, message] }]
       })
+
       yield* world.log({ service: "slack", direction: "from tether", summary: `replied in #${body.channel}` })
+
       return HttpServerResponse.jsonUnsafe({ ok: true, ts, channel: body.channel })
     })
   ),
@@ -550,6 +599,7 @@ const slack = Layer.mergeAll(
         }
       ])
       yield* world.log({ service: "slack", direction: "from tether", summary: `reacted :${body.name}:` })
+
       return HttpServerResponse.jsonUnsafe({ ok: true })
     })
   )
@@ -568,8 +618,10 @@ const discord = Layer.mergeAll(
       const path = yield* HttpRouter.schemaPathParams(ChannelPath)
       const body = yield* HttpServerRequest.schemaBodyJson(DiscordPost)
       const world = yield* World
+
       const id = yield* world.update((state, now) => {
         const [next, counted] = nextId(state)
+
         const message = {
           id: `${next}`,
           channel: path.channel,
@@ -579,9 +631,12 @@ const discord = Layer.mergeAll(
           reactions: [],
           at: now
         }
+
         return [message.id, { ...counted, discord: [...counted.discord, message] }]
       })
+
       yield* world.log({ service: "discord", direction: "from tether", summary: `replied in channel ${path.channel}` })
+
       return HttpServerResponse.jsonUnsafe({ id, channel_id: path.channel, content: body.content })
     })
   ),
@@ -591,6 +646,7 @@ const discord = Layer.mergeAll(
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(ChannelPath)
       yield* (yield* World).log({ service: "discord", direction: "from tether", summary: `typing in ${path.channel}` })
+
       return HttpServerResponse.empty({ status: 204 })
     })
   )
@@ -633,6 +689,7 @@ const jira = Layer.mergeAll(
     Effect.gen(function* () {
       const path = yield* HttpRouter.schemaPathParams(KeyPath)
       const state = yield* (yield* World).state
+
       return Option.match(
         Array.findFirst(state.issues, (issue) => issue.key === path.key),
         { onNone: () => notFound(path.key), onSome: (issue) => HttpServerResponse.jsonUnsafe(issueJson(issue)) }
@@ -660,6 +717,7 @@ const jira = Layer.mergeAll(
         direction: "from tether",
         summary: `updated ${path.key}: priority ${body.fields.priority?.name ?? "unchanged"}, labels ${Array.join(body.fields.labels ?? [], ", ")}`
       })
+
       return HttpServerResponse.empty({ status: 204 })
     })
   ),
@@ -678,6 +736,7 @@ const jira = Layer.mergeAll(
         }))
       ])
       yield* world.log({ service: "jira", direction: "from tether", summary: `commented on ${path.key}` })
+
       return HttpServerResponse.jsonUnsafe({ id: "1" }, { status: 201 })
     })
   )
@@ -710,6 +769,7 @@ const intercom = route(
       direction: "from tether",
       summary: `replied to conversation ${path.id}: ${String.substring(0, 60)(body.body)}`
     })
+
     return HttpServerResponse.jsonUnsafe({ type: "conversation", id: path.id })
   })
 )

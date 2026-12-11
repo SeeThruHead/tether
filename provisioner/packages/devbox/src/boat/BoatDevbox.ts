@@ -53,9 +53,13 @@ const isExpired = (error: BoatApiError): boolean => error.code === "snapshot_dat
 
 const reasonOf = (id: Option.Option<BoxId>, error: BoatApiError): DevboxError["reason"] => {
   if (error.status === null) return new Unreachable({ detail: error.detail })
+
   if (capacityStatuses.has(error.status)) return new NoCapacity({ detail: error.detail })
+
   if (Option.isNone(id)) return new Rejected({ detail: error.detail })
+
   if (error.status === 404) return new BoxNotFound({ id: id.value })
+
   if (isExpired(error)) return new BoxNotFound({ id: id.value })
 
   return new Rejected({ detail: error.detail })
@@ -70,6 +74,7 @@ const failure = (reason: DevboxError["reason"]): DevboxError => new DevboxError(
 
 const endpointOf = (key: BoatSshKey): Option.Option<{ readonly host: string; readonly port: number }> => {
   const forwarded = /^(.+):(\d+)$/.exec(key.sshEndpoint ?? "")
+
   if (forwarded?.[1] !== undefined) return Option.some({ host: forwarded[1], port: Number(forwarded[2]) })
 
   return Option.fromNullishOr(key.machineIp).pipe(Option.map((host) => ({ host, port: 22 })))
@@ -116,6 +121,7 @@ export const makeBoatDevbox = (timings: BoatTimings) =>
             orElse: () => Effect.fail(failure(new TimedOut({ id, waitingFor: targetWords[target] })))
           })
         )
+
         if (BoxStatus.guards.Failed(box.status)) return yield* failure(new BoxFailed({ id, detail: box.status.reason }))
 
         return box
@@ -123,6 +129,7 @@ export const makeBoatDevbox = (timings: BoatTimings) =>
 
       const create = Effect.fn("BoatDevbox.create")(function* (spec: BoxSpec) {
         const key = yield* idempotencyKey
+
         const sandbox = yield* api
           .create(
             {
@@ -134,6 +141,7 @@ export const makeBoatDevbox = (timings: BoatTimings) =>
             key
           )
           .pipe(Effect.mapError(devboxError(Option.none())))
+
         const id = BoxId.make(sandbox.id)
         yield* Effect.annotateCurrentSpan({ "box.id": id })
 
@@ -181,8 +189,10 @@ export const makeBoatDevbox = (timings: BoatTimings) =>
       const exec = Effect.fn("BoatDevbox.exec")(function* (id: BoxId, request: ExecRequest) {
         yield* Effect.annotateCurrentSpan({ "box.id": id })
         const timeoutSeconds = Math.ceil(Duration.toSeconds(request.timeout))
+
         if (timeoutSeconds < 1)
           return yield* failure(new Rejected({ detail: "a command needs a timeout of at least one second" }))
+
         if (timeoutSeconds > maxExecSeconds)
           return yield* failure(new Rejected({ detail: `boat runs a command for at most ${maxExecSeconds} seconds` }))
 
@@ -201,6 +211,7 @@ export const makeBoatDevbox = (timings: BoatTimings) =>
         yield* Effect.annotateCurrentSpan({ "box.id": id })
         const granted = yield* api.sshKey(id, key).pipe(Effect.mapError(devboxError(Option.some(id))))
         const endpoint = endpointOf(granted)
+
         if (Option.isNone(endpoint))
           return yield* failure(
             new BoxFailed({ id, detail: "boat gave no SSH address; the box may still be starting" })

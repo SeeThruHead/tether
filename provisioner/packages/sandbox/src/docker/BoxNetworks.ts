@@ -3,6 +3,7 @@ import { Array, DateTime, Duration, Option, Schema, String } from "effect"
 export const SubnetRange = Schema.String.check(Schema.isPattern(/^10\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/)).pipe(
   Schema.brand("SubnetRange")
 )
+
 export type SubnetRange = typeof SubnetRange.Type
 
 export type BoxNetwork = {
@@ -28,7 +29,9 @@ export const networkFormat = "{{.Name}}|{{.Created.Unix}}|{{range .IPAM.Config}}
 
 const parseNetwork = (line: string): Option.Option<BoxNetwork> => {
   const [name, seconds, subnet] = String.split("|")(line)
+
   if (name === undefined || seconds === undefined) return Option.none()
+
   return Option.some({ name, createdAt: DateTime.makeUnsafe(Number(seconds) * 1000), subnet: subnet ?? "" })
 }
 

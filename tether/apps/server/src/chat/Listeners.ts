@@ -31,6 +31,7 @@ export const reply = Effect.fnUntraced(function* (options: {
 }) {
   const chat = yield* Chat
   yield* Effect.ignore(chat.acknowledge(options.place, options.ack))
+
   const executionId = yield* startRun(Reply, {
     requestId: options.requestId,
     place: options.place,
@@ -38,6 +39,7 @@ export const reply = Effect.fnUntraced(function* (options: {
     model: options.model,
     ...Option.match(repoIn(options.message), { onNone: () => ({}), onSome: (repo) => ({ repo }) })
   })
+
   yield* Effect.logInfo(`reply started for ${options.place.platform} ${options.requestId}`)
 
   return executionId
@@ -93,7 +95,9 @@ const slackSession = Effect.fnUntraced(function* (model: string) {
       const ack = yield* encodeJson({ envelope_id: envelope.envelope_id })
       yield* write.write(ack)
     }
+
     const event = envelope.payload?.event
+
     if (event !== undefined) yield* slackEvent(event, model)
   })
 
@@ -132,6 +136,7 @@ const intents = (1 << 0) | (1 << 9) | (1 << 12) | (1 << 15)
 
 const addressedTo = (message: typeof Message.Type, self: string): boolean => {
   if (message.author.bot === true) return false
+
   if (message.guild_id === undefined) return true
 
   return Array.some(message.mentions, (mention) => mention.id === self)
@@ -166,6 +171,7 @@ const discordSession = Effect.fnUntraced(function* (gateway: string, token: Reda
   const created = Effect.fnUntraced(function* (data: Schema.Json) {
     const message = yield* Schema.decodeUnknownEffect(Message)(data)
     const self = yield* Ref.get(me)
+
     if (!addressedTo(message, self)) return
 
     yield* Effect.forkDetach(
@@ -181,9 +187,13 @@ const discordSession = Effect.fnUntraced(function* (gateway: string, token: Reda
 
   const handle = Effect.fnUntraced(function* (raw: string) {
     const frame = yield* Schema.decodeEffect(DiscordFrame)(raw)
+
     if (frame.s !== null) yield* Ref.set(sequence, frame.s)
+
     if (frame.op === 10) return yield* hello(frame.d)
+
     if (frame.t === "READY") return yield* ready(frame.d)
+
     if (frame.t === "MESSAGE_CREATE") return yield* created(frame.d)
   })
 

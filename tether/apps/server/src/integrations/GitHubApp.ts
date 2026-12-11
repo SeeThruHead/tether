@@ -18,12 +18,15 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { IntegrationsError } from "./Integration.ts"
 
 export const AppId = Schema.Int.pipe(Schema.brand("GitHubAppId"))
+
 export type AppId = typeof AppId.Type
 
 export const InstallationId = Schema.Int.pipe(Schema.brand("GitHubInstallationId"))
+
 export type InstallationId = typeof InstallationId.Type
 
 export const AppKey = Schema.fromJsonString(Schema.Struct({ id: AppId, slug: Schema.String, pem: Schema.String }))
+
 export type AppKey = typeof AppKey.Type
 
 const Installation = Schema.Struct({ id: InstallationId, account: Schema.Struct({ login: GitHubLogin }) })
@@ -56,7 +59,9 @@ const jsonPart = (value: Schema.Json) =>
 
 const lengthOf = (size: number): ReadonlyArray<number> => {
   if (size < 128) return [size]
+
   if (size < 256) return [0x81, size]
+
   return [0x82, Math.floor(size / 256), size % 256]
 }
 
@@ -75,9 +80,11 @@ const pemBody = (pem: string) => String.replaceAll(/-----[A-Z ]+-----|\s/g, "")(
 
 const privateKey = Effect.fnUntraced(function* (app: AppKey) {
   const bytes = yield* Effect.fromResult(Base64.decode(pemBody(app.pem)))
+
   const pkcs8: Uint8Array<ArrayBuffer> = String.includes("BEGIN RSA PRIVATE KEY")(app.pem)
     ? pkcs8Of(bytes)
     : Uint8Array.from(bytes)
+
   return yield* Effect.tryPromise({
     try: () => crypto.subtle.importKey("pkcs8", pkcs8, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]),
     catch: (cause) => problem("the key could not be loaded")(thrownError(cause))
@@ -92,10 +99,12 @@ const signed = Effect.fnUntraced(
     const claims = yield* jsonPart({ iat: seconds - 60, exp: seconds + 540, iss: `${app.id}` })
     const body = `${header}.${claims}`
     const key = yield* privateKey(app)
+
     const signature = yield* Effect.tryPromise({
       try: () => crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(body)),
       catch: (cause) => problem("the key could not sign")(thrownError(cause))
     })
+
     return `${body}.${Base64Url.encode(new Uint8Array(signature))}`
   },
   Effect.mapError(failed("sign a GitHub App token"))
@@ -130,9 +139,11 @@ export class GitHubApps extends Context.Service<
 
         const mint = Effect.fnUntraced(function* (app: AppKey) {
           const jwt = yield* signed(app)
+
           const installations = yield* call("GET", "/app/installations", jwt, Schema.Array(Installation)).pipe(
             Effect.mapError(failed(`list the installations of ${app.slug}`))
           )
+
           const installation = yield* Effect.fromOption(Array.head(installations)).pipe(
             Effect.mapError(
               () =>
@@ -142,15 +153,18 @@ export class GitHubApps extends Context.Service<
                 })
             )
           )
+
           const access = yield* call(
             "POST",
             `/app/installations/${installation.id}/access_tokens`,
             jwt,
             AccessToken
           ).pipe(Effect.mapError(failed(`mint a token for ${app.slug}`)))
+
           const now = yield* Clock.currentTimeMillis
           const fresh = { token: Redacted.make(access.token), until: now + Duration.toMillis(lifetime) }
           yield* Ref.update(minted, (all) => [...Array.filter(all, ([id]) => id !== app.id), [app.id, fresh] as const])
+
           return fresh.token
         })
 
@@ -158,6 +172,7 @@ export class GitHubApps extends Context.Service<
           const app = yield* keyOf(key)
           const now = yield* Clock.currentTimeMillis
           const known = yield* Ref.get(minted)
+
           const cached = Option.filter(
             Option.map(
               Array.findFirst(known, ([id]) => id === app.id),
@@ -165,6 +180,7 @@ export class GitHubApps extends Context.Service<
             ),
             (found) => found.until > now
           )
+
           return yield* Option.match(cached, {
             onNone: () => mint(app),
             onSome: (found) => Effect.succeed(found.token)
@@ -173,12 +189,14 @@ export class GitHubApps extends Context.Service<
 
         const repos = Effect.fn("GitHubApps.repos")(function* (key: Redacted.Redacted) {
           const access = yield* token(key)
+
           const listed = yield* call(
             "GET",
             "/installation/repositories?per_page=100",
             Redacted.value(access),
             Repositories
           ).pipe(Effect.mapError(failed("list the repositories the GitHub App can see")))
+
           return Array.map(listed.repositories, (repository) => ({
             owner: repository.owner.login,
             repo: repository.name,

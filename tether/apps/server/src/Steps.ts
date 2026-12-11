@@ -59,7 +59,9 @@ const retrying =
 
 const triggerOf = (requestId: string): string => {
   const [prefix] = String.split(":")(requestId)
+
   if (String.startsWith("cli-")(requestId)) return "cli"
+
   if (prefix === requestId) return String.includes("#")(requestId) ? "gitea watch" : "cli"
 
   return prefix
@@ -79,6 +81,7 @@ export const startRun = Effect.fnUntraced(function* <
   yield* repo
     .announce({ id: runId, workflow: workflow._tag, trigger: triggerOf(payload.requestId), input: payload })
     .pipe(Effect.catch((error) => Effect.logWarning(error.message)))
+
   return yield* workflow.execute(payload, { discard: true })
 })
 
@@ -90,11 +93,13 @@ export const recorded = (workflow: string) =>
   ) {
     const repo = yield* RunsRepo
     const span = yield* Effect.orDie(Effect.currentSpan)
+
     const log = <B>(record: (found: RunsRepo["Service"]) => Effect.Effect<B, { readonly message: string }>) =>
       record(repo).pipe(
         Effect.asSome,
         Effect.catch((error) => Effect.as(Effect.logWarning(error.message), Option.none()))
       )
+
     const started = yield* log((found) =>
       found.start({
         id: executionId,
@@ -104,9 +109,12 @@ export const recorded = (workflow: string) =>
         traceId: span.traceId
       })
     )
+
     const fresh = Option.getOrElse(started, () => "same" as const)
+
     if (fresh === "new")
       yield* log((found) => found.event(executionId, "started", `triggered by ${triggerOf(input.requestId)}`))
+
     if (fresh === "resumed") {
       yield* Effect.logWarning(`resumed ${workflow} run ${executionId} after the server restarted`)
       yield* log((found) =>
@@ -250,6 +258,7 @@ export const run = (box: string, title: string, command: string, mayFail = false
     Effect.gen(function* () {
       const sandbox = yield* (yield* Boxes).open(box)
       const result = yield* sandbox.exec(`set -o pipefail; ${command}`)
+
       if (mayFail || result.exitCode === 0) return result
 
       return yield* Effect.fail({ message: `exit ${result.exitCode}: ${String.trim(result.stderr)}`, ...result })
@@ -301,8 +310,10 @@ const accessOf = (name: string, box: Box): BoxAccess => ({
 
 export const withModel = Effect.fnUntraced(function* <A, E, R>(box: Box, effect: Effect.Effect<A, E, R>) {
   const level = yield* box.level
+
   if (level !== "run") return yield* effect
   yield* box.admitAs("with model")
+
   return yield* Effect.ensuring(
     effect,
     Effect.catch(box.admitAs("run"), (error) =>
@@ -325,6 +336,7 @@ export const Access = Schema.Union([
   Schema.TaggedStruct("box", { box: Schema.String, helpCenter: Schema.optionalKey(Schema.String) }),
   Schema.TaggedStruct("knowledge", { baseUrl: Schema.String })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Access = typeof Access.Type
 
 export const inBox = (box: string): Access => Access.cases.box.make({ box })
@@ -374,6 +386,7 @@ const askOf = (input: Think, wait: number) => ({
 const askPi = Effect.fnUntraced(function* (input: Think, wait: number) {
   const agent = yield* Agent
   const access = input.access
+
   const where = Access.guards.box(access)
     ? {
         box: {
@@ -384,6 +397,7 @@ const askPi = Effect.fnUntraced(function* (input: Think, wait: number) {
         ...(access.helpCenter === undefined ? {} : { knowledge: { baseUrl: access.helpCenter } })
       }
     : { knowledge: { baseUrl: access.baseUrl } }
+
   if (wait === 0)
     yield* note(
       "agent",
@@ -391,6 +405,7 @@ const askPi = Effect.fnUntraced(function* (input: Think, wait: number) {
         ? `${nameOf(input)} works in box ${access.box} with read, write, edit and bash${access.helpCenter === undefined ? "" : ", plus the help center"}`
         : `${nameOf(input)} has no box and no repository: help center tools only`
     )
+
   return yield* agent.ask({
     ...askOf(input, wait),
     ...where,
@@ -401,8 +416,10 @@ const askPi = Effect.fnUntraced(function* (input: Think, wait: number) {
 const askClaude = Effect.fnUntraced(function* (input: Think, box: string, wait: number) {
   const agent = yield* Agent
   const sandbox = yield* (yield* Boxes).open(box)
+
   if (wait === 0)
     yield* note("agent", `${nameOf(input)} is Claude Code working in box ${box}, reaching the model through the ward`)
+
   return yield* withModel(
     sandbox,
     Effect.flatMap(sandbox.claudeAuth, (auth) =>
@@ -417,9 +434,11 @@ const attempt = (input: Think, wait: number) =>
     Attempt,
     Effect.gen(function* () {
       const access = input.access
+
       const answer = yield* (input.harness ?? harnessOf(input.model)) === "claude" && Access.guards.box(access)
         ? askClaude(input, access.box, wait)
         : askPi(input, wait)
+
       yield* agentCost.pipe(Metric.withAttributes({ model: input.model }), Metric.update(answer.cost))
       yield* agentTokens.pipe(
         Metric.withAttributes({ model: input.model, kind: "input" }),
@@ -481,13 +500,17 @@ export const think = (
   > =>
     Effect.flatMap(attempt(input, wait), (result) => {
       const value = result.value
+
       if (Attempt.guards.answered(value)) return Effect.succeed({ value: value.answer, step: result.step })
+
       if (wait >= mostWaits)
         return Effect.fail(
           new RunFailed({ step: attemptName(input, wait), detail: `still out of tokens after ${wait} waits` })
         )
+
       return Effect.andThen(waitOut(input, wait + 1, value.retryInMs, value.detail), from(wait + 1))
     })
+
   return from(0)
 }
 

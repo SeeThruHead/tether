@@ -24,7 +24,9 @@ export const ConsoleRoutes = (options: { readonly assets: string }) =>
       "/console/assets/:file",
       Effect.gen(function* () {
         const path = yield* HttpRouter.schemaPathParams(AssetPath)
+
         if (!safeFile.test(path.file)) return HttpServerResponse.text("not found", { status: 404 })
+
         return yield* HttpServerResponse.file(`${options.assets}/assets/${path.file}`)
       }).pipe(Effect.catch(failed))
     ),
@@ -34,6 +36,7 @@ export const ConsoleRoutes = (options: { readonly assets: string }) =>
       Effect.gen(function* () {
         const path = yield* HttpRouter.schemaPathParams(RunPath)
         const found = yield* (yield* RunsRepo).find(path.id)
+
         return HttpServerResponse.jsonUnsafe(Option.getOrNull(found))
       }).pipe(Effect.catch(failed))
     ),
@@ -44,6 +47,7 @@ export const ConsoleRoutes = (options: { readonly assets: string }) =>
         const query = yield* HttpServerRequest.schemaSearchParams(Query)
         const repo = yield* RunsRepo
         const runs = yield* repo.search(query.q ?? "", 200)
+
         return HttpServerResponse.jsonUnsafe(runs)
       }).pipe(Effect.catch(failed))
     )

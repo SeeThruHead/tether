@@ -28,6 +28,7 @@ const withRuntime = Effect.fnUntraced(function* <A, E>(
   body: (runtime: Runtime["Service"], fake: Fake) => Effect.Effect<A, E>
 ) {
   const fake = yield* fakePve
+
   return yield* Effect.flatMap(Effect.service(Runtime), (runtime) => body(runtime, fake)).pipe(
     Effect.provide(PveRuntime.pipe(Layer.provide(fake.layer)))
   )
@@ -171,6 +172,7 @@ describe("PveRuntime", () => {
         const found = yield* Effect.forEach(["nobody", "tether-sandbox-abc", "stranger", "blank"], (name) =>
           runtime.find(SandboxName.make(name))
         )
+
         expect(found).toEqual([Option.none(), Option.none(), Option.none(), Option.none()])
       })
     )
@@ -224,13 +226,17 @@ describe("PveRuntime", () => {
         yield* started(runtime)
         yield* Ref.set(fake.lag, 1)
         yield* runtime.seal(box)
+
         const sealed = yield* vmNamed(fake, box).pipe(
           Effect.map(Option.map((vm) => vm.rules.map((rule) => rule.enable)))
         )
+
         yield* runtime.unseal(box)
+
         const unsealed = yield* vmNamed(fake, box).pipe(
           Effect.map(Option.map((vm) => vm.rules.map((rule) => rule.enable)))
         )
+
         yield* Ref.set(fake.lag, 5)
         const stuck = yield* Effect.flip(runtime.seal(box))
         yield* Ref.set(fake.lag, 5)

@@ -12,8 +12,11 @@ export const summaryOf = (run: RunRow): string => {
   const output = parse(run.output)
   const answer = field(output, "answer") ?? field(output, "reason") ?? field(output, "ended")
   const labels = field(output, "labels")
+
   if (Predicate.isString(answer)) return answer
+
   if (Array.isArray(labels)) return `labels: ${labels.join(", ")}`
+
   if (run.error !== null) return run.error
   const input = parse(run.input)
   const prompt = field(input, "prompt") ?? field(input, "request") ?? field(input, "repo") ?? field(input, "key")

@@ -118,6 +118,7 @@ const ask = Command.make(
   },
   Effect.fn("Cli.ask")(function* (input) {
     const client = yield* RunsClient
+
     const run = yield* timed(
       client.ask({
         requestId: yield* idOf(input.request),
@@ -126,6 +127,7 @@ const ask = Command.make(
         ...Option.match(input.repo, { onNone: () => ({}), onSome: (repo) => ({ repo }) })
       })
     )
+
     yield* Console.log(run.value.answer)
     yield* printSteps(run.value.steps, run.wall)
     yield* Console.log(usageLine(run.value.usage))
@@ -143,6 +145,7 @@ const label = Command.make(
   },
   Effect.fn("Cli.label")(function* (input) {
     const client = yield* RunsClient
+
     const run = yield* timed(
       client.label({
         requestId: yield* idOf(input.request),
@@ -152,6 +155,7 @@ const label = Command.make(
         model: input.model
       })
     )
+
     yield* Console.log(`labels: ${Array.join(run.value.labels, ", ")}\n${run.value.reason}`)
     yield* printSteps(run.value.steps, run.wall)
     yield* Console.log(usageLine(run.value.usage))
@@ -180,6 +184,7 @@ const change = Command.make(
   Effect.fn("Cli.change")(function* (input) {
     const client = yield* RunsClient
     const [owner, repo = ""] = String.split("/")(input.repo)
+
     const started = yield* client.change({
       requestId: yield* idOf(input.requestId),
       owner,
@@ -188,6 +193,7 @@ const change = Command.make(
       model: input.model,
       checkInSeconds: input.checkIn
     })
+
     yield* Console.log(`started ${started.runId}\nhttp://localhost:7700/console/runs/${started.runId}`)
   })
 ).pipe(
@@ -210,6 +216,7 @@ const review = Command.make(
   Effect.fn("Cli.review")(function* (input) {
     const client = yield* RunsClient
     const [owner, repo = ""] = String.split("/")(input.repo)
+
     const started = yield* client.review({
       requestId: yield* idOf(input.requestId),
       owner,
@@ -217,6 +224,7 @@ const review = Command.make(
       model: input.model,
       checkInSeconds: input.checkIn
     })
+
     yield* Console.log(`started ${started.runId}\nhttp://localhost:7700/console/runs/${started.runId}`)
   })
 ).pipe(

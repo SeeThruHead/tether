@@ -68,6 +68,7 @@ export class Agent extends Context.Service<
             daemon: pi.daemonFor(options.arch),
             ask: Effect.fn("Agent.ask")(function* (input) {
               const conversation = input.conversation ?? input.key
+
               if (input.claude !== undefined) return yield* toClaude(claude, input, input.claude, conversation)
               const directory = `${options.directory}/${conversation}`
               yield* mirror
@@ -79,6 +80,7 @@ export class Agent extends Context.Service<
                 "agent.tools": input.box === undefined ? "knowledge only" : "coding"
               })
               const fetch = yield* FetchHttpClient.Fetch
+
               const answer = yield* Effect.tryPromise({
                 try: (signal) =>
                   pi.ask(
@@ -102,6 +104,7 @@ export class Agent extends Context.Service<
                   mirror.save(directory, conversation).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
                 )
               )
+
               const span = yield* Effect.currentSpan.pipe(Effect.orDie)
               const now = yield* Effect.clockWith((clock) => clock.currentTimeNanos)
               Array.forEach(answer.tools, (tool) =>

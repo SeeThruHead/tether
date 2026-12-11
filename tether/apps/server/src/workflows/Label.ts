@@ -68,6 +68,7 @@ export const LabelLayer = Label.toLayer(
         (found) => `${found.title} (${found.files.length} files)`,
         { input: { forge, repo, number: input.number }, retry: forgeReads }
       )
+
       const catalogue = yield* step(
         "read labels",
         Schema.Array(LabelInfo),
@@ -81,13 +82,16 @@ export const LabelLayer = Label.toLayer(
           ),
         { input: { forge, repo }, retry: forgeReads }
       )
+
       const names = Array.map(catalogue.value, (label) => label.name)
       const opened = yield* openBox(box)
+
       const cloned = yield* run(
         box,
         "check out the pull request",
         `rm -rf repo && git clone -q ${pull.value.clone} repo && cd repo && git fetch -q origin ${pull.value.ref}:pr && git checkout -q pr && git log -1 --format='%h %s'`
       )
+
       const decided = yield* think({
         key: executionId,
         access: inBox(box),
@@ -115,16 +119,20 @@ export const LabelLayer = Label.toLayer(
           }
         }
       })
+
       const decision = yield* Schema.decodeUnknownEffect(Decision)(decided.value.decision).pipe(
         Effect.mapError((error) => new RunFailed({ step: "agent", detail: `no usable decision: ${error.message}` }))
       )
+
       const chosen = Array.filter(catalogue.value, (label) => decision.labels.includes(label.name))
       const usage = usageOf(input.model, decided.value)
+
       const applied = yield* step(
         "apply labels",
         Schema.Struct({ labels: Schema.Array(Schema.String), comment: Schema.String }),
         Effect.gen(function* () {
           const client = (yield* Forges).get(forge)
+
           const comment = [
             `**tether labelled this:** ${Array.join(
               Array.map(chosen, (label) => `\`${label.name}\``),
@@ -135,8 +143,10 @@ export const LabelLayer = Label.toLayer(
             "",
             `<sub>run ${String.substring(0, 12)(executionId)} · ${input.model} · ${usage.turns} turns · ${usage.toolCalls} tool calls · $${usage.costUsd.toFixed(4)}</sub>`
           ].join("\n")
+
           yield* client.addLabels(repo, input.number, chosen)
           yield* client.comment(repo, input.number, comment)
+
           return { labels: Array.map(chosen, (label) => label.name), comment }
         }),
         () =>
@@ -145,6 +155,7 @@ export const LabelLayer = Label.toLayer(
             ", "
           )
       )
+
       const closed = yield* closeBox(box)
 
       return {

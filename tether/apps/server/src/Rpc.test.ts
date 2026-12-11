@@ -10,9 +10,11 @@ const clients = Effect.gen(function* () {
   const harness = yield* tether
   const services = Layer.succeedContext(harness.context)
   const runs = yield* RpcTest.makeClient(Runs).pipe(Effect.provide(RunsHandlers.pipe(Layer.provide(services))))
+
   const console = yield* RpcTest.makeClient(ConsoleRpcs).pipe(
     Effect.provide(ConsoleHandlers.pipe(Layer.provide(services)))
   )
+
   return { harness, runs, console }
 })
 
@@ -49,12 +51,14 @@ describe("the tether RPC API", () => {
     Effect.gen(function* () {
       const { runs } = yield* clients
       const plain = yield* runs.ask({ requestId: `ask-${yield* nonce}`, prompt: "how many tests?", model: "m" })
+
       const withRepo = yield* runs.ask({
         requestId: `ask-${yield* nonce}`,
         repo: "https://example/repo.git",
         prompt: "and now?",
         model: "m"
       })
+
       const failed = yield* Effect.flip(
         runs.ask({ requestId: `ask-${yield* nonce}`, repo: "https://example/fails-here.git", prompt: "x", model: "m" })
       )
@@ -69,18 +73,21 @@ describe("the tether RPC API", () => {
   it.live("labels a pull request on request and refuses one the agent gave no decision for", () =>
     Effect.gen(function* () {
       const { runs, harness } = yield* clients
+
       const opened = (yield* harness.world("POST", "/github/repos/acme/shop/pulls", {
         head: "x",
         base: "main",
         title: "A",
         body: ""
       })).json
+
       const undecided = (yield* harness.world("POST", "/github/repos/acme/shop/pulls", {
         head: "y",
         base: "main",
         title: "undecided",
         body: ""
       })).json
+
       const labelled = yield* runs.label({
         requestId: `label-${yield* nonce}`,
         forge: "github",
@@ -89,6 +96,7 @@ describe("the tether RPC API", () => {
         number: opened.number,
         model: "m"
       })
+
       const refused = yield* Effect.flip(
         runs.label({
           requestId: `label-${yield* nonce}`,
@@ -98,6 +106,7 @@ describe("the tether RPC API", () => {
           model: "m"
         })
       )
+
       const missing = yield* Effect.flip(
         runs.label({ requestId: `label-${yield* nonce}`, owner: "acme", repo: "shop", number: 1, model: "m" })
       )
@@ -112,6 +121,7 @@ describe("the tether RPC API", () => {
   it.live("starts a change and answers with the run to follow", () =>
     Effect.gen(function* () {
       const { runs } = yield* clients
+
       const started = yield* runs.change({
         requestId: `change-${yield* nonce}`,
         owner: "acme",
@@ -128,6 +138,7 @@ describe("the tether RPC API", () => {
   it.live("starts an architecture review and answers with the run to follow", () =>
     Effect.gen(function* () {
       const { runs } = yield* clients
+
       const started = yield* runs.review({
         requestId: `review-${yield* nonce}`,
         owner: "acme",
@@ -145,19 +156,24 @@ describe("the tether RPC API", () => {
       const { console, harness } = yield* clients
       const filed = (yield* harness.world("POST", "/scenarios/jira-issue", {})).json
       const id = /([0-9a-f]{32})/.exec(filed.tether)?.[1] ?? ""
+
       const listed = yield* console.watchRuns({ query: filed.key }).pipe(
         Stream.filter((found) => found.some((run) => run.id === id && run.status === "done")),
         Stream.runHead
       )
+
       const detail = yield* console.watchRun({ id }).pipe(
         Stream.filter((found) => found !== null && found.run.status === "done"),
         Stream.runHead
       )
+
       const missing = yield* console.watchRun({ id: "nope" }).pipe(Stream.runHead)
+
       const asked = (yield* harness.world("POST", "/scenarios/slack-mention", {
         channel: "C0ENG",
         text: `still open ${id}`
       })).json
+
       const open = yield* console.watchRuns({ query: id }).pipe(
         Stream.filter((found) => found.some((run) => run.workflow === "Thread" && run.endedAt === null)),
         Stream.runHead

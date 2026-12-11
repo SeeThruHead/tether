@@ -89,6 +89,7 @@ export const httpsPort = 443
 
 const names = (hosts: ReadonlyArray<string>, host: string, port: number): boolean => {
   if (Array.contains(hosts, `${host}:${port}`)) return true
+
   return port === httpsPort && Array.contains(hosts, host)
 }
 
@@ -96,6 +97,7 @@ export const hostOf = (entry: string): string => String.split(":")(entry)[0] ?? 
 
 export const route = <C>(policy: Policy<C>, host: string, port: number = httpsPort): Route => {
   if (names(policy.intercept, host, port)) return "intercept"
+
   if (names(policy.tunnel, host, port)) return "tunnel"
 
   return "refuse"

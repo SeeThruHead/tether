@@ -9,8 +9,10 @@ const latestOf = (attempts: ReadonlyArray<AttemptView>, step: string): AttemptVi
 
 const waitingBanner = (detail: RunDetail, now: number): ReadonlyArray<Banner> => {
   const last = detail.events.at(-1)
+
   if (last?.kind !== "waiting") return []
   const since = `for ${duration(now - last.at)}`
+
   if (String.includes("out of tokens")(last.detail))
     return [
       {
@@ -20,6 +22,7 @@ const waitingBanner = (detail: RunDetail, now: number): ReadonlyArray<Banner> =>
         text: `${last.detail}. Waiting ${since}; the conversation is saved and carries on when the limit resets.`
       }
     ]
+
   return [
     { key: "waiting", tone: "calm", title: "Waiting", text: `${last.detail}. Waiting ${since}; nothing needs doing.` }
   ]
@@ -32,7 +35,9 @@ const retryingBanners = (detail: RunDetail): ReadonlyArray<Banner> =>
       const tries = detail.attempts.filter((attempt) => attempt.step === step.name)
       const failed = tries.filter((attempt) => attempt.failure !== null)
       const last = failed.at(-1)?.failure ?? null
+
       if (last === null) return []
+
       return [
         {
           key: `retrying ${step.name}`,
@@ -46,7 +51,9 @@ const retryingBanners = (detail: RunDetail): ReadonlyArray<Banner> =>
 const cutOffBanners = (detail: RunDetail): ReadonlyArray<Banner> =>
   [...new Set(detail.attempts.map((attempt) => attempt.step))].flatMap((step) => {
     const latest = latestOf(detail.attempts, step)
+
     if (latest?.status !== "interrupted") return []
+
     return [
       {
         key: `cut off ${step}`,

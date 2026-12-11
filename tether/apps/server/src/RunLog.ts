@@ -28,6 +28,7 @@ export const startAttempt = (step: string, input: Schema.Json | undefined, start
   Effect.gen(function* () {
     const repo = yield* RunsRepo
     const instance = yield* WorkflowEngine.WorkflowInstance
+
     return yield* Effect.asSome(repo.attemptStart({ runId: instance.executionId, step, input, startedAt }))
   }).pipe(Effect.catch((error) => Effect.as(Effect.logWarning(error.message), Option.none<number>())))
 

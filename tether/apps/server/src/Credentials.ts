@@ -2,6 +2,7 @@ import { ProvisionerError } from "@tether/provisioner-client"
 import { Context, Effect, Layer, Record, type Redacted, Schema } from "effect"
 
 export const SecretName = Schema.NonEmptyString.pipe(Schema.brand("SecretName"))
+
 export type SecretName = typeof SecretName.Type
 
 export class Credentials extends Context.Service<

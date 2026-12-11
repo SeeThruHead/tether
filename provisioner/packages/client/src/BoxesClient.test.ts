@@ -33,9 +33,11 @@ describe("BoxesClient", () => {
   it.effect("calls the provisioner's Boxes group and passes its errors on", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<string>>([])
+
       const result = yield* Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(Boxes)
         const boxes = BoxesClient.fromClient(client)
+
         const claimed = yield* boxes.claim({
           name: box,
           spec: { from: "debian:13-slim", packages: [], env: {}, files: {}, setup: [] },
@@ -45,6 +47,7 @@ describe("BoxesClient", () => {
           readOnly: [],
           fresh: false
         })
+
         const found = yield* boxes.find(box)
         const missing = yield* boxes.find(BoxName.make("nobody"))
         const ran = yield* boxes.exec(box, "echo hi")
@@ -58,8 +61,10 @@ describe("BoxesClient", () => {
         yield* boxes.rename(box, BoxName.make("tether-other"))
         yield* boxes.release(box)
         const argv = yield* boxes.attach(box, ["pi-env"])
+
         return { claimed, found, missing, ran, failed, argv, kept, absent }
       }).pipe(Effect.provide(stub(seen)), Effect.scoped)
+
       const calls = yield* Ref.get(seen)
 
       expect(result.claimed.token).toBe("t")
@@ -84,11 +89,13 @@ describe("BoxesClient", () => {
   it.effect("off the provisioner's host, attaches through the relay to the provisioner's attach socket", () =>
     Effect.gen(function* () {
       const seen = yield* Ref.make<ReadonlyArray<string>>([])
+
       const result = yield* Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(Boxes)
         const boxes = BoxesClient.remote(client, "http://provisioner:7710/rpc")
         const argv = yield* boxes.attach(box, ["/home/box/pi-env"])
         const refused = yield* Effect.flip(boxes.attach(box, ["fail"]))
+
         return { argv, refused }
       }).pipe(
         Effect.provide(

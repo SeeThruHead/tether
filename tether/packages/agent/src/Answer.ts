@@ -1,6 +1,7 @@
 import { Schema, String } from "effect"
 
 export const ToolCall = Schema.Struct({ name: Schema.String, arguments: Schema.String, failed: Schema.Boolean })
+
 export type ToolCall = typeof ToolCall.Type
 
 export const Turn = Schema.Struct({
@@ -11,6 +12,7 @@ export const Turn = Schema.Struct({
   at: Schema.Finite,
   ms: Schema.Finite
 })
+
 export type Turn = typeof Turn.Type
 
 export const Answer = Schema.Struct({
@@ -22,6 +24,7 @@ export const Answer = Schema.Struct({
   tokens: Schema.Struct({ input: Schema.Finite, output: Schema.Finite, cached: Schema.Finite }),
   cost: Schema.Finite
 })
+
 export type Answer = typeof Answer.Type
 
 const clipAt = 4000

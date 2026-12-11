@@ -20,6 +20,7 @@ const failed = (step: string) => (cause: PlatformError.PlatformError) => new Cer
 const openssl = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const code = yield* spawner.exitCode(ChildProcess.make("openssl", args))
+
   if (code !== ChildProcessSpawner.ExitCode(0))
     return yield* new CertificateError({ step: `run openssl ${args[0]}`, cause: `exit ${code}` })
 })
@@ -61,6 +62,7 @@ export const leaf = Effect.fn("Certificates.leaf")(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const file = (suffix: string) => path.join(directory, `${name}.${suffix}`)
+
     const names = Array.join(
       Array.map(hosts, (host) => `DNS:${host}`),
       ","

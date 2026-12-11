@@ -53,6 +53,7 @@ const layerWith = (key: Redacted.Redacted) =>
 
 const unique = Effect.gen(function* () {
   const id = yield* Effect.orDie((yield* SecureRandom.SecureRandom).uuidV4())
+
   return IntegrationName.make(`test-${id}`)
 })
 
@@ -87,16 +88,19 @@ describe("Integrations", () => {
       const integrations = yield* Integrations
       const name = yield* unique
       const integration = yield* integrations.add("gitea", name, {})
+
       const old = yield* integrations.addCredential(integration, {
         label: "old",
         secret: value("token-old"),
         expiresAt: null
       })
+
       const fresh = yield* integrations.addCredential(integration, {
         label: "new",
         secret: value("token-new"),
         expiresAt: null
       })
+
       const past = yield* hoursAgo(1)
 
       const first = yield* integrations.current(integration, "test")

@@ -3,6 +3,7 @@ import type { Token } from "@tether/ward"
 import type { Spec } from "./Spec.ts"
 
 export const SandboxName = Schema.NonEmptyString.pipe(Schema.brand("SandboxName"))
+
 export type SandboxName = typeof SandboxName.Type
 
 export type ExecResult = {

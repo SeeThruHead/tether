@@ -15,6 +15,7 @@ export const Place = Schema.Struct({
   channel: Schema.String,
   thread: Schema.String
 })
+
 export type Place = typeof Place.Type
 
 const SlackOk = Schema.Struct({ ok: Schema.Boolean, error: Schema.optionalKey(Schema.String) })
@@ -65,6 +66,7 @@ export class Chat extends Context.Service<
           body: Schema.JsonObject
         ) {
           const header = yield* Effect.mapError(Effect.fromOption(authorization), () => missing(action, action))
+
           return yield* HttpClientRequest.post(url).pipe(
             HttpClientRequest.setHeader("Authorization", header),
             HttpClientRequest.bodyJsonUnsafe(body),
@@ -83,6 +85,7 @@ export class Chat extends Context.Service<
         ) {
           const response = yield* send(method, `${config.slack.api}/${method}`, bearer(token, "Bearer"), body)
           const ok = yield* Schema.decodeUnknownEffect(SlackOk)(response).pipe(Effect.mapError(failed(method)))
+
           if (!ok.ok) return yield* new ChatError({ action: method, detail: ok.error ?? "not ok" })
 
           return response
@@ -97,6 +100,7 @@ export class Chat extends Context.Service<
               slack("chat.postMessage", config.slack.bot, { channel: place.channel, thread_ts: place.thread, text })
             )
           }
+
           if (place.platform === "intercom") {
             return yield* Effect.asVoid(
               send(
@@ -124,11 +128,13 @@ export class Chat extends Context.Service<
               slack("reactions.add", config.slack.bot, { channel: place.channel, timestamp: message, name: "eyes" })
             )
           }
+
           if (place.platform === "discord") return yield* discord(`/channels/${place.channel}/typing`, {})
         })
 
         const slackSocketUrl = Effect.gen(function* () {
           const response = yield* slack("apps.connections.open", config.slack.app, {})
+
           const connection = yield* Schema.decodeUnknownEffect(SlackConnection)(response).pipe(
             Effect.mapError(failed("open a Slack socket"))
           )

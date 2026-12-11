@@ -107,6 +107,7 @@ describe("reading a tether run as an execution", () => {
         { role: "assistant", text: "all done", tool: "", failed: false, at: 30, ms: 3 }
       ]
     })
+
     const found = fromRun(
       detail({
         steps: [step({ name: "agent", output: transcript }), step({ name: "clone", status: "failed" })],
@@ -118,6 +119,7 @@ describe("reading a tether run as an execution", () => {
         ]
       })
     )
+
     const agent = found.groups.find((item) => item.kind === "agent")
 
     expect(agent?.children.map((child) => child.name)).toEqual([
@@ -160,6 +162,7 @@ describe("laying an execution out on a timeline", () => {
 
   it("opens an agent into its turns, newest first, and shows a selected group's detail under its last row", () => {
     const run = fromRun(crashed)
+
     const open = layout(run, {
       ...options,
       now: crashed.run.endedAt ?? 0,
@@ -168,6 +171,7 @@ describe("laying an execution out on a timeline", () => {
       selected: "step agent",
       detail: () => []
     })
+
     const agentRow = open.rows.findIndex((row) => row.key === "step agent")
     const children = open.rows.filter((row) => row.depth === 1)
     const plain = layout(run, { ...options, selected: "step clone", detail: () => [] })
@@ -240,6 +244,7 @@ describe("laying an execution out on a timeline", () => {
       0,
       500_000
     )
+
     const x = scaleOf(parts, true)
 
     expect(parts.map((part) => part.idle)).toEqual([false, true, false])

@@ -96,10 +96,12 @@ export class Mirror extends Context.Service<
               abortSignal: signal
             })
           )
+
           const bytes = yield* call(
             `read ${name}`,
             () => object.Body?.transformToByteArray() ?? Promise.resolve(new Uint8Array())
           )
+
           yield* local(`write ${name}`, fs.writeFile(`${directory}/${name}`, bytes))
         })
 
@@ -122,12 +124,14 @@ export class Mirror extends Context.Service<
 
         const files = Effect.fnUntraced(function* (directory: string) {
           const names = yield* local(`list ${directory}`, fs.readDirectory(directory))
+
           const kinds = yield* Effect.forEach(names, (name) =>
             local(
               `look at ${name}`,
               Effect.map(fs.stat(`${directory}/${name}`), (info): readonly [string, string] => [name, info.type])
             )
           )
+
           return Array.map(
             Array.filter(kinds, ([, type]) => type === "File"),
             ([name]) => name
@@ -136,8 +140,10 @@ export class Mirror extends Context.Service<
 
         const restore = Effect.fn("Mirror.restore")(function* (directory: string, conversation: string) {
           const here = yield* local(`look for ${directory}`, fs.exists(directory))
+
           if (here) return
           const names = yield* remote(conversation)
+
           if (!Array.isReadonlyArrayNonEmpty(names)) return
           yield* local(`make ${directory}`, fs.makeDirectory(directory, { recursive: true }))
           yield* Effect.forEach(names, (name) => download(directory, conversation, name), { discard: true })
@@ -145,6 +151,7 @@ export class Mirror extends Context.Service<
 
         const save = Effect.fn("Mirror.save")(function* (directory: string, conversation: string) {
           const here = yield* local(`look for ${directory}`, fs.exists(directory))
+
           if (!here) return
           const names = yield* files(directory)
           const stored = yield* remote(conversation)

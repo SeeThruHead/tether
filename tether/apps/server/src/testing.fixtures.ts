@@ -63,9 +63,13 @@ const has = (command: string, part: string) => String.includes(part)(command)
 const output = (command: string): { readonly exitCode: number; readonly stdout: string } => {
   if (has(command, "git diff --cached"))
     return { exitCode: 0, stdout: " src/proration.ts | 2 +-\ndiff --git a/x b/x\n" }
+
   if (has(command, "bun test")) return { exitCode: has(command, "broken") ? 1 : 0, stdout: "13 pass\n0 fail" }
+
   if (has(command, "wc -l")) return { exitCode: 0, stdout: "  7\n  210\n" }
+
   if (has(command, "log -1")) return { exitCode: 0, stdout: "abc1234 Prorate using real days" }
+
   if (has(command, "fails-here")) return { exitCode: 2, stdout: "" }
 
   return { exitCode: 0, stdout: "ok" }
@@ -75,10 +79,12 @@ export const fakeBoxes = Layer.effect(
   Boxes,
   Effect.gen(function* () {
     const recorded = yield* Recorded
+
     const asked = (name: string, part: string) =>
       Effect.map(Ref.get(recorded.prompts), (all) =>
         all.some((prompt) => String.startsWith(String.substring(7)(name))(prompt.key) && has(prompt.prompt, part))
       )
+
     const sandbox = (name: string, reused: boolean) => ({
       name: BoxName.make(name),
       image: "tether-sandbox:test",
@@ -87,7 +93,9 @@ export const fakeBoxes = Layer.effect(
         yield* Ref.update(recorded.commands, (all) => [...all, command])
         const quiet = has(command, "git diff --cached") && (yield* asked(name, "no diff"))
         const failing = has(command, "bun test") && (yield* asked(name, "still failing"))
+
         if (failing) return { exitCode: 1, stdout: "1 fail", stderr: "" }
+
         return {
           ...(quiet ? { exitCode: 0, stdout: "" } : output(command)),
           stderr: has(command, "fails-here") ? "nope" : ""
@@ -141,11 +149,14 @@ const codexDecision = (prompt: string) =>
 
 const decisionFor = (properties: Readonly<Record<string, unknown>>, prompt: string): unknown => {
   if (has(prompt, "undecided")) return null
+
   if ("trivial" in properties)
     return has(prompt, "typo")
       ? { trivial: true, reason: "A one-word typo in the README." }
       : { trivial: false, reason: "Needs a design decision about pricing." }
+
   if ("reason" in properties) return { labels: ["bug", "risky", "made-up"], reason: "money maths changed" }
+
   if ("priority" in properties)
     return {
       kind: "bug",
@@ -155,7 +166,9 @@ const decisionFor = (properties: Readonly<Record<string, unknown>>, prompt: stri
       fixed: !has(prompt, "unfixable"),
       comment: "Reproduced with a failing test."
     }
+
   if ("title" in properties) return { title: "Prorate using real days", summary: "Uses the billing period's length." }
+
   if ("findings" in properties) return codexDecision(prompt)
 
   return null
@@ -188,6 +201,7 @@ const toolsOf = (input: { readonly box?: unknown; readonly knowledge?: unknown; 
 
 const propertiesOf = (schema: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
   const properties = schema["properties"]
+
   return Predicate.isObject(properties) ? { ...properties } : {}
 }
 
@@ -205,9 +219,12 @@ export const fakeAgent = Layer.effect(
           ...all,
           { key: input.key, prompt: input.prompt, tools, conversation: input.conversation ?? "" }
         ])
+
         if (input.model === "starved") return yield* new OutOfTokens({ detail: "usage limit", retryInMs: 20 })
+
         if (input.model === "rationed" && !has(input.key, "after-wait-2"))
           return yield* new OutOfTokens({ detail: "You have hit your ChatGPT usage limit (plus plan).", retryInMs: 50 })
+
         const decision =
           input.decision === undefined ? null : decisionFor(propertiesOf(input.decision.schema), input.prompt)
 
@@ -239,8 +256,10 @@ const forward = (target: Effect.Effect<Option.Option<Target>>, host: string) =>
   HttpClient.make(
     Effect.fnUntraced(function* (request) {
       const found = yield* target
+
       if (Option.isNone(found)) return yield* Effect.die(`nothing is listening on ${host}`)
       const body = request.body instanceof HttpBody.Uint8Array ? request.body.body : undefined
+
       const response = yield* Effect.promise(() =>
         found.value(
           new Request(String.replace(/^https?:\/\/[^/]+/, host)(request.url), {
@@ -250,6 +269,7 @@ const forward = (target: Effect.Effect<Option.Option<Target>>, host: string) =>
           })
         )
       )
+
       return HttpClientResponse.fromWeb(request, response)
     })
   )
@@ -272,6 +292,7 @@ export const runsRepo = RunsRepo.layer.pipe(Layer.provide(testDatabase), Layer.o
 
 const services = (client: Layer.Layer<HttpClient.HttpClient>) => {
   const outside = outsideWith(client)
+
   const workflows = Layer.mergeAll(
     InspectLayer,
     AskLayer,
@@ -297,6 +318,7 @@ const Json = Schema.fromJsonString(Schema.Any)
 const respond = Effect.fnUntraced(function* (response: Response) {
   const text = yield* Effect.promise(() => response.text())
   const json = yield* Schema.decodeEffect(Json)(text).pipe(Effect.orElseSucceed(() => null))
+
   return { status: response.status, text, json }
 })
 
@@ -318,17 +340,21 @@ export const tetherWith = Effect.fnUntraced(function* (
   const worldTarget = yield* Ref.make(Option.none<Target>())
   const counter = yield* Random.nextIntBetween(1_000_000, 900_000_000)
   const saved = yield* Schema.encodeEffect(Schema.fromJsonString(State))({ ...withRepos(repos), counter })
+
   const world = World.layerFile("/world.json").pipe(
     Layer.provide(
       FileSystem.layerNoop({ readFileString: () => Effect.succeed(saved), writeFileString: () => Effect.void })
     )
   )
+
   const worldContext = yield* Layer.build(
     Layer.merge(world, Layer.succeed(HttpClient.HttpClient, forward(Ref.get(tetherTarget), "http://tether.test")))
   )
+
   const worldWeb = HttpRouter.toWebHandler(worldRoutes({ tether: "http://tether.test", secret: "s3cret" }), {
     disableLogger: true
   })
+
   yield* Effect.addFinalizer(() => Effect.promise(worldWeb.dispose))
   yield* Ref.set(
     worldTarget,
@@ -338,12 +364,14 @@ export const tetherWith = Effect.fnUntraced(function* (
   const context = yield* Layer.build(
     services(Layer.succeed(HttpClient.HttpClient, forward(Ref.get(worldTarget), "http://world.test")))
   )
+
   const web = HttpRouter.toWebHandler(
     Layer.mergeAll(Routes({ ...options, ...overrides }), ConsoleRoutes({ assets: "/nowhere" })),
     {
       disableLogger: true
     }
   )
+
   yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
   yield* Ref.set(
     tetherTarget,
@@ -363,6 +391,7 @@ export const tetherWith = Effect.fnUntraced(function* (
         : Predicate.isString(body)
           ? body
           : yield* Schema.encodeEffect(Json)(body).pipe(Effect.orDie)
+
     const response = yield* Effect.promise(() =>
       target(
         new Request(url, {
@@ -372,6 +401,7 @@ export const tetherWith = Effect.fnUntraced(function* (
         })
       )
     )
+
     return yield* respond(response)
   })
 

@@ -63,7 +63,9 @@ export type Level = "run" | "with model" | "model only"
 
 export const policyFor = (level: Level) => {
   if (level === "run") return runPolicy
+
   if (level === "with model") return Policy.combine<Run>(runPolicy, modelPolicy)
+
   return modelPolicy
 }
 
@@ -122,8 +124,10 @@ export class Boxes extends Context.Service<
 
         const credentialsFor = (level: Level) => {
           if (level === "run") return runCredentials
+
           if (level === "with model")
             return Effect.map(Effect.all([runCredentials, anthropic]), ([run, model]) => [...run, model])
+
           return Effect.map(anthropic, (model) => [model])
         }
 
@@ -160,7 +164,9 @@ export class Boxes extends Context.Service<
             readOnly: [],
             fresh: false
           })
+
           const token = yield* Effect.orDie(Schema.decodeEffect(Token)(claimed.token))
+
           const admit = (level: Level) =>
             Effect.flatMap(run ? credentialsFor(level) : Effect.succeed([]), (credentials) =>
               ward
@@ -173,18 +179,22 @@ export class Boxes extends Context.Service<
                 })
                 .pipe(Effect.mapError(failed(`admit ${name} to the ward`)))
             )
+
           const admission = yield* ScopedRef.fromAcquire(admit("run"))
           const current = yield* Ref.make<Level>("run")
+
           const levels = {
             admitAs: (level: Level) => Effect.andThen(ScopedRef.set(admission, admit(level)), Ref.set(current, level)),
             level: Ref.get(current)
           }
+
           yield* Effect.annotateCurrentSpan({
             "box.name": name,
             "box.image": claimed.image,
             "box.reused": claimed.reused.box,
             "box.image_reused": claimed.reused.image
           })
+
           if (!claimed.reused.box) {
             const daemon = yield* fs.readFile(agent.daemon).pipe(Effect.mapError(failed("read the agent's daemon")))
             yield* boxes.upload(claimed.name, daemonPath, daemon, true)
@@ -197,6 +207,7 @@ export class Boxes extends Context.Service<
           lookup: (name: string) => prepare(name, false),
           idleTimeToLive: "1 day"
         })
+
         const ready = yield* Ref.make<ReadonlyArray<string>>([])
 
         const fill = Effect.fn("Boxes.fill")(function* (slot: string) {

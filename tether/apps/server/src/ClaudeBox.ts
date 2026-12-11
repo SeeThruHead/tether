@@ -5,6 +5,7 @@ import { Array, Redacted, Schema, String, pipe } from "effect"
 import type { Run } from "./Boxes.ts"
 
 export const AnthropicToken = Schema.String.pipe(Schema.brand("AnthropicToken"))
+
 export type AnthropicToken = typeof AnthropicToken.Type
 
 export const anthropicHost = "api.anthropic.com"
@@ -33,7 +34,9 @@ const readsAnthropic: Policy.CallMatch = (call) => call.host === anthropicHost &
 
 const beyondTheModel: Policy.CallMatch = (call) => {
   if (call.host !== anthropicHost) return false
+
   if (callsModel(call)) return false
+
   return !Http.reads(call)
 }
 

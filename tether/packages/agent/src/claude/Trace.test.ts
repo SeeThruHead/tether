@@ -9,6 +9,7 @@ const empty: { readonly open: Open; readonly actions: ReadonlyArray<Action> } = 
 const fold = (events: ReturnType<typeof eventsOf>) =>
   Array.reduce(events, empty, (state, event) => {
     const stepped = step(state.open, event)
+
     return { open: stepped.open, actions: [...state.actions, ...stepped.actions] }
   })
 

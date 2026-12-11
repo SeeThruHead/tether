@@ -38,6 +38,7 @@ const fakeRuntime = Layer.effect(
       image: Effect.fnUntraced(function* (_, tag: string) {
         const built = !(yield* Ref.get(world.images)).includes(tag)
         yield* Ref.update(world.images, (images) => [...images, tag])
+
         return { built }
       }),
       find: (name) => Effect.map(Ref.get(world.boxes), (boxes) => Option.fromNullishOr(boxes.get(name))),
@@ -91,6 +92,7 @@ const sandbox = (fresh: boolean, spec = Spec.from("debian:13-slim")) =>
 const open = (fresh: boolean, spec?: Spec.Spec) =>
   Effect.gen(function* () {
     const found = yield* Sandbox
+
     return { reused: found.reused, ran: yield* found.exec("echo hi") }
   }).pipe(Effect.provide(sandbox(fresh, spec)))
 
@@ -143,6 +145,7 @@ describe("Sandbox", () => {
         yield* found.seal
         yield* found.unseal
         yield* found.remove
+
         return yield* found.attach(["/usr/local/bin/pi-env"])
       }).pipe(Effect.provide(sandbox(false)))
 

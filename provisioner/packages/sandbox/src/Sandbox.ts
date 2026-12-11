@@ -48,10 +48,12 @@ export class Sandbox extends Context.Service<
     const { built } = yield* runtime.image(spec, image)
     const existing = yield* runtime.find(options.name)
     const found = Option.filter(existing, (box) => box.image === image)
+
     const token = yield* Option.match(found, {
       onNone: () => Effect.orDie(Effect.flatMap(random.uuidV4(), Schema.decodeEffect(Token))),
       onSome: (box) => Effect.succeed(box.token)
     })
+
     const proxy = yield* egress.admit({
       box: options.name,
       token,

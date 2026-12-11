@@ -81,16 +81,19 @@ const traced = Effect.gen(function* () {
   const start = Effect.fnUntraced(function* (action: Data.TaggedEnum.Value<Trace.Action, "start">) {
     const { live } = yield* Ref.get(state)
     const parent = Option.flatMap(action.parent, (key) => HashMap.get(live, key))
+
     const span = yield* Effect.makeSpan(action.name, {
       attributes: action.attributes,
       ...(Option.isSome(parent) ? { parent: parent.value } : {})
     })
+
     yield* Ref.update(state, (current) => ({ ...current, live: HashMap.set(current.live, action.key, span) }))
   })
 
   const end = Effect.fnUntraced(function* (action: Data.TaggedEnum.Value<Trace.Action, "end">) {
     const { live } = yield* Ref.get(state)
     const span = HashMap.get(live, action.key)
+
     if (Option.isNone(span)) return
     const now = yield* Clock.currentTimeNanos
     Array.forEach(Object.entries(action.attributes), ([key, value]) => span.value.attribute(key, value))
@@ -128,6 +131,7 @@ export class ClaudeCode extends Context.Service<
 
         const recordPath = Effect.fnUntraced(function* (directory: string, key: string) {
           const hashed = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(key))
+
           return `${directory}/answer-${hashed}.json`
         })
 
@@ -135,6 +139,7 @@ export class ClaudeCode extends Context.Service<
           if (!(yield* fs.exists(path).pipe(local("look for an earlier answer")))) return Option.none<Answer>()
           const text = yield* fs.readFileString(path).pipe(local("read an earlier answer"))
           const answer = yield* Schema.decodeEffect(AnswerJson)(text).pipe(local("read an earlier answer"))
+
           return Option.some(answer)
         })
 
@@ -147,23 +152,29 @@ export class ClaudeCode extends Context.Service<
           const content = yield* fs.readFile(kept).pipe(local("read the kept session"))
           yield* box.upload(staging, content)
           const target = sessionPath(session)
+
           const placed = yield* box.exec(
             `mkdir -p "$(dirname '${target}')" && cp '${staging}' '${target}' && rm -f '${staging}'`
           )
+
           if (placed.exitCode !== 0)
             return yield* new AgentError({ detail: `put the session back in the box: ${String.trim(placed.stderr)}` })
         })
 
         const restore = Effect.fnUntraced(function* (box: BoxAccess, session: ClaudeSession, kept: string) {
           const inBox = yield* box.download(sessionPath(session))
+
           if (inBox !== null) return true
+
           if (!(yield* fs.exists(kept).pipe(local("look for the kept session")))) return false
           yield* putBack(box, session, kept)
+
           return true
         })
 
         const keep = Effect.fnUntraced(function* (box: BoxAccess, session: ClaudeSession, kept: string) {
           const content = yield* box.download(sessionPath(session))
+
           if (content === null) return
           yield* fs.writeFile(kept, content).pipe(local("keep the session"))
         })
@@ -171,9 +182,11 @@ export class ClaudeCode extends Context.Service<
         const run = Effect.fnUntraced(function* (command: ReadonlyArray<string>, prompt: string) {
           const [program = "claude", ...rest] = command
           const spans = yield* traced
+
           const handle = yield* spawner.spawn(
             ChildProcess.make(program, rest, { stdin: Stream.make(new TextEncoder().encode(prompt)) })
           )
+
           const [events, stderr] = yield* Effect.all(
             [
               handle.stdout.pipe(
@@ -188,7 +201,9 @@ export class ClaudeCode extends Context.Service<
             ],
             { concurrency: 2 }
           )
+
           yield* handle.exitCode
+
           return { events, stderr }
         }, Effect.scoped)
 
@@ -200,12 +215,14 @@ export class ClaudeCode extends Context.Service<
           answerPath: string
         ) {
           const startedAt = yield* Clock.currentTimeMillis
+
           const output = yield* run(command, input.prompt).pipe(
             local("run Claude Code"),
             Effect.ensuring(
               keep(input.box, session, kept).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
             )
           )
+
           const answer = yield* Result.match(answerOf(input.prompt, output.events, startedAt), {
             onFailure: (error) =>
               Effect.fail(
@@ -215,7 +232,9 @@ export class ClaudeCode extends Context.Service<
               ),
             onSuccess: Effect.succeed
           })
+
           yield* record(answerPath, answer)
+
           return answer
         })
 
@@ -227,6 +246,7 @@ export class ClaudeCode extends Context.Service<
           yield* fs.makeDirectory(directory, { recursive: true }).pipe(local("make the conversation directory"))
           const answerPath = yield* recordPath(directory, input.key)
           const earlier = yield* recorded(answerPath)
+
           if (Option.isSome(earlier)) return earlier.value
 
           const session = yield* Effect.provideService(sessionOf(input.conversation), Digest.Digest, digest)
@@ -237,6 +257,7 @@ export class ClaudeCode extends Context.Service<
             "agent.harness": "claude"
           })
           const resume = yield* restore(input.box, session, kept)
+
           const command = yield* input.box.attach([
             "env",
             "-C",
@@ -250,11 +271,13 @@ export class ClaudeCode extends Context.Service<
               decision: input.decision
             })
           ])
+
           const answer = yield* answered(input, command, session, kept, answerPath).pipe(
             Effect.ensuring(
               mirror.save(directory, input.conversation).pipe(Effect.catch((error) => Effect.logWarning(error.message)))
             )
           )
+
           yield* Effect.annotateCurrentSpan({
             "agent.turns": answer.turns,
             "agent.tool_calls": answer.tools.length,

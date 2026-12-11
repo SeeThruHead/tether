@@ -33,10 +33,14 @@ const runtime = Runtime.of({
   unseal: unused,
   attach: (name, command) => {
     if (name === SandboxName.make(box)) return Effect.succeed(["sh", "-c", script, name, ...command])
+
     if (name === SandboxName.make(empty)) return Effect.succeed([])
+
     if (name === SandboxName.make(broken)) return Effect.die("the runtime broke")
+
     if (name === SandboxName.make(waiting))
       return Effect.succeed(["sh", "-c", 'cat > /dev/null; touch "$1"', name, ...command])
+
     return Effect.fail(new SandboxError({ action: `attach to ${name}`, detail: "no such box" }))
   }
 })
@@ -56,6 +60,7 @@ const captured = (into: Ref.Ref<string>) =>
 
 const served = Effect.gen(function* () {
   const { address } = yield* HttpServer.HttpServer
+
   return NetAddress.isInetAddress(address) ? `ws://127.0.0.1:${address.port}${Bridge.path}` : ""
 })
 
@@ -66,10 +71,13 @@ const rawSocket = Effect.fnUntraced(
     const writer = yield* socket.writer
     yield* writer.write(first)
     const frames = yield* Ref.make<ReadonlyArray<string | Uint8Array>>([])
+
     const ended = yield* Effect.flip(
       Effect.forever(Effect.flatMap(reader.pull, (batch) => Ref.update(frames, (all) => [...all, ...batch])))
     )
+
     const seen = yield* Ref.get(frames)
+
     return { frames: seen, ended: ended.message }
   },
   Effect.scoped,
@@ -93,14 +101,17 @@ const relayed = Effect.fnUntraced(function* (name: BoxName, stdin: string) {
   const to = yield* served
   const stdout = yield* Ref.make("")
   const stderr = yield* Ref.make("")
+
   const stdio = Stdio.layerTest({
     stdin: Stream.make(new TextEncoder().encode(stdin)),
     stdout: () => captured(stdout),
     stderr: () => captured(stderr)
   })
+
   const code = yield* Bridge.relay(to, { name, command: ["serve", "--token", "abc"] }).pipe(
     Effect.provide([stdio, Socket.layerWebSocketConstructorGlobal])
   )
+
   const out = yield* Ref.get(stdout)
   const err = yield* Ref.get(stderr)
 
@@ -184,6 +195,7 @@ describe("the attach socket", () => {
       const directory = yield* fs.makeTempDirectoryScoped()
       const marker = `${directory}/ended`
       yield* hangUp(to, { name: waiting, command: [marker] })
+
       const ended = yield* fs
         .exists(marker)
         .pipe(Effect.repeat({ until: (found) => found, schedule: Schedule.spaced("20 millis"), times: 100 }))

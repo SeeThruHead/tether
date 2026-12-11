@@ -15,6 +15,7 @@ const workflowOf = (name: string | undefined) => (name === undefined ? Change : 
 const tell = Effect.fnUntraced(function* (runId: string, message: { readonly text: string; readonly source: string }) {
   const found = yield* (yield* RunsRepo).find(runId)
   const workflow = workflowOf(Option.getOrUndefined(Option.map(found, (run) => run.run.workflow)))
+
   return yield* signal(workflow, runId, message)
 })
 
@@ -97,6 +98,7 @@ const reviewPushes = Effect.fn("Watch.reviewPushes")(function* (
       const head = yield* forge.branchHead(repo, "main")
       const reviewed = yield* Ref.get(seen)
       const previous = HashMap.get(reviewed, keyOf(repo))
+
       if (Option.contains(previous, head)) return
       yield* startRun(CodexReview, {
         requestId: `codex:${keyOf(repo)}@${head}`,

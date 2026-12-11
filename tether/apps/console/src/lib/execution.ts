@@ -18,10 +18,14 @@ const failureOf = (failure: FailureView): Failure => ({
 const outcomeOf = (attempt: AttemptView): Outcome => {
   if (attempt.failure !== null && attempt.status === "interrupted")
     return outcome.interrupted({ by: attempt.failure.message })
+
   if (attempt.failure !== null) return outcome.failure({ error: failureOf(attempt.failure) })
+
   if (attempt.status === "accepted")
     return outcome.accepted({ output: json(attempt.output), note: "failed, and the run carried on" })
+
   if (attempt.status === "done") return outcome.success({ output: json(attempt.output) })
+
   return outcome.pending()
 }
 
@@ -37,10 +41,14 @@ const attemptOf = (attempt: AttemptView): Attempt => ({
 
 const stepOutcome = (step: StepView): Outcome => {
   const status = stepStatus(step)
+
   if (status === "running") return outcome.pending()
+
   if (status === "failed")
     return outcome.failure({ error: { tag: "Failed", message: step.detail, kind: "failure", retryable: false } })
+
   if (status === "accepted") return outcome.accepted({ output: json(step.output), note: step.detail })
+
   return outcome.success({ output: json(step.output) })
 }
 
@@ -48,6 +56,7 @@ const stepEnd = (step: StepView): number | null => (step.status === "running" ? 
 
 const recordedOrStep = (step: StepView, attempts: ReadonlyArray<AttemptView>): ReadonlyArray<Attempt> => {
   if (attempts.length > 0) return attempts.map(attemptOf)
+
   return [
     {
       n: 1,
@@ -64,6 +73,7 @@ const recordedOrStep = (step: StepView, attempts: ReadonlyArray<AttemptView>): R
 const groupOf = (detail: RunDetail, step: StepView): Group => {
   const attempts = detail.attempts.filter((attempt) => attempt.step === step.name)
   const input = attempts.at(0)?.input ?? null
+
   return {
     id: step.name,
     kind: String.startsWith("agent")(step.name) ? "agent" : "activity",
@@ -83,8 +93,10 @@ const lastSeen = (attempt: AttemptView): number => attempt.endedAt ?? attempt.st
 
 export const bootsOf = (detail: RunDetail): ReadonlyArray<BootSpan> => {
   const ids = [...new Set(detail.attempts.toSorted((a, b) => a.startedAt - b.startedAt).map((attempt) => attempt.boot))]
+
   return ids.map((id, index) => {
     const mine = detail.attempts.filter((attempt) => attempt.boot === id)
+
     return {
       id: String.slice(0, 8)(id),
       from: Math.min(...mine.map((attempt) => attempt.startedAt)),
@@ -105,24 +117,35 @@ const runEvents = (detail: RunDetail): ReadonlyArray<Draft> =>
 
 const kindOf = (kind: string): WfEvent["kind"] => {
   if (kind === "crash drill") return "server restarted"
+
   if (kind === "resumed") return "resumed"
+
   if (kind === "failed") return "failed"
+
   if (kind === "finished") return "finished"
+
   if (kind === "waiting") return "deferred awaited"
+
   if (kind === "woke") return "deferred completed"
+
   if (kind === "message") return "message"
+
   return "started"
 }
 
 const endKind = (attempt: AttemptView): WfEvent["kind"] => {
   if (attempt.status === "interrupted") return "interrupted"
+
   if (attempt.status === "failed") return "attempt failed"
+
   if (attempt.status === "accepted") return "accepted failure"
+
   return "completed"
 }
 
 const endKey = (attempt: AttemptView): WfEvent["key"] => {
   if (attempt.failure !== null) return { label: "Failure", value: `${attempt.failure.tag}: ${attempt.failure.message}` }
+
   return { label: "Result", value: attempt.output ?? "null" }
 }
 
@@ -164,22 +187,27 @@ const stepEvents = (step: StepView): ReadonlyArray<Draft> => [
 
 const endKindOf = (step: StepView): WfEvent["kind"] => {
   if (step.status === "failed") return "attempt failed"
+
   if (step.status === "accepted") return "accepted failure"
+
   return "completed"
 }
 
 export const eventsOf = (detail: RunDetail): ReadonlyArray<WfEvent> => {
   const recorded = new Set(detail.attempts.map((attempt) => attempt.step))
+
   const drafts: ReadonlyArray<Draft> = [
     ...runEvents(detail),
     ...detail.attempts.flatMap(attemptEvents),
     ...detail.steps.filter((step) => !recorded.has(step.name)).flatMap(stepEvents)
   ]
+
   return drafts.toSorted((a, b) => a.at - b.at).map((draft, index) => ({ ...draft, n: index + 1 }))
 }
 
 const resultOf = (detail: RunDetail): Pick<Execution, "result"> => {
   if (detail.error !== null) return { result: detail.error }
+
   if (detail.output === null) return {}
 
   return { result: json(detail.output) }
@@ -188,6 +216,7 @@ const resultOf = (detail: RunDetail): Pick<Execution, "result"> => {
 export const toExecution = (detail: RunDetail): Execution => {
   const boots = bootsOf(detail)
   const live = detail.run.endedAt === null
+
   return {
     id: detail.run.id,
     workflow: detail.run.workflow,

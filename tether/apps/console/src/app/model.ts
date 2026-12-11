@@ -5,18 +5,23 @@ export const Route = Schema.Union([
   Schema.TaggedStruct("Runs", {}),
   Schema.TaggedStruct("Run", { id: Schema.String })
 ]).pipe(Schema.toTaggedUnion("_tag"))
+
 export type Route = typeof Route.Type
 
 export const Filter = Schema.Literals(["all", "running", "waiting", "done", "failed"])
+
 export type Filter = typeof Filter.Type
 
 export const Tab = Schema.Literals(["timeline", "steps", "history", "agent", "related", "json"])
+
 export type Tab = typeof Tab.Type
 
 export const Since = Schema.Literals(["all time", "today", "last hour"])
+
 export type Since = typeof Since.Type
 
 export const HistoryView = Schema.Literals(["events", "steps", "json"])
+
 export type HistoryView = typeof HistoryView.Type
 
 export const Model = Schema.Struct({
@@ -41,10 +46,12 @@ export const Model = Schema.Struct({
   lanesNewestFirst: Schema.Boolean,
   now: Schema.Finite
 })
+
 export type Model = typeof Model.Type
 
 export const routeOf = (hash: string): Route => {
   const id = /^#\/runs\/([0-9a-f]+)/.exec(hash)?.[1]
+
   return id === undefined ? Route.cases.Runs.make({}) : Route.cases.Run.make({ id })
 }
 

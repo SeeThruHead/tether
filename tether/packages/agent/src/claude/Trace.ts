@@ -2,6 +2,7 @@ import { Array, Data, Option, Schema, String } from "effect"
 import { type Event, partsOf } from "./Claude.ts"
 
 export const SpanKey = Schema.String.pipe(Schema.brand("SpanKey"))
+
 export type SpanKey = typeof SpanKey.Type
 
 export type Open = { readonly turn: Option.Option<SpanKey>; readonly tools: ReadonlyArray<SpanKey> }
@@ -36,6 +37,7 @@ const endTurn = (open: Open): ReadonlyArray<Action> =>
 const assistant = (open: Open, event: Extract<Event, { readonly type: "assistant" }>): Stepped => {
   const key = turnKey(event.message.id)
   const isSameTurn = Option.contains(open.turn, key)
+
   const turn: ReadonlyArray<Action> = isSameTurn
     ? []
     : [
@@ -47,7 +49,9 @@ const assistant = (open: Open, event: Extract<Event, { readonly type: "assistant
           attributes: { "claude.message": event.message.id }
         })
       ]
+
   const uses = Array.flatMap(partsOf(event), (part) => (part.type === "tool_use" ? [part] : []))
+
   const tools: ReadonlyArray<Action> = Array.map(uses, (use) =>
     Action.start({
       key: toolKey(use.id),
@@ -56,6 +60,7 @@ const assistant = (open: Open, event: Extract<Event, { readonly type: "assistant
       attributes: { "tool.name": use.name, "tool.arguments": String.substring(0, 300)(JSON.stringify(use.input)) }
     })
   )
+
   return {
     open: { turn: Option.some(key), tools: [...open.tools, ...Array.map(uses, (use) => toolKey(use.id))] },
     actions: [...turn, ...tools]
@@ -66,7 +71,9 @@ const user = (open: Open, event: Event): Stepped => {
   const results = Array.flatMap(partsOf(event), (part) =>
     part.type === "tool_result" && Array.contains(open.tools, toolKey(part.tool_use_id)) ? [part] : []
   )
+
   const done = Array.map(results, (result) => toolKey(result.tool_use_id))
+
   return {
     open: { ...open, tools: Array.filter(open.tools, (key) => !Array.contains(done, key)) },
     actions: Array.map(results, (result) =>
@@ -77,7 +84,9 @@ const user = (open: Open, event: Event): Stepped => {
 
 export const step = (open: Open, event: Event): Stepped => {
   if (event.type === "assistant") return assistant(open, event)
+
   if (event.type === "user") return user(open, event)
+
   return { open: { ...open, turn: Option.none() }, actions: endTurn(open) }
 }
 

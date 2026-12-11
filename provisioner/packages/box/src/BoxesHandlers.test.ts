@@ -145,6 +145,7 @@ describe("the provisioner's Boxes calls", () => {
     withClient(
       Effect.fnUntraced(function* (client: Client) {
         yield* client.claim(request)
+
         const failed = yield* Effect.flip(
           client.upload({ name: box, path: "/x", content: new TextEncoder().encode("x"), executable: false })
         )
@@ -172,11 +173,13 @@ describe("the provisioner's Boxes calls", () => {
     () =>
       Effect.gen(function* () {
         const modes = yield* Ref.make<ReadonlyArray<string>>([])
+
         const staging = FileSystem.layerNoop({
           makeTempFileScoped: () => Effect.succeed("/staged"),
           writeFile: () => Effect.void,
           chmod: (path, mode) => Ref.update(modes, (all) => [...all, `${path} ${mode.toString(8)}`])
         })
+
         yield* withClient(
           Effect.fnUntraced(function* (client: Client) {
             yield* client.claim(request)
@@ -195,12 +198,14 @@ describe("the provisioner's Boxes calls", () => {
   it.effect("locks paths read-only where the provisioner can", () =>
     Effect.gen(function* () {
       const locked = yield* Ref.make<ReadonlyArray<string>>([])
+
       const enforcer = Layer.succeed(
         ReadOnlyPaths,
         ReadOnlyPaths.of({
           apply: (name, paths) => Ref.update(locked, (all) => [...all, `${name} ${paths.join(",")}`])
         })
       )
+
       yield* withClient(
         (client: Client) => client.claim({ ...request, readOnly: ["/etc", "/usr"] }),
         Layer.mergeAll(BunServices.layer, enforcer)
@@ -216,6 +221,7 @@ describe("the provisioner's Boxes calls", () => {
       Effect.fnUntraced(function* (client: Client, fake: Fake) {
         yield* client.claim(request)
         yield* Ref.set(fake.failures, ["copy"])
+
         const failed = yield* Effect.flip(
           client.upload({ name: box, path: "/x", content: new TextEncoder().encode("x"), executable: false })
         )
@@ -232,18 +238,23 @@ describe("the provisioner's Boxes calls", () => {
         const fs = yield* FileSystem.FileSystem
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const directory = yield* fs.makeTempDirectoryScoped()
+
         const bash = (path: string) =>
           Effect.scoped(
             Effect.gen(function* () {
               const handle = yield* spawner.spawn(ChildProcess.make("bash", ["-c", readOut(path)]))
+
               const [stdout, stderr] = yield* Effect.all(
                 [Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr))],
                 { concurrency: 2 }
               )
+
               const exitCode = yield* handle.exitCode
+
               return yield* readIn(path, { exitCode, stdout, stderr })
             })
           )
+
         yield* fs.writeFileString(`${directory}/it's here.jsonl`, "hi\n")
         yield* fs.makeDirectory(`${directory}/locked`)
         yield* fs.writeFileString(`${directory}/locked/s.jsonl`, "hidden")
