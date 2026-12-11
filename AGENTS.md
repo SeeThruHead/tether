@@ -352,6 +352,11 @@ logical chains, casts or `Effect.gen` wrappers; `Effect.run*` only in `src/app/s
 package boundaries, and the project direction above; SQL only in `*Repo.ts`; `Rpc.make`, `RpcGroup.make`, `Tool.make`, `Toolkit.make` and `HttpApi*` only in a
 client's `src/Endpoint.ts`, so a call is declared once and a feature never builds a procedure or tool itself.
 
+From `@sth/lint`: no `_tag` compared or written by hand (`sth/no-tag-compare`, `sth/no-tag-literal`; build values with
+the union's constructors and branch with its `match`, guards or `Match`), and `unknown` only at the edge
+(`sth/unknown-at-edge`). A file joins the rule's `edges` list in `tooling/lint/oxlintrc.json` only when untyped data
+really enters there and it decodes on the spot; tests may still use tagged literals and `unknown`.
+
 ## What reviewers check instead
 
 Scopes around every resource, brands on every id, single level of abstraction per function, service methods that fit

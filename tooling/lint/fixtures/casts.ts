@@ -1,1 +1,1 @@
-export const widen = (value: unknown) => value as string
+export const widen = (value: string | number) => value as string

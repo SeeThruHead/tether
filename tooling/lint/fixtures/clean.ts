@@ -4,7 +4,7 @@ export const doubled = Effect.fnUntraced(function* (xs: ReadonlyArray<number>) {
   const factor = yield* Effect.succeed(2)
   return xs.map((x) => x * factor).toSorted((a, b) => a - b)
 })
-export const tag = { _tag: "Clean" } as const
+export const tag = { kind: "Clean" } as const
 export const ones = () => [0, 0].fill(1)
 export const typed = (page: { readonly field: () => { readonly fill: (text: string) => number } }) =>
   page.field().fill("x")

@@ -19,6 +19,7 @@
   "devDependencies": {
     "@effect/tsgo": "0.67.7",
     "@effect/vitest": "4.1.2",
+    "@sth/lint": "0.6.1",
     "@types/bun": "1.4.4",
     "@vitest/coverage-istanbul": "5.0.5",
     "oxfmt": "0.75.0",

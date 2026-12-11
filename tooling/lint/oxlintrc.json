@@ -5,7 +5,7 @@
     "./node_modules/@effect/tsgo/oxlint-presets/effect-native.json"
   ],
   "plugins": ["typescript", "unicorn", "oxc", "import"],
-  "jsPlugins": ["./house-rules.ts"],
+  "jsPlugins": ["./house-rules.ts", "@sth/lint"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -40,6 +40,9 @@
     "house/boundaries": "error",
     "house/endpoints-in-client": "error",
     "house/theme-values-only": "error",
+    "sth/no-tag-compare": "error",
+    "sth/no-tag-literal": "error",
+    "sth/unknown-at-edge": ["error", { "edges": ["**/lint/house-rules.ts", "**/lint/coverage.ts"] }],
     "effecttsgo/effect-try-without-catch": "error",
     "effecttsgo/map-map-error-to-map-both": "error",
     "effecttsgo/provide-merge-all-to-array": "error",
@@ -64,6 +67,29 @@
     "typescript/consistent-return": "off"
   },
   "overrides": [
+    {
+      "files": ["**/provisioner/packages/**", "**/tether/apps/**", "**/tether/packages/**"],
+      "rules": {
+        "sth/no-tag-compare": "off",
+        "sth/no-tag-literal": "off",
+        "sth/unknown-at-edge": "off"
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/test/**",
+        "**/tests/**",
+        "**/e2e/**",
+        "**/*.testing.ts",
+        "**/*.fixtures.ts"
+      ],
+      "rules": {
+        "sth/unknown-at-edge": "off",
+        "sth/no-tag-literal": "off"
+      }
+    },
     {
       "files": ["**/packages/lint/*.ts", "house-rules.ts", "house-rules.test.ts", "layout.ts", "layout.test.ts"],
       "rules": {
