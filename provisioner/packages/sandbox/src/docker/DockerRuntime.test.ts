@@ -5,6 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Token } from "@tether/ward"
 import { Runtime, SandboxName } from "../Runtime.ts"
 import * as Spec from "../Spec.ts"
+import { SubnetRange } from "./BoxNetworks.ts"
 import { DockerRuntime, makeDockerRuntime } from "./DockerRuntime.ts"
 
 const name = SandboxName.make("tether-sandbox-test")
@@ -69,11 +70,16 @@ describe("DockerRuntime", () => {
         const start = yield* Effect.flip(
           runtime.start({ name, image: "tether-sandbox:missing", token: token("t"), proxy: "p" })
         )
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+        const leftNetwork = yield* spawner.exitCode(
+          ChildProcess.make("docker", ["network", "inspect", "tether-boxes-t"])
+        )
         const resume = yield* Effect.flip(runtime.resume(SandboxName.make("tether-sandbox-nobody")))
         const seal = yield* Effect.flip(runtime.seal(SandboxName.make("tether-sandbox-nobody")))
         const unseal = yield* Effect.flip(runtime.unseal(SandboxName.make("tether-sandbox-nobody")))
 
         expect(build.message).toMatch(/^could not build image tether-sandbox:broken: /)
+        expect(leftNetwork).not.toBe(0)
         expect([build.action, start.action, resume.action, seal.action, unseal.action]).toEqual([
           "build image tether-sandbox:broken",
           `start box ${name}`,
@@ -114,6 +120,15 @@ describe("DockerRuntime", () => {
         })
         const probe = (target: string) =>
           runtime.exec(box, `timeout 5 bash -c 'exec 3<>/dev/tcp/${target}' && echo open || echo closed`)
+        const subnet = yield* spawner.string(
+          ChildProcess.make("docker", [
+            "network",
+            "inspect",
+            "-f",
+            "{{range .IPAM.Config}}{{.Subnet}}{{end}}",
+            "tether-boxes-test-e"
+          ])
+        )
         const internet = yield* probe("1.1.1.1/443")
         const named = yield* probe("example.com/443")
         const gate = yield* probe("tether-gate-test/7799")
@@ -163,6 +178,7 @@ describe("DockerRuntime", () => {
         yield* spawner.exitCode(ChildProcess.make("docker", ["rm", "-f", "tether-gate-test"]))
         yield* spawner.exitCode(ChildProcess.make("docker", ["network", "rm", "tether-boxes-test"]))
 
+        expect(String.trim(subnet)).toMatch(/^10\.214\.\d+\.\d+\/28$/)
         expect(String.trim(internet.stdout)).toBe("closed")
         expect(String.trim(named.stdout)).toBe("closed")
         expect(String.trim(gate.stdout)).toBe("open")
@@ -177,6 +193,7 @@ describe("DockerRuntime", () => {
         Effect.provide(
           makeDockerRuntime("docker", {
             network: "tether-boxes-test",
+            subnets: SubnetRange.make("10.214"),
             gate: "tether-gate-test",
             gateImage: "alpine/socat:latest",
             ward: { host: "host.docker.internal", port: 7799 }

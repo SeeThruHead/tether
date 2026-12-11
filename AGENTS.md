@@ -296,6 +296,10 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   ward on the host. Boxes have no DNS for the outside world; they name hosts in their CONNECT and the ward resolves
   them. The ward takes a CONNECT only to port 443 of a host the policy names, or to a `host:port` it names exactly. A
   box found on any other network is not reattached, so it is recreated on its own.
+- Box networks take a /28 from tether's own range (`Egress.subnets`, `10.213.0.0/16` by default, `BoxNetworks.ts`), never
+  from the Docker daemon's default address pools, which every other stack on the host shares. A start that fails
+  removes the network it made, and the provisioner removes any `tether-boxes-*` network no box holds (a sealed box
+  still holds its own) once it is ten minutes old, at boot and after every remove.
 - Package hosts (npm, bun.sh, ghcr.io) are decrypted like GitHub and Gitea, not tunnelled, so a run may only read from
   them: an upload to a registry, which would carry data out under someone else's account, is refused like any other
   write.
