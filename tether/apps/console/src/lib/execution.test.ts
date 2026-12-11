@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import type { AttemptView, RunDetail, StepView } from "@tether/client"
-import { crashed, failed, waiting } from "../sample/sample.ts"
+import { crashed, failed, waiting } from "../sample/sample.fixtures.ts"
 import { bootsOf, eventsOf, toExecution } from "./execution.ts"
 
 const step = (name: string, status: StepView["status"], overrides: Partial<StepView> = {}): StepView => ({

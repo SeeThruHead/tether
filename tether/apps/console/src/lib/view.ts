@@ -1,6 +1,5 @@
 import type { RunDetail, RunSummary, StepView } from "@tether/client"
-import { json } from "@effect-workflow/ui"
-import { Array, DateTime, Predicate, String } from "effect"
+import { Array, DateTime, Option, Schema, String } from "effect"
 
 export type State = "running" | "waiting" | "done" | "failed"
 
@@ -35,33 +34,46 @@ export type Turn = {
   readonly ms: number
 }
 
-const field = (value: unknown, key: string): unknown =>
-  Predicate.isObject(value) && key in value ? value[key] : undefined
+const RecordedTurn = Schema.Struct({
+  role: Schema.optionalKey(Schema.String),
+  text: Schema.optionalKey(Schema.String),
+  tool: Schema.optionalKey(Schema.String),
+  failed: Schema.optionalKey(Schema.Boolean),
+  at: Schema.optionalKey(Schema.Finite),
+  ms: Schema.optionalKey(Schema.Finite)
+})
 
-const text = (value: unknown): string => (Predicate.isString(value) ? value : "")
+const AgentOutput = Schema.Struct({
+  transcript: Schema.optionalKey(Schema.Array(RecordedTurn)),
+  cost: Schema.optionalKey(Schema.Finite)
+})
 
-const number = (value: unknown): number => (Predicate.isNumber(value) ? value : 0)
+const Answered = Schema.TaggedStruct("answered", { answer: AgentOutput })
 
-const agentOutput = (step: StepView): unknown => {
-  const output = json(step.output)
-  return field(output, "_tag") === "answered" ? field(output, "answer") : output
-}
+const agentOutputOf = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Union([Answered, AgentOutput])))
 
-export const transcriptOf = (step: StepView): ReadonlyArray<Turn> => {
-  const turns = field(agentOutput(step), "transcript")
-  return Array.isArray(turns)
-    ? turns.map((turn) => ({
-        role: text(field(turn, "role")),
-        text: text(field(turn, "text")),
-        tool: text(field(turn, "tool")),
-        failed: field(turn, "failed") === true,
-        at: number(field(turn, "at")),
-        ms: number(field(turn, "ms"))
-      }))
-    : []
-}
+const stdoutOutputOf = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ stdout: Schema.String })))
 
-export const stdoutOf = (step: StepView): string => text(field(json(step.output), "stdout"))
+const agentOutput = (step: StepView): typeof AgentOutput.Type =>
+  Option.match(agentOutputOf(step.output), {
+    onNone: () => ({}),
+    onSome: (output) => (Schema.is(Answered)(output) ? output.answer : output)
+  })
+
+const turnOf = (turn: typeof RecordedTurn.Type): Turn => ({
+  role: turn.role ?? "",
+  text: turn.text ?? "",
+  tool: turn.tool ?? "",
+  failed: turn.failed ?? false,
+  at: turn.at ?? 0,
+  ms: turn.ms ?? 0
+})
+
+export const transcriptOf = (step: StepView): ReadonlyArray<Turn> =>
+  Array.map(agentOutput(step).transcript ?? [], turnOf)
+
+export const stdoutOf = (step: StepView): string =>
+  Option.match(stdoutOutputOf(step.output), { onNone: () => "", onSome: (output) => output.stdout })
 
 export type StepStatus = "running" | "done" | "accepted" | "failed"
 
@@ -72,10 +84,7 @@ export const stepStatus = (step: StepView): StepStatus => {
   return "done"
 }
 
-export const costOf = (step: StepView): number | null => {
-  const cost = field(agentOutput(step), "cost")
-  return Predicate.isNumber(cost) ? cost : null
-}
+export const costOf = (step: StepView): number | null => agentOutput(step).cost ?? null
 
 export type Link = { readonly label: string; readonly href: string }
 
@@ -90,21 +99,33 @@ const pullRequestLinks = (detail: RunDetail): ReadonlyArray<Link> =>
     (a, b) => a.href === b.href
   )
 
+const Place = Schema.Struct({
+  platform: Schema.optionalKey(Schema.String),
+  channel: Schema.optionalKey(Schema.String),
+  thread: Schema.optionalKey(Schema.String)
+})
+
+const RunInput = Schema.Struct({ repo: Schema.optionalKey(Schema.String), place: Schema.optionalKey(Place) })
+
+const runInputOf = Schema.decodeUnknownOption(Schema.fromJsonString(RunInput))
+
+const placeLinks = (place: typeof Place.Type | undefined): ReadonlyArray<Link> =>
+  place === undefined
+    ? []
+    : [
+        {
+          label: `${place.platform ?? ""} thread ${place.channel ?? ""}/${place.thread ?? ""}`,
+          href: "http://localhost:7800"
+        }
+      ]
+
 export const relations = (detail: RunDetail): ReadonlyArray<Link> => {
-  const input = json(detail.input)
-  const repo = text(field(input, "repo"))
-  const place = field(input, "place")
+  const input: typeof RunInput.Type = Option.getOrElse(runInputOf(detail.input), () => ({}))
+  const repo = input.repo ?? ""
   return [
     ...pullRequestLinks(detail),
     ...(String.startsWith("http")(repo) ? [{ label: "repository", href: String.replace(/\.git$/, "")(repo) }] : []),
-    ...(place === undefined
-      ? []
-      : [
-          {
-            label: `${text(field(place, "platform"))} thread ${text(field(place, "channel"))}/${text(field(place, "thread"))}`,
-            href: "http://localhost:7800"
-          }
-        ]),
+    ...placeLinks(input.place),
     ...(detail.traceId === null || detail.traceId === ""
       ? []
       : [{ label: `trace ${String.slice(0, 12)(detail.traceId)}`, href: grafana(detail.traceId) }])

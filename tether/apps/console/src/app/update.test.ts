@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Command, given, message, model, story } from "foldkit/story"
 import { connectingRunsPage, openingRunPage, runPage, runsPage, waitingOneStepOn } from "../sample/pages.ts"
-import { crashed, now, runs, waiting } from "../sample/sample.ts"
+import { crashed, now, runs, waiting } from "../sample/sample.fixtures.ts"
 import { CopyText, PushRunUrl } from "./commands.ts"
 import { Message } from "./messages.ts"
 import type { Model } from "./model.ts"

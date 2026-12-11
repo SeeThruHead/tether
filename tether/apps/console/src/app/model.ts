@@ -1,7 +1,10 @@
 import { RunDetail, RunSummary } from "@tether/client"
 import { Schema } from "effect"
 
-export const Route = Schema.Union([Schema.TaggedStruct("Runs", {}), Schema.TaggedStruct("Run", { id: Schema.String })])
+export const Route = Schema.Union([
+  Schema.TaggedStruct("Runs", {}),
+  Schema.TaggedStruct("Run", { id: Schema.String })
+]).pipe(Schema.toTaggedUnion("_tag"))
 export type Route = typeof Route.Type
 
 export const Filter = Schema.Literals(["all", "running", "waiting", "done", "failed"])
@@ -42,8 +45,10 @@ export type Model = typeof Model.Type
 
 export const routeOf = (hash: string): Route => {
   const id = /^#\/runs\/([0-9a-f]+)/.exec(hash)?.[1]
-  return id === undefined ? { _tag: "Runs" } : { _tag: "Run", id }
+  return id === undefined ? Route.cases.Runs.make({}) : Route.cases.Run.make({ id })
 }
+
+export const runIdOf: (route: Route) => string | null = Route.match({ Runs: () => null, Run: (run) => run.id })
 
 export const initial = (hash: string, now: number): Model => ({
   route: routeOf(hash),

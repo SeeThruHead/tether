@@ -1,19 +1,24 @@
 import type { Update } from "foldkit"
 import { CopyText, PushRunUrl, runHash } from "./commands.ts"
-import type { Message } from "./messages.ts"
-import { type Model, routeOf } from "./model.ts"
+import { Message } from "./messages.ts"
+import { type Model, type Route, routeOf, runIdOf } from "./model.ts"
 
 export type Return = Update.Return<Model, Message>
 
 const just = (model: Model): Return => ({ model, commands: [] })
 
+const isSameRun = (route: Route, current: Route): boolean => {
+  const id = runIdOf(route)
+
+  return id !== null && id === runIdOf(current)
+}
+
 const navigated = (model: Model, hash: string): Return => {
   const route = routeOf(hash)
-  const sameRun = route._tag === "Run" && model.route._tag === "Run" && route.id === model.route.id
   return just({
     ...model,
     route,
-    ...(sameRun
+    ...(isSameRun(route, model.route)
       ? {}
       : {
           detail: null,
@@ -27,58 +32,39 @@ const navigated = (model: Model, hash: string): Return => {
   })
 }
 
-export const update = (model: Model, message: Message): Return => {
-  switch (message._tag) {
-    case "Navigated":
-      return navigated(model, message.hash)
-    case "Opened":
-      return { model: navigated(model, runHash(message.id)).model, commands: [PushRunUrl({ id: message.id })] }
-    case "CompletedPushRunUrl":
-      return just(model)
-    case "Typed":
-      return just({ ...model, typed: message.text })
-    case "Searched":
-      return just({ ...model, query: message.query })
-    case "Filtered":
-      return just({ ...model, filter: message.filter })
-    case "PickedWorkflow":
-      return just({ ...model, workflow: message.workflow })
-    case "PickedSince":
-      return just({ ...model, since: message.since })
-    case "GotRuns":
-      return just({ ...model, runs: message.runs })
-    case "GotRun":
-      return model.paused && model.loaded ? just(model) : just({ ...model, detail: message.detail, loaded: true })
-    case "TogglePaused":
-      return just({ ...model, paused: !model.paused })
-    case "PickedTab":
-      return just({ ...model, tab: message.tab })
-    case "ToggledIdle":
-      return just({ ...model, hideIdle: !model.hideIdle })
-    case "ToggledOrder":
-      return just({ ...model, newestFirst: !model.newestFirst })
-    case "PickedKind":
-      return just({ ...model, eventKind: message.kind })
-    case "Ticked":
-      return model.paused ? just(model) : just({ ...model, now: message.now })
-    case "ToggledGroup":
-      return just({
+export const update = (model: Model, message: Message): Return =>
+  Message.match<Return>(message, {
+    Navigated: (navigation) => navigated(model, navigation.hash),
+    Opened: (opened) => ({
+      model: navigated(model, runHash(opened.id)).model,
+      commands: [PushRunUrl({ id: opened.id })]
+    }),
+    CompletedPushRunUrl: () => just(model),
+    Typed: (typed) => just({ ...model, typed: typed.text }),
+    Searched: (searched) => just({ ...model, query: searched.query }),
+    Filtered: (filtered) => just({ ...model, filter: filtered.filter }),
+    PickedWorkflow: (picked) => just({ ...model, workflow: picked.workflow }),
+    PickedSince: (picked) => just({ ...model, since: picked.since }),
+    GotRuns: (got) => just({ ...model, runs: got.runs }),
+    GotRun: (got) =>
+      model.paused && model.loaded ? just(model) : just({ ...model, detail: got.detail, loaded: true }),
+    TogglePaused: () => just({ ...model, paused: !model.paused }),
+    PickedTab: (picked) => just({ ...model, tab: picked.tab }),
+    ToggledIdle: () => just({ ...model, hideIdle: !model.hideIdle }),
+    ToggledOrder: () => just({ ...model, newestFirst: !model.newestFirst }),
+    PickedKind: (picked) => just({ ...model, eventKind: picked.kind }),
+    Ticked: (ticked) => (model.paused ? just(model) : just({ ...model, now: ticked.now })),
+    ToggledGroup: (toggled) =>
+      just({
         ...model,
-        expanded: model.expanded.includes(message.id)
-          ? model.expanded.filter((id) => id !== message.id)
-          : [...model.expanded, message.id]
-      })
-    case "SelectedGroup":
-      return just({ ...model, selected: model.selected === message.id ? null : message.id })
-    case "PickedHistoryView":
-      return just({ ...model, historyView: message.view })
-    case "OpenedEvent":
-      return just({ ...model, openEvent: model.openEvent === message.n ? null : message.n })
-    case "ToggledLaneOrder":
-      return just({ ...model, lanesNewestFirst: !model.lanesNewestFirst })
-    case "CopiedText":
-      return { model, commands: [CopyText({ text: message.text })] }
-    case "CompletedCopyText":
-      return just(model)
-  }
-}
+        expanded: model.expanded.includes(toggled.id)
+          ? model.expanded.filter((id) => id !== toggled.id)
+          : [...model.expanded, toggled.id]
+      }),
+    SelectedGroup: (selected) => just({ ...model, selected: model.selected === selected.id ? null : selected.id }),
+    PickedHistoryView: (picked) => just({ ...model, historyView: picked.view }),
+    OpenedEvent: (opened) => just({ ...model, openEvent: model.openEvent === opened.n ? null : opened.n }),
+    ToggledLaneOrder: () => just({ ...model, lanesNewestFirst: !model.lanesNewestFirst }),
+    CopiedText: (copied) => ({ model, commands: [CopyText({ text: copied.text })] }),
+    CompletedCopyText: () => just(model)
+  })

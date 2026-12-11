@@ -4,7 +4,7 @@ import { Message } from "../app/messages.ts"
 import { update } from "../app/update.ts"
 import { view } from "../app/view.ts"
 import { missingRunPage, runPage } from "../sample/pages.ts"
-import { crashed, failed, waiting } from "../sample/sample.ts"
+import { crashed, failed, waiting } from "../sample/sample.fixtures.ts"
 
 const app = { update, view }
 

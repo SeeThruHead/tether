@@ -4,7 +4,7 @@ import { Model } from "../app/model.ts"
 import { update } from "../app/update.ts"
 import { view } from "../app/view.ts"
 import { missingRunPage, runPage, runsPage } from "../sample/pages.ts"
-import { crashed, failed, waiting } from "../sample/sample.ts"
+import { crashed, failed, waiting } from "../sample/sample.fixtures.ts"
 import { mount } from "../stories/mount.ts"
 
 export default { title: "Pages", parameters: { layout: "fullscreen" } }

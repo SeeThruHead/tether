@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import type { RunDetail, StepView } from "@tether/client"
-import { crashed, runs, waiting } from "../sample/sample.ts"
+import { crashed, runs, waiting } from "../sample/sample.fixtures.ts"
 import { costOf, date, grafana, relations, runEnd, stateOf, stdoutOf, transcriptOf } from "./view.ts"
 
 const base = runs[1] ?? crashed.run

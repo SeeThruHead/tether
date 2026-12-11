@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import type { AttemptView, RunDetail, StepView } from "@tether/client"
-import { failed, waiting } from "../sample/sample.ts"
+import { failed, waiting } from "../sample/sample.fixtures.ts"
 import { bannersOf } from "./banners.ts"
 
 const live = (detail: RunDetail, overrides: Partial<RunDetail>): RunDetail => ({

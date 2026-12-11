@@ -5,7 +5,7 @@ import * as Subscription from "foldkit/subscription"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Message } from "./app/messages.ts"
-import { initial, type Model } from "./app/model.ts"
+import { initial, type Model, Route, runIdOf } from "./app/model.ts"
 import { Model as ModelSchema } from "./app/model.ts"
 import { update } from "./app/update.ts"
 import { view } from "./app/view.ts"
@@ -18,17 +18,17 @@ const Protocol = RpcClient.layerProtocolSocket({ retryTransientErrors: true }).p
   Layer.provide(RpcSerialization.layerJson)
 )
 
-const live = <A>(
-  open: (client: RpcClient.FromGroup<typeof ConsoleRpcs, RpcClientError.RpcClientError>) => Stream.Stream<A, unknown>
+const live = <A, E>(
+  open: (client: RpcClient.FromGroup<typeof ConsoleRpcs, RpcClientError.RpcClientError>) => Stream.Stream<A, E>
 ) =>
   Stream.unwrap(Effect.map(RpcClient.make(ConsoleRpcs), open)).pipe(
     Stream.retry(Schedule.spaced("2 seconds")),
     Stream.orDie
   )
 
-const runsDependencies = (model: Model) => ({ query: model.route._tag === "Runs" ? model.query : null })
+const runsDependencies = (model: Model) => ({ query: Route.guards.Runs(model.route) ? model.query : null })
 
-const runDependencies = (model: Model) => ({ id: model.route._tag === "Run" ? model.route.id : null })
+const runDependencies = (model: Model) => ({ id: runIdOf(model.route) })
 
 const subscriptions = Subscription.make<Model, Message, RpcClient.Protocol>()((entry) => ({
   runs: entry(
@@ -90,7 +90,10 @@ Runtime.run(
     }),
     update,
     view: (model, h) => ({
-      title: model.route._tag === "Run" ? `run ${String.slice(0, 8)(model.route.id)} · tether` : "tether runs",
+      title: Route.match(model.route, {
+        Run: (run) => `run ${String.slice(0, 8)(run.id)} · tether`,
+        Runs: () => "tether runs"
+      }),
       body: view(model, h)
     }),
     subscriptions,

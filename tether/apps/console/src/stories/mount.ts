@@ -6,15 +6,15 @@ import { defineMessageUnion } from "foldkit/message"
 
 export type Story = { readonly name?: string; readonly render: () => HTMLElement }
 
-export type Program<Model, Message> = {
-  readonly Model: Schema.Codec<Model, unknown>
+export type Program<Model, Message, Encoded = Model> = {
+  readonly Model: Schema.Codec<Model, Encoded>
   readonly model: Model
   readonly update: (model: Model, message: Message) => Update.Return<Model, Message>
   readonly view: (model: Model, h: HtmlBuilder<Message>) => Html
 }
 
-export const mount = <Model, Message extends { readonly _tag: string }>(
-  program: Program<Model, Message>,
+export const mount = <Model, Message extends { readonly _tag: string }, Encoded = Model>(
+  program: Program<Model, Message, Encoded>,
   padded: boolean
 ): HTMLElement => {
   const frame = document.createElement("div")

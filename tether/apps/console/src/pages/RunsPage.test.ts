@@ -18,7 +18,7 @@ import { Message } from "../app/messages.ts"
 import { update } from "../app/update.ts"
 import { view } from "../app/view.ts"
 import { connectingRunsPage, runsPage } from "../sample/pages.ts"
-import { crashed, runs } from "../sample/sample.ts"
+import { crashed, runs } from "../sample/sample.fixtures.ts"
 
 const app = { update, view }
 

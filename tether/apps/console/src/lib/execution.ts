@@ -1,8 +1,10 @@
 import type { Attempt, Execution, Failure, Group, Outcome, WfEvent } from "@effect-workflow/ui"
 import { json } from "@effect-workflow/ui"
 import type { AttemptView, FailureView, RunDetail, StepView } from "@tether/client"
-import { Predicate, String } from "effect"
+import { Data, Predicate, String } from "effect"
 import { stateOf, stepStatus } from "./view.ts"
+
+const outcome = Data.taggedEnum<Outcome>()
 
 const failureOf = (failure: FailureView): Failure => ({
   tag: failure.tag,
@@ -15,12 +17,12 @@ const failureOf = (failure: FailureView): Failure => ({
 
 const outcomeOf = (attempt: AttemptView): Outcome => {
   if (attempt.failure !== null && attempt.status === "interrupted")
-    return { _tag: "interrupted", by: attempt.failure.message }
-  if (attempt.failure !== null) return { _tag: "failure", error: failureOf(attempt.failure) }
+    return outcome.interrupted({ by: attempt.failure.message })
+  if (attempt.failure !== null) return outcome.failure({ error: failureOf(attempt.failure) })
   if (attempt.status === "accepted")
-    return { _tag: "accepted", output: json(attempt.output), note: "failed, and the run carried on" }
-  if (attempt.status === "done") return { _tag: "success", output: json(attempt.output) }
-  return { _tag: "pending" }
+    return outcome.accepted({ output: json(attempt.output), note: "failed, and the run carried on" })
+  if (attempt.status === "done") return outcome.success({ output: json(attempt.output) })
+  return outcome.pending()
 }
 
 const attemptOf = (attempt: AttemptView): Attempt => ({
@@ -35,11 +37,11 @@ const attemptOf = (attempt: AttemptView): Attempt => ({
 
 const stepOutcome = (step: StepView): Outcome => {
   const status = stepStatus(step)
-  if (status === "running") return { _tag: "pending" }
+  if (status === "running") return outcome.pending()
   if (status === "failed")
-    return { _tag: "failure", error: { tag: "Failed", message: step.detail, kind: "failure", retryable: false } }
-  if (status === "accepted") return { _tag: "accepted", output: json(step.output), note: step.detail }
-  return { _tag: "success", output: json(step.output) }
+    return outcome.failure({ error: { tag: "Failed", message: step.detail, kind: "failure", retryable: false } })
+  if (status === "accepted") return outcome.accepted({ output: json(step.output), note: step.detail })
+  return outcome.success({ output: json(step.output) })
 }
 
 const stepEnd = (step: StepView): number | null => (step.status === "running" ? null : step.startedAt + step.ms)
@@ -176,12 +178,16 @@ export const eventsOf = (detail: RunDetail): ReadonlyArray<WfEvent> => {
   return drafts.toSorted((a, b) => a.at - b.at).map((draft, index) => ({ ...draft, n: index + 1 }))
 }
 
-const valueOf = (text: string | null): unknown => (text === null ? undefined : json(text))
+const resultOf = (detail: RunDetail): Pick<Execution, "result"> => {
+  if (detail.error !== null) return { result: detail.error }
+  if (detail.output === null) return {}
+
+  return { result: json(detail.output) }
+}
 
 export const toExecution = (detail: RunDetail): Execution => {
   const boots = bootsOf(detail)
   const live = detail.run.endedAt === null
-  const result = detail.error ?? valueOf(detail.output)
   return {
     id: detail.run.id,
     workflow: detail.run.workflow,
@@ -193,7 +199,7 @@ export const toExecution = (detail: RunDetail): Execution => {
     boots,
     ...(live && Predicate.isString(detail.run.latest) ? { currentDetails: detail.run.latest } : {}),
     input: json(detail.input),
-    ...(result === undefined ? {} : { result }),
+    ...resultOf(detail),
     groups: detail.steps.map((step) => groupOf(detail, step)),
     events: eventsOf(detail)
   }

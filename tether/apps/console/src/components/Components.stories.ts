@@ -32,7 +32,7 @@ import type { Story } from "../stories/mount.ts"
 import { gallery, press } from "../stories/mount.ts"
 import { layout } from "../inspector/layout.ts"
 import { fromRun } from "../inspector/tether.ts"
-import { crashed, failed } from "../sample/sample.ts"
+import { crashed, failed } from "../sample/sample.fixtures.ts"
 
 export default { title: "Design system", parameters: { layout: "fullscreen" } }
 

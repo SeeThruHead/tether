@@ -1,6 +1,6 @@
 import type { RunDetail } from "@tether/client"
 import { initial, type Model, type Tab } from "../app/model.ts"
-import { now, runs, waiting } from "./sample.ts"
+import { now, runs, waiting } from "./sample.fixtures.ts"
 
 export const runsPage = (overrides: Partial<Model> = {}): Model => ({ ...initial("#/", now), runs, ...overrides })
 

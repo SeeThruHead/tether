@@ -71,7 +71,7 @@
   },
   "overrides": [
     {
-      "files": ["**/tether/apps/console/**", "**/tether/apps/server/**"],
+      "files": ["**/tether/apps/server/**"],
       "rules": {
         "sth/no-tag-compare": "off",
         "sth/no-tag-literal": "off",
