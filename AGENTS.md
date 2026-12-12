@@ -306,7 +306,9 @@ once, builds every layer and launches the HTTP server, the workflows, the Gitea 
   them. The ward takes a CONNECT only to port 443 of a host the policy names, or to a `host:port` it names exactly. A
   box found on any other network is not reattached, so it is recreated on its own.
 - Box networks take a /28 from tether's own range (`Egress.subnets`, `10.213.0.0/16` by default, `BoxNetworks.ts`), never
-  from the Docker daemon's default address pools, which every other stack on the host shares. A start that fails
+  from the Docker daemon's default address pools, which every other stack on the host shares. The provisioner picks
+  and creates one network at a time, skips every block any network on the host overlaps (whatever its size), and if
+  Docker still refuses a block as taken it tries the next one, up to three more. A start that fails
   removes the network it made, and the provisioner removes any `tether-boxes-*` network no box holds (a sealed box
   still holds its own) once it is ten minutes old, at boot and after every remove.
 - Package hosts (npm, bun.sh, ghcr.io) are decrypted like GitHub and Gitea, not tunnelled, so a run may only read from

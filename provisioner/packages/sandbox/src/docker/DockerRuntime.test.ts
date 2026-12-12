@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Option, String } from "effect"
+import { Array, Effect, Layer, Option, String } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Token } from "@tether/ward"
 import { Runtime, SandboxName } from "../Runtime.ts"
@@ -195,6 +195,63 @@ describe("DockerRuntime", () => {
             network: "tether-boxes-test",
             subnets: SubnetRange.make("10.214"),
             gate: "tether-gate-test",
+            gateImage: "alpine/socat:latest",
+            ward: { host: "host.docker.internal", port: 7799 }
+          }).pipe(Layer.provideMerge(BunServices.layer))
+        )
+      ),
+    120_000
+  )
+
+  it.live(
+    "gives boxes started at once their own subnets, past a network of another size already in the range",
+    () =>
+      Effect.gen(function* () {
+        const runtime = yield* Runtime
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+        const boxes = Array.makeBy(4, (index) => SandboxName.make(`tether-race-${index}`))
+        const removeAll = Effect.forEach(boxes, (box) => runtime.remove(box), { discard: true })
+        yield* removeAll
+        yield* spawner.exitCode(ChildProcess.make("docker", ["network", "rm", "tether-race-foreign"]))
+        yield* spawner.exitCode(
+          ChildProcess.make("docker", ["network", "create", "--subnet", "10.215.0.0/24", "tether-race-foreign"])
+        )
+        yield* runtime.image(Spec.from("debian:13-slim"), "tether-race:test")
+        yield* Effect.forEach(
+          boxes,
+          (box, index) =>
+            runtime.start({
+              name: box,
+              image: "tether-race:test",
+              token: token(`race${index}`),
+              proxy: `http://race${index}:ward@tether-gate-race:7799`
+            }),
+          { concurrency: "unbounded", discard: true }
+        )
+        const subnets = yield* Effect.forEach(boxes, (_, index) =>
+          spawner.string(
+            ChildProcess.make("docker", [
+              "network",
+              "inspect",
+              "-f",
+              "{{range .IPAM.Config}}{{.Subnet}}{{end}}",
+              `tether-boxes-race-race${index}`
+            ])
+          )
+        )
+        yield* removeAll
+        yield* spawner.exitCode(ChildProcess.make("docker", ["rm", "-f", "tether-gate-race"]))
+        yield* spawner.exitCode(ChildProcess.make("docker", ["network", "rm", "tether-race-foreign"]))
+
+        const trimmed = Array.map(subnets, String.trim)
+        expect(Array.dedupe(trimmed)).toHaveLength(4)
+        expect(Array.every(trimmed, (subnet) => /^10\.215\.([1-9]|\d{2,3})\.\d+\/28$/.test(subnet))).toBe(true)
+      }).pipe(
+        Effect.provide(
+          makeDockerRuntime("docker", {
+            network: "tether-boxes-race",
+            subnets: SubnetRange.make("10.215"),
+            gate: "tether-gate-race",
             gateImage: "alpine/socat:latest",
             ward: { host: "host.docker.internal", port: 7799 }
           }).pipe(Layer.provideMerge(BunServices.layer))

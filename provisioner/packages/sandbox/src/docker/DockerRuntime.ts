@@ -1,4 +1,4 @@
-import { Array, DateTime, Effect, Layer, Option, Record, Schema, Stream, String } from "effect"
+import { Array, DateTime, Effect, Layer, Option, Record, Schema, Semaphore, Stream, String } from "effect"
 import { Base64 } from "effect/encoding"
 import type * as PlatformError from "effect/PlatformError"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -113,7 +113,12 @@ const already = (result: ExecResult, words: string) => result.exitCode !== 0 && 
 
 const lines = (stdout: string) => Array.filter(String.split("\n")(String.trim(stdout)), String.isNonEmpty)
 
-const subnetTakenMeanwhile = (error: SandboxError) => String.includes("overlaps")(error.detail)
+type NetworkAttempt = { readonly network: string; readonly refused: ReadonlyArray<string> }
+
+const otherSubnetsToTry = 3
+
+const anotherSubnetWorthTrying = (created: ExecResult, attempt: NetworkAttempt) =>
+  already(created, "overlaps") && attempt.refused.length < otherSubnetsToTry
 
 const gateTarget = (egress: Egress) => `${egress.ward.host}:${egress.ward.port}`
 
@@ -194,7 +199,7 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
         const listed = yield* docker(["network", "ls", "-q"], Option.none())
         yield* succeed("list the networks", listed)
         const networks = yield* inspectNetworks(lines(listed.stdout))
-        return Array.map(networks, (network) => network.subnet)
+        return Array.flatMap(networks, (network) => network.subnets)
       })
 
       const heldNetworks = Effect.fn("DockerRuntime.heldNetworks")(function* () {
@@ -226,26 +231,34 @@ export const makeDockerRuntime = (binary: string, egress: Egress = defaultEgress
         Effect.logWarning(`could not remove leftover box networks: ${error.message}`)
       )
 
-      const subnetFor = Effect.fn("DockerRuntime.subnetFor")(function* (network: string) {
+      const subnetFor = Effect.fn("DockerRuntime.subnetFor")(function* (attempt: NetworkAttempt) {
         const taken = yield* takenSubnets()
-        const free = freeSubnet(egress.subnets, taken)
+        const free = freeSubnet(egress.subnets, [...taken, ...attempt.refused])
         if (Option.isSome(free)) return free.value
         return yield* new SandboxError({
-          action: `create the box network ${network}`,
+          action: `create the box network ${attempt.network}`,
           detail: `every subnet in ${egress.subnets}.0.0/16 is taken`
         })
       })
 
-      const createBoxNetwork = Effect.fn("DockerRuntime.createBoxNetwork")(function* (network: string) {
-        const subnet = yield* subnetFor(network)
-        const created = yield* docker(["network", "create", "--internal", "--subnet", subnet, network], Option.none())
-        yield* succeed(`create the box network ${network}`, created)
+      const createBoxNetwork = Effect.fn("DockerRuntime.createBoxNetwork")(function* (
+        attempt: NetworkAttempt
+      ): Effect.fn.Return<void, SandboxError> {
+        const subnet = yield* subnetFor(attempt)
+        const created = yield* docker(
+          ["network", "create", "--internal", "--subnet", subnet, attempt.network],
+          Option.none()
+        )
+        if (!anotherSubnetWorthTrying(created, attempt))
+          return yield* succeed(`create the box network ${attempt.network}`, created)
+        return yield* createBoxNetwork({ network: attempt.network, refused: [...attempt.refused, subnet] })
       })
+
+      const networkCreation = yield* Semaphore.make(1)
 
       const ensureBoxNetwork = Effect.fn("DockerRuntime.ensureBoxNetwork")(function* (network: string) {
         const found = yield* docker(["network", "inspect", network], Option.none())
-        if (found.exitCode !== 0)
-          yield* Effect.retry(createBoxNetwork(network), { times: 3, while: subnetTakenMeanwhile })
+        if (found.exitCode !== 0) yield* networkCreation.withPermit(createBoxNetwork({ network, refused: [] }))
         yield* connectGate(network)
       })
 

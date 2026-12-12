@@ -43,6 +43,22 @@ describe("BoxNetworks", () => {
       })
   )
 
+  it("skips every block a taken network of another size covers, and a taken /28 written off its boundary", () => {
+    expect([
+      freeSubnet(range, ["10.213.0.0/24"]),
+      freeSubnet(range, ["10.213.0.0/16"]),
+      freeSubnet(range, ["10.0.0.0/8"]),
+      freeSubnet(range, ["10.213.0.5/28"]),
+      freeSubnet(range, ["10.213.0.0/29", "fd00::/64"])
+    ]).toEqual([
+      Option.some("10.213.1.0/28"),
+      Option.none(),
+      Option.none(),
+      Option.some("10.213.0.16/28"),
+      Option.some("10.213.0.16/28")
+    ])
+  })
+
   it("finds no subnet when the whole range is taken", () => {
     expect(
       freeSubnet(
@@ -57,19 +73,22 @@ describe("BoxNetworks", () => {
     { age: Minutes, held: Schema.Boolean },
     ({ age, held }) =>
       Effect.sync(() => {
-        const network = { name: "tether-boxes-abc", createdAt: minutesAgo(age), subnet: "10.213.0.0/28" }
+        const network = { name: "tether-boxes-abc", createdAt: minutesAgo(age), subnets: ["10.213.0.0/28"] }
         const leftover = orphans({ networks: [network], held: held ? [network.name] : [], now })
         expect(leftover.length === 1).toBe(!held && age >= 10)
       })
   )
 
-  it("reads docker's inspect lines, a network without a subnet, and skips a line that is not one", () => {
+  it("reads docker's inspect lines, a network with two subnets or none, and skips a line that is not one", () => {
     expect(
-      parseNetworks("tether-boxes-a|1765465200|10.213.0.0/28\nbridge|1765465200|\nhost|1765465200\njunk\n\n")
+      parseNetworks(
+        "tether-boxes-a|1765465200|10.213.0.0/28,\nboth|1765465200|10.9.0.0/24,fd00::/64,\nbridge|1765465200|\nhost|1765465200\njunk\n\n"
+      )
     ).toEqual([
-      { name: "tether-boxes-a", createdAt: created, subnet: "10.213.0.0/28" },
-      { name: "bridge", createdAt: created, subnet: "" },
-      { name: "host", createdAt: created, subnet: "" }
+      { name: "tether-boxes-a", createdAt: created, subnets: ["10.213.0.0/28"] },
+      { name: "both", createdAt: created, subnets: ["10.9.0.0/24", "fd00::/64"] },
+      { name: "bridge", createdAt: created, subnets: [] },
+      { name: "host", createdAt: created, subnets: [] }
     ])
   })
 })
